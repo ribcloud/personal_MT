@@ -390,7 +390,7 @@ export default function Profiles() {
                 {otpStep === 'request' ? (
                   <div className="space-y-6">
                     <p className="text-sm text-text-muted">
-                      Para manter a segurança, uma OTP (One Time Password) será enviada para o seu e-mail cadastrado (riblude@gmail.com).
+                      Para manter a segurança, uma OTP (One Time Password) será enviada para o e-mail configurado.
                     </p>
                     
                     {pinError && (
@@ -591,4 +591,3 @@ export default function Profiles() {
     </div>
   );
 }
-
