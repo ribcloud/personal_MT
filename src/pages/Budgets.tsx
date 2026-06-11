@@ -1,0 +1,204 @@
+import React, { useState, useEffect } from 'react';
+import { Plus, Trash2, Edit2, PieChart } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import { subscribeToList, addEntity, updateEntity, deleteEntity, generateUUID } from '../lib/api';
+import { Card, Button } from '../components/ui';
+import { CategoryBudget, Expense } from '../types';
+
+const CATEGORY_OPTIONS = [
+  "Alimentação",
+  "Casa",
+  "Lazer",
+  "Família",
+  "Trabalho",
+  "Saúde",
+  "Combustível",
+  "Transporte",
+  "Outros"
+];
+
+export default function Budgets() {
+  const { currentUser, activeProfile } = useAuth();
+  const [budgets, setBudgets] = useState<CategoryBudget[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  
+  const [category, setCategory] = useState(CATEGORY_OPTIONS[0]);
+  const [limitAmount, setLimitAmount] = useState('');
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const unsubBudgets = subscribeToList<CategoryBudget>(currentUser.uid, 'budgets', setBudgets);
+    const unsubExpenses = subscribeToList<Expense>(currentUser.uid, 'expenses', setExpenses);
+    
+    return () => {
+      unsubBudgets();
+      unsubExpenses();
+    };
+  }, [currentUser]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
+
+    const payload: CategoryBudget = {
+      id: editingId !== null ? editingId : generateUUID(),
+      category,
+      limitAmount: parseFloat(limitAmount),
+      profileId: activeProfile?.id || null,
+      isDeleted: false,
+      updatedAt: Date.now()
+    };
+
+    if (editingId !== null) {
+      await updateEntity(currentUser.uid, 'budgets', payload);
+    } else {
+      await addEntity(currentUser.uid, 'budgets', payload);
+    }
+    closeModal();
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!currentUser) return;
+    await deleteEntity(currentUser.uid, 'budgets', id);
+  };
+
+  const openEditModal = (b: CategoryBudget) => {
+    setEditingId(b.id);
+    setCategory(b.category);
+    setLimitAmount(b.limitAmount.toString());
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setEditingId(null);
+    setCategory(CATEGORY_OPTIONS[0]);
+    setLimitAmount('');
+  };
+
+  // Calculate current month's expenses per category
+  const getCurrentMonthExpenses = (cat: string) => {
+    const now = new Date();
+    return expenses
+      .filter(e => {
+        const d = new Date(e.timestamp);
+        return e.category.toLowerCase() === cat.toLowerCase() &&
+               d.getMonth() === now.getMonth() &&
+               d.getFullYear() === now.getFullYear();
+      })
+      .reduce((sum, e) => sum + e.amount, 0);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-display font-bold text-text-primary">Orçamentos por Categoria</h1>
+        <Button onClick={() => setIsModalOpen(true)}>
+          <Plus className="w-5 h-5 mr-2" />
+          Novo Orçamento
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {budgets.map((b) => {
+          const currentSpent = getCurrentMonthExpenses(b.category);
+          const progress = Math.min(100, Math.max(0, (currentSpent / b.limitAmount) * 100));
+          const isOverLimit = currentSpent > b.limitAmount;
+
+          return (
+            <Card key={b.id} className={`p-6 border transition-all ${isOverLimit ? 'border-error shadow-[0_0_15px_rgba(239,68,68,0.1)]' : 'border-border-subtle hover:border-primary/50'}`}>
+              <div className="flex justify-between items-start mb-4">
+                <h3 className="font-semibold text-lg text-text-primary">{b.category}</h3>
+                {activeProfile?.isAdmin && (
+                  <div className="flex gap-1.5">
+                    <button onClick={() => openEditModal(b)} className="p-1.5 text-text-muted hover:text-primary transition-colors">
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                    <button onClick={() => handleDelete(b.id)} className="p-1.5 text-text-muted hover:text-error transition-colors">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex justify-between text-sm items-end pb-1">
+                  <span className="font-medium text-text-primary">Gasto (mês atual)</span>
+                  <span className={`font-semibold ${isOverLimit ? 'text-error' : 'text-text-muted'}`}>
+                    MT {currentSpent.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / MT {b.limitAmount.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+                
+                <div className="h-2 w-full bg-surface-variant rounded-full overflow-hidden">
+                  <div 
+                    className={`h-full transition-all duration-500 shadow-sm ${isOverLimit ? 'bg-error' : progress > 80 ? 'bg-warning' : 'bg-primary'}`}
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
+                <div className="text-right">
+                   <span className="text-xs text-text-muted font-medium">
+                     {progress > 0 ? `${progress.toFixed(1)}%` : '0%'}
+                   </span>
+                </div>
+              </div>
+            </Card>
+          );
+        })}
+
+        {budgets.length === 0 && (
+          <div className="col-span-full py-16 text-center">
+            <PieChart className="w-16 h-16 text-text-muted mx-auto mb-4 opacity-50" />
+            <h3 className="text-lg font-medium text-text-primary mb-1">Sem orçamentos definidos</h3>
+            <p className="text-text-muted">Crie limites para controlar melhor os seus gastos mensais.</p>
+          </div>
+        )}
+      </div>
+
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+          <Card className="w-full max-w-md p-6 shadow-2xl">
+            <h2 className="text-xl font-display font-semibold mb-6">
+              {editingId !== null ? 'Editar Orçamento' : 'Novo Orçamento'}
+            </h2>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary">Categoria</label>
+                <select 
+                  value={category}
+                  onChange={e => setCategory(e.target.value)}
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-primary transition-colors"
+                  required
+                >
+                  {CATEGORY_OPTIONS.map(opt => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </select>
+                <p className="text-xs text-text-muted">Selecione a categoria para controlar os gastos.</p>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary">Limite Mensal (MT)</label>
+                <input 
+                  type="number" 
+                  step="0.01"
+                  min="0.01"
+                  value={limitAmount}
+                  onChange={e => setLimitAmount(e.target.value)}
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                  placeholder="300.00"
+                  required
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-4">
+                <Button type="button" variant="secondary" onClick={closeModal}>Cancelar</Button>
+                <Button type="submit">Guardar</Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

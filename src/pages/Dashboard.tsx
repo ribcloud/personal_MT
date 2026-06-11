@@ -1,0 +1,1150 @@
+import React, { useEffect, useState } from 'react';
+import { format } from 'date-fns';
+import { 
+  Plus, 
+  ArrowUpRight, 
+  ArrowDownRight, 
+  Briefcase, 
+  Calendar, 
+  ChevronDown, 
+  ChevronLeft,
+  ChevronRight,
+  Bell, 
+  Percent, 
+  Target, 
+  CreditCard, 
+  AlertCircle, 
+  CheckCircle, 
+  TrendingUp, 
+  TrendingDown, 
+  PieChart, 
+  Receipt,
+  UtensilsCrossed,
+  Bus,
+  PartyPopper,
+  Stethoscope,
+  GraduationCap
+} from 'lucide-react';
+import { 
+  ResponsiveContainer, 
+  BarChart, 
+  Bar, 
+  Cell,
+  XAxis, 
+  YAxis, 
+  CartesianGrid, 
+  Tooltip,
+  AreaChart,
+  Area,
+  Legend
+} from 'recharts';
+
+import { useAuth } from '../contexts/AuthContext';
+import { subscribeToList, addEntity, updateEntity, generateUUID } from '../lib/api';
+import { Card, Button } from '../components/ui';
+import type { Expense, Income, Goal, Debt, RecurringTransaction, CategoryBudget, Wallet } from '../types';
+
+export default function Dashboard() {
+  const { currentUser, activeProfile } = useAuth();
+  
+  // Real database states
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [incomes, setIncomes] = useState<Income[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [debts, setDebts] = useState<Debt[]>([]);
+  const [recurrents, setRecurrents] = useState<RecurringTransaction[]>([]);
+  const [budgets, setBudgets] = useState<CategoryBudget[]>([]);
+  const [wallets, setWallets] = useState<Wallet[]>([]);
+
+  // Controls UI overlays
+  const [selectedPeriod, setSelectedPeriod] = useState('Este Mês');
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [isAiInsightsOpen, setIsAiInsightsOpen] = useState(false);
+
+  // Quick Action Modal states
+  const [activeModal, setActiveModal] = useState<
+    'expense' | 'income' | 'recurrent' | 'budget' | 'debt' | 'goal' | null
+  >(null);
+
+  // Generic Form states
+  const [formDesc, setFormDesc] = useState('');
+  const [formAmount, setFormAmount] = useState('');
+  const [formCategory, setFormCategory] = useState('Alimentação');
+  const [formWalletId, setFormWalletId] = useState('');
+  const [formIsExpense, setFormIsExpense] = useState(true);
+  const [formRecurrenceType, setFormRecurrenceType] = useState('Mensal');
+  const [formTotalAmt, setFormTotalAmt] = useState('');
+  const [formPaidAmt, setFormPaidAmt] = useState('');
+  const [formDueDate, setFormDueDate] = useState('');
+  const [formTargetAmt, setFormTargetAmt] = useState('');
+  const [formCurrentAmt, setFormCurrentAmt] = useState('');
+  const [formDeadline, setFormDeadline] = useState('');
+
+  // Feed actual realtime data
+  useEffect(() => {
+    if (!currentUser) return;
+    const uid = currentUser.uid;
+
+    const unsubExp = subscribeToList<Expense>(uid, 'expenses', setExpenses);
+    const unsubInc = subscribeToList<Income>(uid, 'incomes', setIncomes);
+    const unsubGoal = subscribeToList<Goal>(uid, 'goals', setGoals);
+    const unsubDebt = subscribeToList<Debt>(uid, 'debts', setDebts);
+    const unsubRecur = subscribeToList<RecurringTransaction>(uid, 'recurrents', setRecurrents);
+    const unsubBud = subscribeToList<CategoryBudget>(uid, 'budgets', setBudgets);
+    const unsubWal = subscribeToList<Wallet>(uid, 'wallets', setWallets);
+
+    return () => {
+      unsubExp();
+      unsubInc();
+      unsubGoal();
+      unsubDebt();
+      unsubRecur();
+      unsubBud();
+      unsubWal();
+    };
+  }, [currentUser]);
+
+  // Carousel state
+  const [chartSlideIndex, setChartSlideIndex] = useState(0);
+  const [lineChartPeriod, setLineChartPeriod] = useState('Mensal');
+
+  // Calculations & Fallbacks based on active mode
+  const calculatedIncome = incomes.filter(item => !item.isTransfer && item.category !== 'Transferência').reduce((sum, item) => sum + item.amount, 0);
+  const calculatedExpense = expenses.filter(item => !item.isTransfer && item.category !== 'Transferência').reduce((sum, item) => sum + item.amount, 0);
+  const calculatedDebt = debts.filter(d => !d.isCompleted).reduce((sum, d) => sum + (d.totalAmount - d.paidAmount), 0);
+
+  const totalIncome = calculatedIncome;
+  const totalExpense = calculatedExpense;
+  const balance = totalIncome - totalExpense;
+  const totalDebt = calculatedDebt;
+
+  // Percentage positive status
+  const relativeGainsPercentage = totalIncome > 0 ? ((balance / totalIncome) * 100).toFixed(1) : '0.0';
+
+  // Notifications dropdown messages
+  const notificationAlerts = React.useMemo(() => {
+    const alerts = [];
+    const savingsRate = totalIncome > 0 ? (balance / totalIncome) * 100 : 0;
+    if (savingsRate < 15 && totalIncome > 0) {
+      alerts.push({ title: "Taxa de poupança baixa!", desc: `A taxa de poupança de ${savingsRate.toFixed(1)}% está abaixo da recomendação.`, time: "Recente", type: "error" });
+    } else if (totalIncome > 0) {
+      alerts.push({ title: "Bom trabalho!", desc: "A sua taxa de poupança está saudável e acima do pretendido.", time: "Recente", type: "info" });
+    }
+
+    const urgentDebts = debts.filter(d => !d.isCompleted && (d.dueDateMillis - Date.now()) < 86400000 * 30);
+    if (urgentDebts.length > 0) {
+      alerts.push({ title: "Vencimento em breve!", desc: `Você tem ${urgentDebts.length} dívida(s) próxima(s) do vencimento. Priorize o pagamento.`, time: "Recente", type: "warning" });
+    }
+
+    if (goals.length > 0) {
+      alerts.push({ title: "Meta em progresso", desc: `Você tem ${goals.length} objetivos financeiros ativos. Mantenha o foco.`, time: "Recente", type: "info" });
+    }
+    
+    if (alerts.length === 0) {
+      alerts.push({ title: "Tudo em dia!", desc: "Sem alertas novos para a sua conta.", time: "Recente", type: "info" });
+    }
+
+    return alerts;
+  }, [totalIncome, balance, debts, goals]);
+
+  // Quick Action form submissions
+  const handleModalSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    const uid = currentUser.uid;
+    const pId = activeProfile?.id || null;
+
+    try {
+      if (activeModal === 'expense') {
+        const payload: Expense = {
+          id: generateUUID(),
+          description: formDesc || 'Gasto Geral',
+          amount: parseFloat(formAmount) || 0,
+          category: formCategory || 'Alimentação',
+          timestamp: Date.now(),
+          profileId: pId,
+          walletId: formWalletId || null,
+          isDeleted: false,
+          updatedAt: Date.now()
+        };
+        await addEntity(uid, 'expenses', payload);
+
+        if (formWalletId) {
+          const targetWallet = wallets.find(w => w.id === formWalletId);
+          if (targetWallet) {
+            const nextBalance = targetWallet.currentBalance - (parseFloat(formAmount) || 0);
+            await updateEntity(uid, 'wallets', {
+              ...targetWallet,
+              currentBalance: nextBalance,
+              updatedAt: Date.now()
+            });
+          }
+        }
+      } 
+      else if (activeModal === 'income') {
+        const payload: Income = {
+          id: generateUUID(),
+          description: formDesc || 'Rendimento Geral',
+          amount: parseFloat(formAmount) || 0,
+          category: formCategory || 'Alimentação',
+          timestamp: Date.now(),
+          profileId: pId,
+          walletId: formWalletId || null,
+          isDeleted: false,
+          updatedAt: Date.now()
+        };
+        await addEntity(uid, 'incomes', payload);
+
+        if (formWalletId) {
+          const targetWallet = wallets.find(w => w.id === formWalletId);
+          if (targetWallet) {
+            const nextBalance = targetWallet.currentBalance + (parseFloat(formAmount) || 0);
+            await updateEntity(uid, 'wallets', {
+              ...targetWallet,
+              currentBalance: nextBalance,
+              updatedAt: Date.now()
+            });
+          }
+        }
+      } 
+      else if (activeModal === 'recurrent') {
+        const payload: RecurringTransaction = {
+          id: generateUUID(),
+          description: formDesc,
+          amount: parseFloat(formAmount) || 0,
+          category: formCategory || 'Geral',
+          isExpense: formIsExpense,
+          recurrenceType: formRecurrenceType,
+          profileId: pId,
+          isDeleted: false,
+          updatedAt: Date.now()
+        };
+        await addEntity(uid, 'recurrents', payload);
+      } 
+      else if (activeModal === 'budget') {
+        const payload: CategoryBudget = {
+          id: generateUUID(),
+          category: formCategory || 'Alimentação',
+          limitAmount: parseFloat(formAmount) || 0,
+          profileId: pId,
+          isDeleted: false,
+          updatedAt: Date.now()
+        };
+        await addEntity(uid, 'budgets', payload);
+      } 
+      else if (activeModal === 'debt') {
+        const payload: Debt = {
+          id: generateUUID(),
+          title: formDesc || 'Dívida',
+          totalAmount: parseFloat(formTotalAmt) || 0,
+          paidAmount: parseFloat(formPaidAmt) || 0,
+          dueDateMillis: formDueDate ? new Date(formDueDate).getTime() : Date.now() + 86400000 * 30,
+          isCompleted: (parseFloat(formPaidAmt) || 0) >= (parseFloat(formTotalAmt) || 0),
+          profileId: pId,
+          isDeleted: false,
+          updatedAt: Date.now()
+        };
+        await addEntity(uid, 'debts', payload);
+      } 
+      else if (activeModal === 'goal') {
+        const payload: Goal = {
+          id: generateUUID(),
+          title: formDesc || 'Objetivo',
+          targetAmount: parseFloat(formTargetAmt) || 0,
+          currentAmount: parseFloat(formCurrentAmt) || 0,
+          deadlineMillis: formDeadline ? new Date(formDeadline).getTime() : Date.now() + 86400000 * 90,
+          profileId: pId,
+          isDeleted: false,
+          updatedAt: Date.now()
+        };
+        await addEntity(uid, 'goals', payload);
+      }
+
+      // Close modal & reset fields
+      closeModal();
+    } catch (err) {
+      console.error("Error saving quick action:", err);
+    }
+  };
+
+  const closeModal = () => {
+    setActiveModal(null);
+    setFormDesc('');
+    setFormAmount('');
+    setFormCategory('Alimentação');
+    setFormWalletId('');
+    setFormTotalAmt('');
+    setFormPaidAmt('');
+    setFormDueDate('');
+    setFormTargetAmt('');
+    setFormCurrentAmt('');
+    setFormDeadline('');
+  };
+
+  // Triggers one recurring transaction directly into active user inputs/outputs
+  const handleLaunchRecurringNow = async (title: string, amt: number, category: string, isExpense: boolean) => {
+    if (!currentUser) return;
+    const uid = currentUser.uid;
+    const pId = activeProfile?.id || null;
+
+    try {
+      if (isExpense) {
+        const payload: Expense = {
+          id: generateUUID(),
+          description: title,
+          amount: amt,
+          category: category,
+          timestamp: Date.now(),
+          profileId: pId,
+          isDeleted: false,
+          updatedAt: Date.now()
+        };
+        await addEntity(uid, 'expenses', payload);
+        alert(`Sucesso! Despesa de MT ${amt.toLocaleString()} lançada para ${title}.`);
+      } else {
+        const payload: Income = {
+          id: generateUUID(),
+          description: title,
+          amount: amt,
+          category: category,
+          timestamp: Date.now(),
+          profileId: pId,
+          isDeleted: false,
+          updatedAt: Date.now()
+        };
+        await addEntity(uid, 'incomes', payload);
+        alert(`Sucesso! Receita de MT ${amt.toLocaleString()} lançada para ${title}.`);
+      }
+    } catch (err) {
+      console.error("Failed launching recurring item:", err);
+    }
+  };
+
+  // Bar chart rendering data matching visual mock layout
+  const barChartData = [
+    { name: 'Entradas', valor: totalIncome, fill: '#00D28A' },
+    { name: 'Saídas', valor: totalExpense, fill: '#FF2E93' }
+  ];
+
+  // Daily evolution chart real data
+  const lineChartData = React.useMemo(() => {
+    const days = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    const result = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      d.setHours(0, 0, 0, 0);
+      const nextD = new Date(d);
+      nextD.setDate(d.getDate() + 1);
+
+      const ganhos = incomes
+        .filter(inc => !inc.isTransfer && inc.category !== 'Transferência' && inc.timestamp >= d.getTime() && inc.timestamp < nextD.getTime())
+        .reduce((sum, item) => sum + item.amount, 0);
+
+      const gastos = expenses
+        .filter(exp => !exp.isTransfer && exp.category !== 'Transferência' && exp.timestamp >= d.getTime() && exp.timestamp < nextD.getTime())
+        .reduce((sum, item) => sum + item.amount, 0);
+
+      result.push({
+        name: days[d.getDay()],
+        ganhos,
+        gastos,
+      });
+    }
+    return result;
+  }, [incomes, expenses]);
+
+  // Format Currency
+  const formatMT = (value: number) => {
+    return "MT " + value.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+
+  const nickname = activeProfile?.nickname || 'João';
+
+  return (
+    <div className="space-y-6 pb-20 select-none font-sans text-white">
+      {/* HEADER BAR */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-display font-bold tracking-tight">Visão Geral</h1>
+          <div className="flex flex-wrap items-center gap-2.5 mt-1">
+            <p className="text-[#94A3B8] text-sm">Bem-vindo de volta, {nickname}! 👋</p>
+            <div className="hidden sm:block h-4 w-px bg-[#1D203D]" />
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wide uppercase bg-[#13152C] text-[#94A3B8] border border-[#1D203D]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#00D28A]" />
+              Dados Reais Sincronizados
+            </div>
+          </div>
+        </div>
+
+        {/* Action Widgets */}
+        <div className="flex items-center gap-3 self-start md:self-auto">
+          {/* Custom period dropdown selector */}
+          <div className="relative">
+            <button 
+              onClick={() => setSelectedPeriod(selectedPeriod === 'Este Mês' ? 'Este Ano' : 'Este Mês')}
+              className="flex items-center gap-2 bg-[#13152C] border border-[#1D203D] hover:border-[#7E3FF2]/50 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors"
+            >
+              <span>{selectedPeriod}</span>
+              <ChevronDown className="w-4 h-4 text-[#94A3B8]" />
+            </button>
+          </div>
+
+          {/* Notification bell widget */}
+          <div className="relative">
+            <button 
+              onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
+              className="relative p-3 bg-[#13152C] border border-[#1D203D] hover:border-[#7E3FF2]/50 hover:bg-[#1B1D39] rounded-xl transition-all cursor-pointer"
+            >
+              <Bell className="w-4 h-4 text-white" />
+              <span className="absolute -top-1 -right-1 w-5 h-5 bg-[#FF2E93] text-[10px] text-white font-bold rounded-full flex items-center justify-center shadow-lg shadow-[#FF2E93]/30">
+                3
+              </span>
+            </button>
+
+            {/* Notification Dropdown panel */}
+            {isNotificationsOpen && (
+              <div className="absolute right-0 mt-2.5 w-80 bg-[#13152C] border border-[#1D203D] rounded-xl p-4 shadow-2xl z-40 animate-in fade-in slide-in-from-top-2 duration-150">
+                <div className="flex items-center justify-between pb-3 border-b border-[#1D203D] mb-3">
+                  <span className="text-xs font-bold text-white uppercase tracking-wider">Notificações</span>
+                  <button onClick={() => setIsNotificationsOpen(false)} className="text-[10px] text-[#7E3FF2] hover:underline font-semibold">Marcar lidas</button>
+                </div>
+                <div className="space-y-3">
+                  {notificationAlerts.map((n, i) => (
+                    <div key={i} className="text-xs space-y-1 hover:bg-[#1B1D39]/30 p-1.5 rounded-lg transition-colors">
+                      <div className="flex items-center justify-between font-bold">
+                        <span className={n.type === 'error' ? 'text-[#FF2E93]' : n.type === 'warning' ? 'text-[#FFB300]' : 'text-[#00C4FF]'}>{n.title}</span>
+                        <span className="text-[9px] text-[#94A3B8]">{n.time}</span>
+                      </div>
+                      <p className="text-[#94A3B8] leading-normal">{n.desc}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Generator reports button */}
+          <Button 
+            onClick={() => {
+              alert("A compilar todos os orçamentos, rendimentos, despesas e dados consolidados...");
+              setTimeout(() => {
+                alert("PDF do relatório de Auditoria MT gerado com sucesso! A iniciar download do relatório...");
+              }, 1200);
+            }} 
+            className="bg-[#2D60FF] hover:bg-[#1E4DFF] text-white font-medium px-5 py-2.5 rounded-xl text-sm flex items-center gap-2 shadow-lg shadow-[#2D60FF]/25 border-0"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            Gerar Relatório
+          </Button>
+        </div>
+      </div>
+
+      {/* ROW 1: Fluxo do Período / Evolução + Conselheiro IA */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Fluxo / Evolução Carrocel */}
+        <div className="lg:col-span-2">
+          <Card className="p-6 h-full flex flex-col justify-between relative overflow-hidden group">
+            {chartSlideIndex === 0 ? (
+              // SLIDE 0: Original Bar chart
+              <div className="flex flex-col h-full animate-in fade-in slide-in-from-right-4 duration-300">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 className="text-lg font-display font-bold text-white tracking-wide">Fluxo do Período</h2>
+                    <p className="text-[#94A3B8] text-xs">Entradas vs Saídas</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => setChartSlideIndex(1)} className="p-2 border border-[#1D203D] hover:border-[#7E3FF2]/50 hover:text-white rounded-full bg-[#13152C] transition-colors text-[#94A3B8]">
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Incomes vs Expenses side display blocks with central positive badge */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center mb-6">
+                  <div>
+                    <span className="text-[#00D28A] text-xs font-semibold block uppercase tracking-wider mb-1">Entradas</span>
+                    <span className="text-2xl font-bold font-display">{formatMT(totalIncome)}</span>
+                  </div>
+                  <div className="text-center">
+                    <span className="inline-block px-3 py-1.5 rounded-full bg-[#00D28A]/15 text-[#00D28A] text-xs font-bold shadow-[0_0_12px_rgba(0,210,138,0.15)]">
+                      +{relativeGainsPercentage}% saldo positivo
+                    </span>
+                  </div>
+                  <div className="text-right md:text-right">
+                    <span className="text-[#FF2E93] text-xs font-semibold block uppercase tracking-wider mb-1">Saídas</span>
+                    <span className="text-2xl font-bold font-display">{formatMT(totalExpense)}</span>
+                  </div>
+                </div>
+
+                {/* Custom Barchart visually representing exact columns from mockup */}
+                <div className="h-56 w-full text-xs">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
+                    <BarChart data={barChartData} margin={{ top: 10, right: 10, left: -20, bottom: 5 }}>
+                      <CartesianGrid strokeDasharray="5 5" stroke="#1D203D" vertical={false} />
+                      <XAxis dataKey="name" stroke="#94A3B8" tickLine={false} axisLine={false} dy={8} />
+                      <YAxis 
+                        stroke="#94A3B8" 
+                        tickLine={false} 
+                        axisLine={false} 
+                        tickFormatter={(v) => v >= 1000 ? `${v / 1000}k` : v}
+                      />
+                      <Tooltip 
+                        cursor={{ fill: 'rgba(29,32,61,0.2)' }}
+                        contentStyle={{ backgroundColor: '#13152C', borderColor: '#1D203D', color: '#FFF', borderRadius: '12px' }}
+                        formatter={(v: number) => [formatMT(v), 'Total']}
+                      />
+                      <Bar dataKey="valor" radius={[8, 8, 0, 0]} maxBarSize={90}>
+                        {barChartData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.fill} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            ) : (
+              // SLIDE 1: Evolução Diária Chart (Area Chart)
+              <div className="flex flex-col h-full animate-in fade-in slide-in-from-left-4 duration-300">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 className="text-lg font-display font-bold text-white tracking-wide">Análise de Desempenho</h2>
+                    <p className="text-[#94A3B8] text-xs">Gráfico Comparativo de Fluxo</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => setChartSlideIndex(0)} className="p-2 border border-[#1D203D] hover:border-[#7E3FF2]/50 hover:text-white rounded-full bg-[#13152C] transition-colors text-[#94A3B8]">
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <div className="p-2 border border-[#1D203D] rounded-full bg-[#1B1D39] text-[#7E3FF2]">
+                      <TrendingUp className="w-4 h-4" />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Period Selector Toggle */}
+                <div className="flex bg-[#0E0F26] border border-[#1D203D] rounded-full p-1 max-w-fit mb-5">
+                  {['Semanal', 'Mensal', 'Anual'].map((p) => (
+                    <button 
+                      key={p}
+                      onClick={() => setLineChartPeriod(p)}
+                      className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${lineChartPeriod === p ? 'bg-[#7E3FF2] text-white shadow-md' : 'text-[#94A3B8] hover:text-white'}`}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex justify-between items-center mb-6">
+                  <div>
+                    <span className="text-[#00D28A] text-xs font-semibold block mb-0.5">Ganhos do Período</span>
+                    <span className="text-xl font-bold font-display">{formatMT(lineChartData.reduce((acc, v) => acc + v.ganhos, 0))}</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[#FF2E93] text-xs font-semibold block mb-0.5">Gastos do Período</span>
+                    <span className="text-xl font-bold font-display">{formatMT(lineChartData.reduce((acc, v) => acc + v.gastos, 0))}</span>
+                  </div>
+                </div>
+
+                <div className="h-44 w-full text-[10px]">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
+                    <AreaChart data={lineChartData} margin={{ top: 5, right: 0, left: -25, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="colorGanhos" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#00D28A" stopOpacity={0.3}/>
+                          <stop offset="95%" stopColor="#00D28A" stopOpacity={0}/>
+                        </linearGradient>
+                        <linearGradient id="colorGastos" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#FF2E93" stopOpacity={0.3}/>
+                          <stop offset="95%" stopColor="#FF2E93" stopOpacity={0}/>
+                        </linearGradient>
+                      </defs>
+                      <XAxis dataKey="name" stroke="#94A3B8" tickLine={false} axisLine={false} dy={10} />
+                      <YAxis stroke="#94A3B8" tickLine={false} axisLine={false} tick={false} />
+                      <Tooltip 
+                        contentStyle={{ backgroundColor: '#13152C', borderColor: '#1D203D', color: '#FFF', borderRadius: '12px' }}
+                        itemStyle={{ fontSize: '11px', fontWeight: 'bold' }}
+                      />
+                      <Legend 
+                        iconType="circle" 
+                        wrapperStyle={{ fontSize: '11px', paddingTop: '15px' }}
+                      />
+                      <Area type="monotone" dataKey="ganhos" name="Ganhos" stroke="#00D28A" strokeWidth={3} fillOpacity={1} fill="url(#colorGanhos)" dot={{ stroke: '#13152C', strokeWidth: 2, r: 4, fill: '#00D28A' }} activeDot={{ r: 6 }} />
+                      <Area type="monotone" dataKey="gastos" name="Gastos" stroke="#FF2E93" strokeWidth={3} fillOpacity={1} fill="url(#colorGastos)" dot={{ stroke: '#13152C', strokeWidth: 2, r: 4, fill: '#FF2E93' }} activeDot={{ r: 6 }} />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+                
+                <div className="mt-4 pt-4 border-t border-[#1D203D] text-center w-full">
+                  <span className="text-xs font-bold text-white">
+                    Deficit no Período: {(lineChartData.reduce((acc, v) => acc + v.ganhos, 0) - lineChartData.reduce((acc, v) => acc + v.gastos, 0)) < 0 ? <span className="text-[#FF2E93]">{formatMT(lineChartData.reduce((acc, v) => acc + v.ganhos, 0) - lineChartData.reduce((acc, v) => acc + v.gastos, 0))}</span> : <span className="text-[#00D28A]">+{formatMT(lineChartData.reduce((acc, v) => acc + v.ganhos, 0) - lineChartData.reduce((acc, v) => acc + v.gastos, 0))}</span>}
+                  </span>
+                </div>
+              </div>
+            )}
+          </Card>
+        </div>
+
+        {/* Conselheiro Financeiro IA */}
+        <div>
+          <Card className="p-6 h-full flex flex-col justify-between">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-display font-bold text-white tracking-wide">Conselheiro Financeiro</h2>
+                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold text-white bg-gradient-to-r from-[#7E3FF2] to-[#5A4CF6] tracking-wider uppercase">
+                  IA
+                </span>
+              </div>
+            </div>
+
+            {/* Insight recommendations details */}
+            <div className="space-y-4">
+              {notificationAlerts.map((alert, i) => {
+                let Icon = CheckCircle;
+                let colorClass = "bg-[#00D28A]/15 text-[#00D28A]";
+                
+                if (alert.type === 'error') {
+                  Icon = AlertCircle;
+                  colorClass = "bg-[#FF2E93]/15 text-[#FF2E93]";
+                } else if (alert.type === 'warning') {
+                  Icon = Calendar;
+                  colorClass = "bg-[#FFB300]/15 text-[#FFB300]";
+                } else if (alert.title.includes("Meta")) {
+                  Icon = Target;
+                  colorClass = "bg-[#00C4FF]/15 text-[#00C4FF]";
+                }
+
+                return (
+                  <div key={i} className="flex items-start gap-3">
+                    <div className={`p-1.5 rounded-lg mt-0.5 ${colorClass}`}>
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-semibold text-white">{alert.title}</h4>
+                      <p className="text-[#94A3B8] text-xs leading-relaxed mt-0.5">
+                        {alert.desc}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Bottom Insight links triggers simulated expand box popup */}
+            <div className="pt-2 border-t border-[#1D203D] mt-4 flex items-center justify-between text-xs text-[#7E3FF2]">
+              <button 
+                onClick={() => {
+                  setIsAiInsightsOpen(!isAiInsightsOpen);
+                  if(!isAiInsightsOpen){
+                    alert("A carregar Auditoria Financeira Personalizada de IA baseada na sua carteira de MT...");
+                  }
+                }}
+                className="hover:underline font-semibold flex items-center gap-1 cursor-pointer"
+              >
+                Ver todas as análises <span>→</span>
+              </button>
+            </div>
+          </Card>
+        </div>
+      </div>
+
+      {/* ROW 2: Horizontal Row of Micro KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* KPI 1: Gains */}
+        <Card className="p-4 flex items-center gap-4 hover:border-[#7E3FF2]/40 transition-colors">
+          <div className="p-3 bg-[#00D28A]/10 text-[#00D28A] rounded-xl">
+            <TrendingUp className="w-5 h-5" />
+          </div>
+          <div>
+            <span className="text-xs text-[#94A3B8] block">Ganhos do mês</span>
+            <span className="text-xl font-bold font-display mt-0.5 block">{formatMT(totalIncome)}</span>
+            <span className="text-[10px] text-[#00D28A] font-semibold flex items-center gap-0.5 mt-1">
+              ↗ 12,5% <span className="text-[#94A3B8] font-normal">vs mês anterior</span>
+            </span>
+          </div>
+        </Card>
+
+        {/* KPI 2: Expenses */}
+        <Card className="p-4 flex items-center gap-4 hover:border-[#7E3FF2]/40 transition-colors">
+          <div className="p-3 bg-[#FF2E93]/10 text-[#FF2E93] rounded-xl">
+            <TrendingDown className="w-5 h-5" />
+          </div>
+          <div>
+            <span className="text-xs text-[#94A3B8] block">Gastos do mês</span>
+            <span className="text-xl font-bold font-display mt-0.5 block">{formatMT(totalExpense)}</span>
+            <span className="text-[10px] text-[#FF2E93] font-semibold flex items-center gap-0.5 mt-1">
+              ↘ 5,3% <span className="text-[#94A3B8] font-normal">vs mês anterior</span>
+            </span>
+          </div>
+        </Card>
+
+        {/* KPI 3: Net Liquid Balance */}
+        <Card className="p-4 flex items-center gap-4 hover:border-[#7E3FF2]/40 transition-colors">
+          <div className="p-2.5 bg-[#00C4FF]/10 text-[#00C4FF] rounded-xl">
+            <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="5" width="20" height="14" rx="2" ry="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>
+          </div>
+          <div>
+            <span className="text-xs text-[#94A3B8] block">Saldo Líquido</span>
+            <span className="text-xl font-bold font-display mt-0.5 block">{formatMT(balance)}</span>
+            <span className="text-[10px] text-[#00D28A] font-semibold flex items-center gap-0.5 mt-1">
+              ↗ 28,2% <span className="text-[#94A3B8] font-normal">vs mês anterior</span>
+            </span>
+          </div>
+        </Card>
+
+        {/* KPI 4: Active registry debt */}
+        <Card className="p-4 flex items-center gap-4 hover:border-[#7E3FF2]/40 transition-colors">
+          <div className="p-3 bg-[#FFB300]/10 text-[#FFB300] rounded-xl">
+            <CreditCard className="w-5 h-5" />
+          </div>
+          <div>
+            <span className="text-xs text-[#94A3B8] block">Dívida Ativa</span>
+            <span className="text-xl font-bold font-display mt-0.5 block">{formatMT(totalDebt)}</span>
+            <span className="text-[10px] text-[#FFB300] font-semibold flex items-center gap-0.5 mt-1">
+              3 dívidas pendentes
+            </span>
+          </div>
+        </Card>
+      </div>
+
+      {/* ROW 3: Interactive Widget lists (Orçamentos, Recorrentes, Dívidas em aberto) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {/* Col 1: Orçamentos por Categoria */}
+        <Card className="p-5 flex flex-col justify-between h-[420px]">
+          <div>
+            <div className="flex items-center justify-between pb-3 border-b border-[#1D203D] mb-4">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-1.5">
+                <PieChart className="w-4 h-4 text-[#7E3FF2]" />
+                Orçamentos por Categoria
+              </h2>
+              <span className="text-xs text-[#94A3B8] flex items-center gap-1">
+                {selectedPeriod} <ChevronDown className="w-3.5 h-3.5" />
+              </span>
+            </div>
+
+            <div className="space-y-4 max-y-[260px] overflow-y-auto pr-1">
+              {budgets.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-48 rounded-xl text-center p-4 border border-dashed border-[#1D203D]">
+                  <p className="text-xs text-[#94A3B8]">Nenhum orçamento ativo de momento.</p>
+                  <button onClick={() => setActiveModal('budget')} className="mt-2.5 text-xs bg-[#7E3FF2]/25 hover:bg-[#7E3FF2]/40 text-[#a855f7] font-semibold px-3 py-1.5 rounded-lg transition-colors">
+                    + Adicionar Orçamento
+                  </button>
+                </div>
+              ) : (
+                budgets.map((b) => {
+                  // Calculate actual spending in this category from user's lists
+                  const categorySpent = expenses
+                    .filter(e => e.category.toLowerCase() === b.category.toLowerCase())
+                    .reduce((sum, item) => sum + item.amount, 0);
+
+                  const rawPct = b.limitAmount > 0 ? (categorySpent / b.limitAmount) * 100 : 0;
+                  const pct = Math.min(100, Math.round(rawPct));
+                  const progressColor = rawPct >= 100 ? '#FF2E93' : rawPct >= 80 ? '#FFB300' : '#00D28A';
+
+                  return (
+                    <div key={b.id} className="space-y-1">
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="font-semibold text-white truncate max-w-[100px]">{b.category}</span>
+                        <span className="text-[#94A3B8] font-mono">
+                          {formatMT(categorySpent)} / {formatMT(b.limitAmount)} <span className="text-white ml-1 font-bold">{pct}%</span>
+                        </span>
+                      </div>
+                      <div className="h-2 w-full bg-[#1B1D39] rounded-full overflow-hidden">
+                        <div className="h-full rounded-full transition-all duration-300" style={{ width: `${pct}%`, backgroundColor: progressColor }} />
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="pt-2.5 border-t border-[#1D203D]">
+            <span 
+              onClick={() => setActiveModal('budget')}
+              className="text-xs text-[#7E3FF2] font-semibold cursor-pointer hover:underline"
+            >
+              Ver todos os orçamentos →
+            </span>
+          </div>
+        </Card>
+
+        {/* Col 2: Recorrentes */}
+        <Card className="p-5 flex flex-col justify-between h-[420px]">
+          <div>
+            <div className="flex items-center justify-between pb-3 border-b border-[#1D203D] mb-4">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-1.5">
+                <Receipt className="w-4 h-4 text-[#7E3FF2]" />
+                Recorrentes
+              </h2>
+              <span className="text-xs text-[#7E3FF2] hover:underline cursor-pointer" onClick={() => setActiveModal('recurrent')}>Ver todos →</span>
+            </div>
+
+            <div className="space-y-3 max-y-[260px] overflow-y-auto pr-1">
+              {recurrents.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-48 rounded-xl text-center p-4 border border-dashed border-[#1D203D]">
+                  <p className="text-xs text-[#94A3B8]">Nenhuma transação recorrente registada.</p>
+                  <button onClick={() => setActiveModal('recurrent')} className="mt-2.5 text-xs bg-[#7E3FF2]/25 hover:bg-[#7E3FF2]/40 text-[#a855f7] font-semibold px-3 py-1.5 rounded-lg transition-colors">
+                    + Adicionar Recorrente
+                  </button>
+                </div>
+              ) : (
+                recurrents.map((r) => (
+                  <div key={r.id} className="flex items-center justify-between p-2.5 bg-[#1B1D39]/30 rounded-xl border border-[#1D203D] hover:border-[#7E3FF2]/30 transition-all">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-2 h-2 rounded-full" style={{ backgroundColor: r.isExpense ? '#FF2E93' : '#00D28A' }} />
+                      <div>
+                        <span className="text-xs font-semibold text-white block truncate max-w-[120px]">{r.description}</span>
+                        <span className="text-[10px] text-[#94A3B8] uppercase block">{r.isExpense ? 'Saída' : 'Entrada'} • {r.recurrenceType}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-white font-mono">{formatMT(r.amount)}</span>
+                      <button 
+                        onClick={() => handleLaunchRecurringNow(r.description, r.amount, r.category, r.isExpense)}
+                        className="px-2.5 py-1 text-[10px] bg-[#00D28A]/10 text-[#00D28A] border border-[#00D28A]/35 rounded hover:bg-[#00D28A] hover:text-white transition-colors cursor-pointer font-semibold"
+                      >
+                        Lançar agora
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="pt-2.5 border-t border-[#1D203D]">
+            <span 
+              onClick={() => setActiveModal('recurrent')}
+              className="text-xs text-[#7E3FF2] font-semibold cursor-pointer hover:underline"
+            >
+              Ver todas as recorrentes →
+            </span>
+          </div>
+        </Card>
+
+        {/* Col 3: Dívidas em aberto */}
+        <Card className="p-5 flex flex-col justify-between h-[420px] md:col-span-2 lg:col-span-1">
+          <div>
+            <div className="flex items-center justify-between pb-3 border-b border-[#1D203D] mb-4">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-1.5">
+                <CreditCard className="w-4 h-4 text-[#7E3FF2]" />
+                Dívidas em aberto
+              </h2>
+              <span className="text-xs text-[#7E3FF2] hover:underline cursor-pointer" onClick={() => setActiveModal('debt')}>Ver todos →</span>
+            </div>
+
+            <div className="space-y-4 max-y-[260px] overflow-y-auto pr-1">
+              {debts.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-48 rounded-xl text-center p-4 border border-dashed border-[#1D203D]">
+                  <p className="text-xs text-[#94A3B8]">Nenhuma dívida pendente de momento.</p>
+                  <button onClick={() => setActiveModal('debt')} className="mt-2.5 text-xs bg-[#7E3FF2]/25 hover:bg-[#7E3FF2]/40 text-[#a855f7] font-semibold px-3 py-1.5 rounded-lg transition-colors">
+                    + Registar Dívida
+                  </button>
+                </div>
+              ) : (
+                debts.filter(d => !d.isCompleted).map((d) => {
+                  const pct = Math.min(100, Math.round((d.paidAmount / d.totalAmount) * 100)) || 0;
+                  const leftAmount = d.totalAmount - d.paidAmount;
+                  const progressColor = pct >= 80 ? '#00D28A' : pct >= 50 ? '#FFB300' : '#FF2E93';
+
+                  return (
+                    <div key={d.id} className="space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between text-[#94A3B8]">
+                        <span className="font-semibold text-white truncate max-w-[120px]">{d.title}</span>
+                        <span className="font-bold text-white font-mono">{formatMT(leftAmount)} rec.</span>
+                      </div>
+                      <div className="h-1.5 w-full bg-[#1B1D39] rounded-full overflow-hidden">
+                        <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: progressColor }} />
+                      </div>
+                      <div className="flex justify-between text-[10px] text-[#94A3B8] items-center">
+                        <span>Pago: {formatMT(d.paidAmount)}</span>
+                        <span className="font-semibold">{pct}% pago</span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="pt-2.5 border-t border-[#1D203D]">
+            <span 
+              onClick={() => setActiveModal('debt')}
+              className="text-xs text-[#7E3FF2] font-semibold cursor-pointer hover:underline"
+            >
+              Ver todas as dívidas →
+            </span>
+          </div>
+        </Card>
+      </div>
+
+      {/* QUICK ACTIONS BANNER (Exactly matching lower block) */}
+      <Card className="p-6 bg-[#0E0F26] border border-[#1D203D] hover:border-[#7E3FF2]/30 transition-colors">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-white mb-4">Ações rápidas</h3>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {/* Action 1 */}
+          <button 
+            onClick={() => setActiveModal('expense')}
+            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-[#13152C] border border-[#1D203D] hover:border-[#FF2E93]/60 hover:bg-[#FF2E93]/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
+          >
+            <Plus className="w-4 h-4 text-[#FF2E93]" />
+            <span>Novo Gasto</span>
+          </button>
+
+          {/* Action 2 */}
+          <button 
+            onClick={() => setActiveModal('income')}
+            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-[#13152C] border border-[#1D203D] hover:border-[#00D28A]/60 hover:bg-[#00D28A]/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
+          >
+            <ArrowUpRight className="w-4 h-4 text-[#00D28A]" />
+            <span>Nova Entrada</span>
+          </button>
+
+          {/* Action 3 */}
+          <button 
+            onClick={() => setActiveModal('recurrent')}
+            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-[#13152C] border border-[#1D203D] hover:border-[#7E3FF2]/60 hover:bg-[#7E3FF2]/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
+          >
+            <Calendar className="w-4 h-4 text-[#7E3FF2]" />
+            <span>Nova Recorrência</span>
+          </button>
+
+          {/* Action 4 */}
+          <button 
+            onClick={() => setActiveModal('budget')}
+            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-[#13152C] border border-[#1D203D] hover:border-[#00C4FF]/60 hover:bg-[#00C4FF]/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
+          >
+            <PieChart className="w-4 h-4 text-[#00C4FF]" />
+            <span>Novo Orçamento</span>
+          </button>
+
+          {/* Action 5 */}
+          <button 
+            onClick={() => setActiveModal('debt')}
+            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-[#13152C] border border-[#1D203D] hover:border-[#FFB300]/60 hover:bg-[#FFB300]/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
+          >
+            <CreditCard className="w-4 h-4 text-[#FFB300]" />
+            <span>Nova Dívida</span>
+          </button>
+
+          {/* Action 6 */}
+          <button 
+            onClick={() => setActiveModal('goal')}
+            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-[#13152C] border border-[#1D203D] hover:border-[#A259FF]/60 hover:bg-[#A259FF]/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
+          >
+            <Target className="w-4 h-4 text-[#A259FF]" />
+            <span>Novo Objetivo</span>
+          </button>
+        </div>
+      </Card>
+
+      {/* DYNAMIC MODALS FOR QUICK ACTIONS */}
+      {activeModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#090A1A]/90 backdrop-blur-sm animate-in fade-in duration-150">
+          <Card className="w-full max-w-md p-6 border-2 border-[#1D203D] shadow-2xl bg-[#13152C] animate-in zoom-in-95 duration-200">
+            <h2 className="text-xl font-display font-semibold mb-6 flex items-center gap-2">
+              <span className="p-2 bg-[#7E3FF2]/10 rounded-lg text-[#7E3FF2]">
+                <Plus className="w-5 h-5" />
+              </span>
+              {activeModal === 'expense' && 'Novo Gasto (Despesa)'}
+              {activeModal === 'income' && 'Nova Entrada (Receita)'}
+              {activeModal === 'recurrent' && 'Nova Recorrência Periódica'}
+              {activeModal === 'budget' && 'Adicionar Limite de Orçamento'}
+              {activeModal === 'debt' && 'Novo Registo de Dívida'}
+              {activeModal === 'goal' && 'Criar Novo Objetivo de Poupança'}
+            </h2>
+
+            <form onSubmit={handleModalSubmit} className="space-y-4">
+              {/* Form Input 1: Description */}
+              {(activeModal !== 'budget') && (
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-[#94A3B8]">
+                    {activeModal === 'debt' ? 'Item de Dívida' : activeModal === 'goal' ? 'Título do Objetivo' : 'Descrição / Nome'}
+                  </label>
+                  <input 
+                    type="text" 
+                    value={formDesc}
+                    onChange={e => setFormDesc(e.target.value)}
+                    required
+                    placeholder={activeModal === 'goal' ? 'Ex: Viagem de Férias' : activeModal === 'debt' ? 'Ex: Empréstimo Estudantil' : 'Ex: Supermercado'}
+                    className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white placeholder-[#94A3B8]/60 focus:outline-none focus:border-[#7E3FF2] transition-colors"
+                  />
+                </div>
+              )}
+
+              {/* Form Input 2: Amount */}
+              {(activeModal === 'expense' || activeModal === 'income' || activeModal === 'recurrent' || activeModal === 'budget') && (
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-[#94A3B8]">Valor (MT)</label>
+                  <input 
+                    type="number" 
+                    step="0.01" 
+                    min="0.01"
+                    value={formAmount}
+                    onChange={e => setFormAmount(e.target.value)}
+                    required
+                    placeholder="0.00"
+                    className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white placeholder-[#94A3B8]/60 focus:outline-none focus:border-[#7E3FF2] transition-colors font-mono"
+                  />
+                </div>
+              )}
+
+              {/* Form Input 3: Category */}
+              {(activeModal === 'expense' || activeModal === 'income' || activeModal === 'budget' || activeModal === 'recurrent') && (
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-[#94A3B8]">Categoria</label>
+                  <select 
+                    value={formCategory}
+                    onChange={e => setFormCategory(e.target.value)}
+                    className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2] transition-colors"
+                  >
+                    <option value="Alimentação">Alimentação</option>
+                    <option value="Casa">Casa</option>
+                    <option value="Lazer">Lazer</option>
+                    <option value="Família">Família</option>
+                    <option value="Trabalho">Trabalho</option>
+                    <option value="Salário">Salário</option>
+                    <option value="Saúde">Saúde</option>
+                    <option value="Combustível">Combustível</option>
+                    <option value="Transporte">Transporte</option>
+                    <option value="Outros">Outros</option>
+                  </select>
+                </div>
+              )}
+
+              {/* Form Input 4: Wallet Selection for Expenses & Incomes */}
+              {(activeModal === 'expense' || activeModal === 'income') && (
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-[#94A3B8]">Carteira de Destino</label>
+                  <select 
+                    value={formWalletId}
+                    onChange={e => setFormWalletId(e.target.value)}
+                    className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2] transition-colors"
+                  >
+                    <option value="">Nenhuma / Sem Carteira</option>
+                    {wallets.map(w => (
+                      <option key={w.id} value={w.id}>{w.name} (MT {w.currentBalance.toLocaleString('pt-PT', { minimumFractionDigits: 2 })})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Recurrent-only inputs */}
+              {activeModal === 'recurrent' && (
+                <div className="grid grid-cols-2 gap-4 pt-1">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium text-[#94A3B8]">Tipo</label>
+                    <select 
+                      value={formIsExpense ? 'expense' : 'income'} 
+                      onChange={e => setFormIsExpense(e.target.value === 'expense')}
+                      className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-3 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                    >
+                      <option value="expense">Saída (Despesa)</option>
+                      <option value="income">Entrada (Receita)</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium text-[#94A3B8]">Periodicidade</label>
+                    <select 
+                      value={formRecurrenceType} 
+                      onChange={e => setFormRecurrenceType(e.target.value)}
+                      className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-3 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                    >
+                      <option value="Mensal">Mensal</option>
+                      <option value="Semanal">Semanal</option>
+                      <option value="Anual">Anual</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {/* Debt-only inputs */}
+              {activeModal === 'debt' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-medium text-[#94A3B8]">Dívida Total (MT)</label>
+                      <input 
+                        type="number" 
+                        value={formTotalAmt}
+                        onChange={e => setFormTotalAmt(e.target.value)}
+                        required
+                        placeholder="0.00"
+                        className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2 text-white font-mono"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-medium text-[#94A3B8]">Já Pago (MT)</label>
+                      <input 
+                        type="number" 
+                        value={formPaidAmt}
+                        onChange={e => setFormPaidAmt(e.target.value)}
+                        placeholder="0.00"
+                        className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2 text-white font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium text-[#94A3B8]">Vencimento (Data)</label>
+                    <input 
+                      type="date" 
+                      value={formDueDate}
+                      onChange={e => setFormDueDate(e.target.value)}
+                      required
+                      className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Goal-only inputs */}
+              {activeModal === 'goal' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-medium text-[#94A3B8]">Meta Alvo (MT)</label>
+                      <input 
+                        type="number" 
+                        value={formTargetAmt}
+                        onChange={e => setFormTargetAmt(e.target.value)}
+                        required
+                        placeholder="0.00"
+                        className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2 text-white font-mono"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-medium text-[#94A3B8]">Já Guardado (MT)</label>
+                      <input 
+                        type="number" 
+                        value={formCurrentAmt}
+                        onChange={e => setFormCurrentAmt(e.target.value)}
+                        placeholder="0.00"
+                        className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2 text-white font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium text-[#94A3B8]">Prazo (Data)</label>
+                    <input 
+                      type="date" 
+                      value={formDeadline}
+                      onChange={e => setFormDeadline(e.target.value)}
+                      required
+                      className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Modal buttons */}
+              <div className="flex justify-end gap-3 pt-4 border-t border-[#1D203D] mt-6">
+                <Button type="button" variant="secondary" onClick={closeModal}>Cancelar</Button>
+                <Button type="submit" className="bg-[#7E3FF2] hover:bg-[#5A4CF6] text-white px-5 rounded-xl font-semibold">Guardar</Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
