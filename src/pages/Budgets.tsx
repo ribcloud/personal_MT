@@ -3,6 +3,7 @@ import { Plus, Trash2, Edit2, PieChart } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { subscribeToList, addEntity, updateEntity, deleteEntity, generateUUID } from '../lib/api';
 import { Card, Button } from '../components/ui';
+import { CategorySelect } from '../components/CategorySelect';
 import { CategoryBudget, Expense } from '../types';
 
 const CATEGORY_OPTIONS = [
@@ -166,16 +167,13 @@ export default function Budgets() {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-secondary">Categoria</label>
-                <select 
+                <CategorySelect 
                   value={category}
-                  onChange={e => setCategory(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-primary transition-colors"
-                  required
-                >
-                  {CATEGORY_OPTIONS.map(opt => (
-                    <option key={opt} value={opt}>{opt}</option>
-                  ))}
-                </select>
+                  onChange={setCategory}
+                  expenses={expenses}
+                  incomes={[]}
+                  budgets={budgets}
+                />
                 <p className="text-xs text-text-muted">Selecione a categoria para controlar os gastos.</p>
               </div>
               <div className="space-y-1.5">

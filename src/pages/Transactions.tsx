@@ -5,6 +5,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { subscribeToList, addEntity, updateEntity, deleteEntity, generateUUID } from '../lib/api';
 import { Card, Button } from '../components/ui';
+import { CategorySelect } from '../components/CategorySelect';
 import { Expense, Income, Wallet } from '../types';
 
 interface TransactionsProps {
@@ -43,6 +44,11 @@ export default function Transactions({ type }: TransactionsProps) {
 
   // Wallet creation parameters
   const [isWalletModalOpen, setIsWalletModalOpen] = useState(false);
+  const allTransactionsCategories = React.useMemo(() => {
+    const list = new Set(CATEGORY_OPTIONS);
+    transactions.forEach(t => list.add(t.category));
+    return Array.from(list).sort();
+  }, [transactions]);
   const [walletName, setWalletName] = useState('');
   const [walletBalance, setWalletBalance] = useState('');
   const [walletProfileId, setWalletProfileId] = useState('');
@@ -479,7 +485,7 @@ export default function Transactions({ type }: TransactionsProps) {
           >
             Todas
           </button>
-          {CATEGORY_OPTIONS.map(opt => {
+          {allTransactionsCategories.map(opt => {
             const count = transactions.filter(t => t.category === opt).length;
             return (
               <button
@@ -606,16 +612,14 @@ export default function Transactions({ type }: TransactionsProps) {
 
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-[#94A3B8]">Categoria</label>
-                <select 
+                <CategorySelect 
                   value={category}
-                  onChange={e => setCategory(e.target.value)}
-                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2] transition-colors"
-                  required
-                >
-                  {CATEGORY_OPTIONS.map(opt => (
-                    <option key={opt} value={opt}>{opt}</option>
-                  ))}
-                </select>
+                  onChange={setCategory}
+                  expenses={type === 'expenses' ? transactions as Expense[] : []}
+                  incomes={type === 'incomes' ? transactions as Income[] : []}
+                  budgets={[]}
+                  recurrents={[]}
+                />
               </div>
 
               <div className="space-y-1.5">

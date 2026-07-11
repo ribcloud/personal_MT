@@ -3,6 +3,7 @@ import { Plus, Trash2, Edit2, Receipt, ArrowDownRight, ArrowUpRight, Play } from
 import { useAuth } from '../contexts/AuthContext';
 import { subscribeToList, addEntity, updateEntity, deleteEntity, generateUUID } from '../lib/api';
 import { Card, Button } from '../components/ui';
+import { CategorySelect } from '../components/CategorySelect';
 import { RecurringTransaction } from '../types';
 
 const CATEGORY_OPTIONS = [
@@ -246,16 +247,13 @@ export default function Recurrents() {
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-secondary">Categoria</label>
-                <select 
+                <CategorySelect 
                   value={category}
-                  onChange={e => setCategory(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-primary transition-colors"
-                  required
-                >
-                  {CATEGORY_OPTIONS.map(opt => (
-                    <option key={opt} value={opt}>{opt}</option>
-                  ))}
-                </select>
+                  onChange={setCategory}
+                  expenses={[]}
+                  incomes={[]}
+                  recurrents={recurrents}
+                />
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-secondary">Periodicidade</label>

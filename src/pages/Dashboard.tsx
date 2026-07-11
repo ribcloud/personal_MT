@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { format } from 'date-fns';
 import { 
   Plus, 
@@ -40,12 +40,15 @@ import {
 } from 'recharts';
 
 import { useAuth } from '../contexts/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import { subscribeToList, addEntity, updateEntity, generateUUID } from '../lib/api';
 import { Card, Button } from '../components/ui';
+import { CategorySelect } from '../components/CategorySelect';
 import type { Expense, Income, Goal, Debt, RecurringTransaction, CategoryBudget, Wallet } from '../types';
 
 export default function Dashboard() {
   const { currentUser, activeProfile } = useAuth();
+  const navigate = useNavigate();
   
   // Real database states
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -107,6 +110,44 @@ export default function Dashboard() {
   // Carousel state
   const [chartSlideIndex, setChartSlideIndex] = useState(0);
   const [lineChartPeriod, setLineChartPeriod] = useState('Mensal');
+
+  // Drag to scroll logic for chart
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [isDraggingChart, setIsDraggingChart] = useState(false);
+  const [chartStartX, setChartStartX] = useState(0);
+  const [chartScrollLeft, setChartScrollLeft] = useState(0);
+  const [visibleStartIndex, setVisibleStartIndex] = useState(0);
+  const [visibleEndIndex, setVisibleEndIndex] = useState(0);
+
+  const handleChartMouseDown = (e: React.MouseEvent) => {
+    if (!scrollContainerRef.current) return;
+    setIsDraggingChart(true);
+    setChartStartX(e.pageX - scrollContainerRef.current.offsetLeft);
+    setChartScrollLeft(scrollContainerRef.current.scrollLeft);
+  };
+
+  const handleChartMouseLeave = () => {
+    setIsDraggingChart(false);
+  };
+
+  const handleChartMouseUp = () => {
+    setIsDraggingChart(false);
+  };
+
+  const handleChartMouseMove = (e: React.MouseEvent) => {
+    if (!isDraggingChart || !scrollContainerRef.current) return;
+    e.preventDefault();
+    const x = e.pageX - scrollContainerRef.current.offsetLeft;
+    const walk = (x - chartStartX) * 1.5; // Drag speed
+    scrollContainerRef.current.scrollLeft = chartScrollLeft - walk;
+  };
+
+  // Scroll to the end by default when dataset changes
+  useEffect(() => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollLeft = scrollContainerRef.current.scrollWidth;
+    }
+  }, [lineChartPeriod]);
 
   // Calculations & Fallbacks based on active mode
   const calculatedIncome = incomes.filter(item => !item.isTransfer && item.category !== 'Transferência').reduce((sum, item) => sum + item.amount, 0);
@@ -328,31 +369,120 @@ export default function Dashboard() {
 
   // Daily evolution chart real data
   const lineChartData = React.useMemo(() => {
-    const days = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
     const result = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      d.setHours(0, 0, 0, 0);
-      const nextD = new Date(d);
-      nextD.setDate(d.getDate() + 1);
 
-      const ganhos = incomes
-        .filter(inc => !inc.isTransfer && inc.category !== 'Transferência' && inc.timestamp >= d.getTime() && inc.timestamp < nextD.getTime())
-        .reduce((sum, item) => sum + item.amount, 0);
+    if (lineChartPeriod === 'Semanal') {
+      const days = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+      for (let i = 20; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        d.setHours(0, 0, 0, 0);
+        const nextD = new Date(d);
+        nextD.setDate(d.getDate() + 1);
 
-      const gastos = expenses
-        .filter(exp => !exp.isTransfer && exp.category !== 'Transferência' && exp.timestamp >= d.getTime() && exp.timestamp < nextD.getTime())
-        .reduce((sum, item) => sum + item.amount, 0);
+        const ganhos = incomes
+          .filter(inc => !inc.isTransfer && inc.category !== 'Transferência' && inc.timestamp >= d.getTime() && inc.timestamp < nextD.getTime())
+          .reduce((sum, item) => sum + item.amount, 0);
 
-      result.push({
-        name: days[d.getDay()],
-        ganhos,
-        gastos,
-      });
+        const gastos = expenses
+          .filter(exp => !exp.isTransfer && exp.category !== 'Transferência' && exp.timestamp >= d.getTime() && exp.timestamp < nextD.getTime())
+          .reduce((sum, item) => sum + item.amount, 0);
+
+        result.push({
+          name: i < 7 ? days[d.getDay()] : format(d, 'dd/MM'), // use short format for older days
+          ganhos,
+          gastos,
+        });
+      }
+    } else if (lineChartPeriod === 'Mensal') {
+      // Create data for the last 90 days, brush defaults to last 30 days
+      for (let i = 89; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        d.setHours(0, 0, 0, 0);
+        
+        const nextD = new Date(d);
+        nextD.setDate(d.getDate() + 1);
+
+        const ganhos = incomes
+          .filter(inc => !inc.isTransfer && inc.category !== 'Transferência' && inc.timestamp >= d.getTime() && inc.timestamp < nextD.getTime())
+          .reduce((sum, item) => sum + item.amount, 0);
+
+        const gastos = expenses
+          .filter(exp => !exp.isTransfer && exp.category !== 'Transferência' && exp.timestamp >= d.getTime() && exp.timestamp < nextD.getTime())
+          .reduce((sum, item) => sum + item.amount, 0);
+
+        result.push({
+          name: format(d, 'dd/MM'),
+          ganhos,
+          gastos,
+        });
+      }
+    } else if (lineChartPeriod === 'Anual') {
+      const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+      for (let i = 35; i >= 0; i--) {
+        const d = new Date();
+        d.setMonth(d.getMonth() - i);
+        d.setDate(1);
+        d.setHours(0, 0, 0, 0);
+        
+        const nextD = new Date(d);
+        nextD.setMonth(nextD.getMonth() + 1);
+
+        const ganhos = incomes
+          .filter(inc => !inc.isTransfer && inc.category !== 'Transferência' && inc.timestamp >= d.getTime() && inc.timestamp < nextD.getTime())
+          .reduce((sum, item) => sum + item.amount, 0);
+
+        const gastos = expenses
+          .filter(exp => !exp.isTransfer && exp.category !== 'Transferência' && exp.timestamp >= d.getTime() && exp.timestamp < nextD.getTime())
+          .reduce((sum, item) => sum + item.amount, 0);
+
+        result.push({
+          name: `${months[d.getMonth()]} ${d.getFullYear().toString().substr(-2)}`,
+          ganhos,
+          gastos,
+        });
+      }
     }
+
     return result;
-  }, [incomes, expenses]);
+  }, [incomes, expenses, lineChartPeriod]);
+
+  // Handle scrolling to calculate visible items
+  const handleScroll = () => {
+    if (!scrollContainerRef.current) return;
+    const { scrollLeft, clientWidth, scrollWidth } = scrollContainerRef.current;
+    
+    // Total chart width matches scrollWidth. We have lineChartData.length items.
+    // So itemWidth = scrollWidth / lineChartData.length
+    const itemWidth = scrollWidth / lineChartData.length;
+    if (itemWidth === 0) return;
+
+    const start = Math.max(0, Math.floor(scrollLeft / itemWidth));
+    const end = Math.min(lineChartData.length - 1, Math.ceil((scrollLeft + clientWidth) / itemWidth));
+    
+    setVisibleStartIndex(start);
+    setVisibleEndIndex(end);
+  };
+
+  // Setup initial visible index on data load
+  useEffect(() => {
+    let defaultWindow = 7;
+    if (lineChartPeriod === 'Semanal') defaultWindow = 7;
+    if (lineChartPeriod === 'Mensal') defaultWindow = 30;
+    if (lineChartPeriod === 'Anual') defaultWindow = 12;
+
+    const start = Math.max(0, lineChartData.length - defaultWindow);
+    const end = lineChartData.length - 1;
+
+    setVisibleStartIndex(start);
+    setVisibleEndIndex(end);
+  }, [lineChartData, lineChartPeriod]);
+
+  // Viewport calculated data based on scroll position
+  const chartViewportData = React.useMemo(() => {
+    return lineChartData.slice(visibleStartIndex, visibleEndIndex + 1);
+  }, [lineChartData, visibleStartIndex, visibleEndIndex]);
 
   // Format Currency
   const formatMT = (value: number) => {
@@ -466,9 +596,13 @@ export default function Dashboard() {
                     <span className="text-[#00D28A] text-xs font-semibold block uppercase tracking-wider mb-1">Entradas</span>
                     <span className="text-2xl font-bold font-display">{formatMT(totalIncome)}</span>
                   </div>
-                  <div className="text-center">
-                    <span className="inline-block px-3 py-1.5 rounded-full bg-[#00D28A]/15 text-[#00D28A] text-xs font-bold shadow-[0_0_12px_rgba(0,210,138,0.15)]">
-                      +{relativeGainsPercentage}% saldo positivo
+                  <div className="text-center rounded-xl bg-[#13152C] border border-[#1D203D] px-4 py-2 flex flex-col justify-center items-center">
+                    <span className="text-[#94A3B8] text-[10px] font-semibold uppercase tracking-wider mb-0.5">Saldo Líquido</span>
+                    <span className={`text-xl font-bold font-display ${(totalIncome - totalExpense) >= 0 ? 'text-[#00D28A]' : 'text-[#FF2E93]'}`}>
+                      {(totalIncome - totalExpense) >= 0 ? '+' : ''}{formatMT(totalIncome - totalExpense)}
+                    </span>
+                    <span className={`inline-block px-2 mt-1 py-0.5 rounded-full text-[10px] font-bold ${(totalIncome - totalExpense) >= 0 ? 'bg-[#00D28A]/15 text-[#00D28A]' : 'bg-[#FF2E93]/15 text-[#FF2E93]'}`}>
+                      {relativeGainsPercentage}% { (totalIncome - totalExpense) >= 0 ? 'positivo' : 'negativo'}
                     </span>
                   </div>
                   <div className="text-right md:text-right">
@@ -537,47 +671,55 @@ export default function Dashboard() {
                 <div className="flex justify-between items-center mb-6">
                   <div>
                     <span className="text-[#00D28A] text-xs font-semibold block mb-0.5">Ganhos do Período</span>
-                    <span className="text-xl font-bold font-display">{formatMT(lineChartData.reduce((acc, v) => acc + v.ganhos, 0))}</span>
+                    <span className="text-xl font-bold font-display">{formatMT(chartViewportData.reduce((acc, v) => acc + v.ganhos, 0))}</span>
                   </div>
                   <div className="text-right">
                     <span className="text-[#FF2E93] text-xs font-semibold block mb-0.5">Gastos do Período</span>
-                    <span className="text-xl font-bold font-display">{formatMT(lineChartData.reduce((acc, v) => acc + v.gastos, 0))}</span>
+                    <span className="text-xl font-bold font-display">{formatMT(chartViewportData.reduce((acc, v) => acc + v.gastos, 0))}</span>
                   </div>
                 </div>
 
-                <div className="h-44 w-full text-[10px]">
-                  <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                    <AreaChart data={lineChartData} margin={{ top: 5, right: 0, left: -25, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="colorGanhos" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#00D28A" stopOpacity={0.3}/>
-                          <stop offset="95%" stopColor="#00D28A" stopOpacity={0}/>
-                        </linearGradient>
-                        <linearGradient id="colorGastos" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#FF2E93" stopOpacity={0.3}/>
-                          <stop offset="95%" stopColor="#FF2E93" stopOpacity={0}/>
-                        </linearGradient>
-                      </defs>
-                      <XAxis dataKey="name" stroke="#94A3B8" tickLine={false} axisLine={false} dy={10} />
-                      <YAxis stroke="#94A3B8" tickLine={false} axisLine={false} tick={false} />
-                      <Tooltip 
-                        contentStyle={{ backgroundColor: '#13152C', borderColor: '#1D203D', color: '#FFF', borderRadius: '12px' }}
-                        itemStyle={{ fontSize: '11px', fontWeight: 'bold' }}
-                      />
-                      <Legend 
-                        iconType="circle" 
-                        wrapperStyle={{ fontSize: '11px', paddingTop: '15px' }}
-                      />
-                      <Area type="monotone" dataKey="ganhos" name="Ganhos" stroke="#00D28A" strokeWidth={3} fillOpacity={1} fill="url(#colorGanhos)" dot={{ stroke: '#13152C', strokeWidth: 2, r: 4, fill: '#00D28A' }} activeDot={{ r: 6 }} />
-                      <Area type="monotone" dataKey="gastos" name="Gastos" stroke="#FF2E93" strokeWidth={3} fillOpacity={1} fill="url(#colorGastos)" dot={{ stroke: '#13152C', strokeWidth: 2, r: 4, fill: '#FF2E93' }} activeDot={{ r: 6 }} />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
-                
-                <div className="mt-4 pt-4 border-t border-[#1D203D] text-center w-full">
-                  <span className="text-xs font-bold text-white">
-                    Deficit no Período: {(lineChartData.reduce((acc, v) => acc + v.ganhos, 0) - lineChartData.reduce((acc, v) => acc + v.gastos, 0)) < 0 ? <span className="text-[#FF2E93]">{formatMT(lineChartData.reduce((acc, v) => acc + v.ganhos, 0) - lineChartData.reduce((acc, v) => acc + v.gastos, 0))}</span> : <span className="text-[#00D28A]">+{formatMT(lineChartData.reduce((acc, v) => acc + v.ganhos, 0) - lineChartData.reduce((acc, v) => acc + v.gastos, 0))}</span>}
-                  </span>
+                <div 
+                  className="h-60 w-full text-[10px] overflow-x-auto overflow-y-hidden cursor-grab active:cursor-grabbing pb-2"
+                  ref={scrollContainerRef}
+                  onMouseDown={handleChartMouseDown}
+                  onMouseLeave={handleChartMouseLeave}
+                  onMouseUp={handleChartMouseUp}
+                  onMouseMove={handleChartMouseMove}
+                  onScroll={handleScroll}
+                  style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                >
+                  <style dangerouslySetInnerHTML={{__html: `
+                    ::-webkit-scrollbar { display: none; }
+                  `}} />
+                  <div style={{ width: Math.max(500, lineChartData.length * 50), height: '100%' }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={lineChartData} margin={{ top: 5, right: 0, left: 10, bottom: 20 }}>
+                        <defs>
+                          <linearGradient id="colorGanhos" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#00D28A" stopOpacity={0.3}/>
+                            <stop offset="95%" stopColor="#00D28A" stopOpacity={0}/>
+                          </linearGradient>
+                          <linearGradient id="colorGastos" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#FF2E93" stopOpacity={0.3}/>
+                            <stop offset="95%" stopColor="#FF2E93" stopOpacity={0}/>
+                          </linearGradient>
+                        </defs>
+                        <XAxis dataKey="name" stroke="#94A3B8" tickLine={false} axisLine={false} dy={10} />
+                        <YAxis stroke="#94A3B8" tickLine={false} axisLine={false} tick={false} width={0} />
+                        <Tooltip 
+                          contentStyle={{ backgroundColor: '#13152C', borderColor: '#1D203D', color: '#FFF', borderRadius: '12px' }}
+                          itemStyle={{ fontSize: '11px', fontWeight: 'bold' }}
+                        />
+                        <Legend 
+                          iconType="circle" 
+                          wrapperStyle={{ fontSize: '11px', paddingTop: '15px' }}
+                        />
+                        <Area type="monotone" dataKey="ganhos" name="Ganhos" stroke="#00D28A" strokeWidth={3} fillOpacity={1} fill="url(#colorGanhos)" dot={{ stroke: '#13152C', strokeWidth: 2, r: 4, fill: '#00D28A' }} activeDot={{ r: 6 }} />
+                        <Area type="monotone" dataKey="gastos" name="Gastos" stroke="#FF2E93" strokeWidth={3} fillOpacity={1} fill="url(#colorGastos)" dot={{ stroke: '#13152C', strokeWidth: 2, r: 4, fill: '#FF2E93' }} activeDot={{ r: 6 }} />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
                 </div>
               </div>
             )}
@@ -760,7 +902,7 @@ export default function Dashboard() {
 
           <div className="pt-2.5 border-t border-[#1D203D]">
             <span 
-              onClick={() => setActiveModal('budget')}
+              onClick={() => navigate('/budgets')}
               className="text-xs text-[#7E3FF2] font-semibold cursor-pointer hover:underline"
             >
               Ver todos os orçamentos →
@@ -776,7 +918,7 @@ export default function Dashboard() {
                 <Receipt className="w-4 h-4 text-[#7E3FF2]" />
                 Recorrentes
               </h2>
-              <span className="text-xs text-[#7E3FF2] hover:underline cursor-pointer" onClick={() => setActiveModal('recurrent')}>Ver todos →</span>
+              <span className="text-xs text-[#7E3FF2] hover:underline cursor-pointer" onClick={() => navigate('/recurrents')}>Ver todos →</span>
             </div>
 
             <div className="space-y-3 max-y-[260px] overflow-y-auto pr-1">
@@ -814,7 +956,7 @@ export default function Dashboard() {
 
           <div className="pt-2.5 border-t border-[#1D203D]">
             <span 
-              onClick={() => setActiveModal('recurrent')}
+              onClick={() => navigate('/recurrents')}
               className="text-xs text-[#7E3FF2] font-semibold cursor-pointer hover:underline"
             >
               Ver todas as recorrentes →
@@ -830,7 +972,7 @@ export default function Dashboard() {
                 <CreditCard className="w-4 h-4 text-[#7E3FF2]" />
                 Dívidas em aberto
               </h2>
-              <span className="text-xs text-[#7E3FF2] hover:underline cursor-pointer" onClick={() => setActiveModal('debt')}>Ver todos →</span>
+              <span className="text-xs text-[#7E3FF2] hover:underline cursor-pointer" onClick={() => navigate('/debts')}>Ver todos →</span>
             </div>
 
             <div className="space-y-4 max-y-[260px] overflow-y-auto pr-1">
@@ -869,7 +1011,7 @@ export default function Dashboard() {
 
           <div className="pt-2.5 border-t border-[#1D203D]">
             <span 
-              onClick={() => setActiveModal('debt')}
+              onClick={() => navigate('/debts')}
               className="text-xs text-[#7E3FF2] font-semibold cursor-pointer hover:underline"
             >
               Ver todas as dívidas →
@@ -993,22 +1135,14 @@ export default function Dashboard() {
               {(activeModal === 'expense' || activeModal === 'income' || activeModal === 'budget' || activeModal === 'recurrent') && (
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-[#94A3B8]">Categoria</label>
-                  <select 
-                    value={formCategory}
-                    onChange={e => setFormCategory(e.target.value)}
-                    className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2] transition-colors"
-                  >
-                    <option value="Alimentação">Alimentação</option>
-                    <option value="Casa">Casa</option>
-                    <option value="Lazer">Lazer</option>
-                    <option value="Família">Família</option>
-                    <option value="Trabalho">Trabalho</option>
-                    <option value="Salário">Salário</option>
-                    <option value="Saúde">Saúde</option>
-                    <option value="Combustível">Combustível</option>
-                    <option value="Transporte">Transporte</option>
-                    <option value="Outros">Outros</option>
-                  </select>
+                  <CategorySelect 
+                    value={formCategory} 
+                    onChange={setFormCategory} 
+                    expenses={expenses}
+                    incomes={incomes}
+                    budgets={budgets}
+                    recurrents={recurrents}
+                  />
                 </div>
               )}
 
