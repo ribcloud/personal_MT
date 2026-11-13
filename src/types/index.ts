@@ -1,0 +1,99 @@
+export interface Debt {
+  id: string;
+  title: string;
+  totalAmount: number;
+  paidAmount: number;
+  dueDateMillis: number;
+  isCompleted: boolean;
+  profileId: string | null;
+  isDeleted: boolean;
+  updatedAt: number;
+  source?: 'web' | 'android';
+}
+
+export interface Expense {
+  id: string;
+  description: string;
+  amount: number;
+  category: string;
+  timestamp: number;
+  profileId: string | null;
+  walletId?: string | null;
+  isDeleted: boolean;
+  updatedAt: number;
+  source?: 'web' | 'android';
+  isTransfer?: boolean;
+}
+
+export interface Goal {
+  id: string;
+  title: string;
+  targetAmount: number;
+  currentAmount: number;
+  deadlineMillis: number;
+  profileId: string | null;
+  isDeleted: boolean;
+  updatedAt: number;
+  source?: 'web' | 'android';
+}
+
+export interface Income {
+  id: string;
+  description: string;
+  amount: number;
+  category: string;
+  timestamp: number;
+  profileId: string | null;
+  walletId?: string | null;
+  isDeleted: boolean;
+  updatedAt: number;
+  source?: 'web' | 'android';
+  isTransfer?: boolean;
+}
+
+export interface Wallet {
+  id: string;
+  name: string;
+  currentBalance: number;
+  profileId: string | null;
+  isDeleted: boolean;
+  updatedAt: number;
+  source?: 'web' | 'android';
+}
+
+export interface RecurringTransaction {
+  id: string;
+  description: string;
+  amount: number;
+  category: string;
+  isExpense: boolean;
+  recurrenceType: string;
+  profileId: string | null;
+  isDeleted: boolean;
+  updatedAt: number;
+  source?: 'web' | 'android';
+}
+
+export interface CategoryBudget {
+  id: string;
+  category: string;
+  limitAmount: number;
+  profileId: string | null;
+  isDeleted: boolean;
+  updatedAt: number;
+  source?: 'web' | 'android';
+}
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  nickname: string;
+  avatarPath: string;
+  isAdmin: boolean;
+  requirePin: boolean;
+  pin: string;
+  isDeleted: boolean;
+  updatedAt: number;
+  source?: 'web' | 'android';
+}
+
