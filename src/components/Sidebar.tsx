@@ -10,20 +10,16 @@ import {
   CreditCard, 
   Target, 
   FileText, 
-  Menu, 
-  MoreVertical, 
-  LogOut, 
+  MoreVertical,
+  LogOut,
   UserCircle,
-  AlertOctagon,
-  Lock,
   X
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { subscribeToList } from '../lib/api';
 import { signOut } from 'firebase/auth';
-import { auth, db } from '../lib/firebase';
-import { ref, set } from 'firebase/database';
-import type { Expense, Income, Debt, UserProfile } from '../types';
+import { auth } from '../lib/firebase';
+import type { Expense, Income, Debt } from '../types';
 
 interface SidebarProps {
   isOpen?: boolean;
@@ -32,13 +28,10 @@ interface SidebarProps {
 
 export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const location = useLocation();
-  const { currentUser, activeProfile, profiles, selectProfile } = useAuth();
+  const { currentUser, activeProfile } = useAuth();
   const [isPlanningOpen, setIsPlanningOpen] = useState(true);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);
-  const [pinProfile, setPinProfile] = useState<UserProfile | null>(null);
-  const [pinValue, setPinValue] = useState('');
-  const [pinError, setPinError] = useState('');
 
   // States to calculate actual user totals for the "Resumo rápido" panel
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -86,39 +79,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const totalDebt = calculatedDebt;
 
   const handleLogout = () => {
-    localStorage.removeItem('activeProfileId');
     signOut(auth);
-  };
-
-  const handleWipeData = async () => {
-    if (!currentUser) return;
-    const confirmation = window.prompt(
-      "ATENÇÃO: esta ação apaga TODOS os dados da conta (online e offline) de forma irreversível.\n\nPara confirmar, escreva APAGAR:"
-    );
-    if (confirmation !== "APAGAR") return;
-
-    try {
-        // Clear Firebase data
-        const userRef = ref(db, `users/${currentUser.uid}`);
-        await set(userRef, null);
-
-        // Clear LocalStorage cache
-        const keysToRemove = [];
-        for (let i = 0; i < localStorage.length; i++) {
-            const key = localStorage.key(i);
-            if (key && key.startsWith(`financas_local_${currentUser.uid}`)) {
-                keysToRemove.push(key);
-            }
-        }
-        keysToRemove.forEach(key => localStorage.removeItem(key));
-        localStorage.removeItem('activeProfileId');
-        
-        alert("Todos os dados foram apagados com sucesso.");
-        window.location.reload();
-    } catch(err) {
-        alert("Erro ao apagar os dados.");
-        console.error(err);
-    }
   };
 
   // Helper to get initials
@@ -141,7 +102,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const handleDownloadReport = () => {
     const rows: (string | number)[][] = [
       ["Relatório Finanças MT"],
-      ["Perfil", nickname, fullName],
+      ["Conta", fullName, displayEmail],
       ["Gerado em", new Date().toLocaleString('pt-PT')],
       [],
       ["Resumo"],
@@ -385,7 +346,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
         </div>
       </div>
 
-      {/* Profile Footer Selector */}
+      {/* Account Footer */}
       <div className="p-4 border-t border-[#1D203D] mt-auto relative bg-[#090A1A]">
         <div 
           onClick={() => setShowProfileMenu(!showProfileMenu)}
@@ -407,40 +368,19 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
           <MoreVertical className="w-4 h-4 text-[#94A3B8] shrink-0" />
         </div>
 
-        {/* Floating Switcher Popover */}
+        {/* Account Menu Popover */}
         {showProfileMenu && (
           <div className="absolute bottom-16 left-4 right-4 bg-[#13152C] border border-[#1D203D] rounded-xl py-2 shadow-2xl z-40 animate-in fade-in slide-in-from-bottom-2 duration-150">
             <p className="px-3.5 py-1 text-[10px] font-bold text-[#94A3B8] uppercase tracking-wider">
-              Alternar Perfil
+              Conta
             </p>
-            <div className="max-h-36 overflow-y-auto mt-1 space-y-0.5">
-              {profiles.map(p => (
-                <button
-                  key={p.id}
-                  onClick={() => {
-                    if (p.requirePin && p.pin) {
-                      setPinProfile(p);
-                      setPinValue('');
-                      setPinError('');
-                    } else {
-                      selectProfile(p);
-                    }
-                    setShowProfileMenu(false);
-                  }}
-                  className={`w-full text-left px-3.5 py-2 text-xs flex items-center justify-between transition-colors ${
-                    activeProfile?.id === p.id 
-                      ? 'bg-[#7E3FF2]/10 text-white font-medium' 
-                      : 'text-[#94A3B8] hover:text-white hover:bg-[#1B1D39]'
-                  }`}
-                >
-                  <span className="truncate">{p.nickname} ({p.name})</span>
-                  {activeProfile?.id === p.id && <span className="w-1.5 h-1.5 rounded-full bg-[#7E3FF2]" />}
-                </button>
-              ))}
+            <div className="px-3.5 py-2">
+              <p className="text-xs font-semibold text-white truncate">{fullName}</p>
+              <p className="text-[11px] text-[#94A3B8] truncate mt-0.5">{displayEmail}</p>
             </div>
             <div className="border-t border-[#1D203D] mt-2 pt-1.5 px-1">
               <Link 
-                to="/profiles" 
+                to="/account"
                 onClick={() => {
                   setShowProfileMenu(false);
                   onClose?.();
@@ -448,7 +388,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
                 className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs text-[#94A3B8] hover:text-white hover:bg-[#1B1D39] transition-colors"
               >
                 <UserCircle className="w-4 h-4 text-[#7E3FF2]" />
-                <span>Gerir Perfis</span>
+                <span>Minha Conta</span>
               </Link>
               <button
                 onClick={() => {
@@ -459,17 +399,6 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
               >
                 <LogOut className="w-4 h-4 text-[#94A3B8]" />
                 <span>Sair da Conta</span>
-              </button>
-              <button
-                onClick={() => {
-                  handleWipeData();
-                  setShowProfileMenu(false);
-                  onClose?.();
-                }}
-                className="w-full flex items-center gap-2.5 mt-2 px-3 py-1.5 rounded-lg text-xs text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors text-left"
-              >
-                <AlertOctagon className="w-4 h-4" />
-                <span>Apagar Todos os Dados</span>
               </button>
             </div>
           </div>
@@ -483,7 +412,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h3 className="font-display font-semibold text-xl text-white">Relatório de Visão Geral</h3>
-                <p className="text-xs text-[#94A3B8] mt-1">Resumo do perfil {nickname} e exportação em CSV.</p>
+                <p className="text-xs text-[#94A3B8] mt-1">Resumo da conta de {nickname} e exportação em CSV.</p>
               </div>
               <button
                 type="button"
@@ -522,63 +451,6 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
         </div>
       )}
 
-      {pinProfile && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#090A1A]/90 backdrop-blur-sm">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (selectProfile(pinProfile, pinValue)) {
-                setPinProfile(null);
-                setPinValue('');
-                setPinError('');
-              } else {
-                setPinError('PIN incorreto. Tente novamente.');
-              }
-            }}
-            className="w-full max-w-sm p-6 rounded-xl border-2 border-[#1D203D] bg-[#13152C] shadow-2xl"
-          >
-            <div className="flex items-center gap-3 text-white mb-3">
-              <Lock className="w-6 h-6 text-[#7E3FF2]" />
-              <h3 className="text-xl font-display font-bold">Perfil protegido</h3>
-            </div>
-            <p className="text-sm text-[#94A3B8] mb-5">
-              Introduza o PIN de <strong className="text-white">{pinProfile.nickname}</strong>.
-            </p>
-            {pinError && (
-              <div className="mb-4 p-3 rounded-lg bg-[#FF2E93]/10 border border-[#FF2E93]/30 text-sm text-[#FF2E93]">
-                {pinError}
-              </div>
-            )}
-            <input
-              type="password"
-              inputMode="numeric"
-              pattern="[0-9]{4}"
-              maxLength={4}
-              autoFocus
-              value={pinValue}
-              onChange={(e) => setPinValue(e.target.value.replace(/\D/g, ''))}
-              className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-lg px-4 py-2.5 text-white placeholder-[#94A3B8]/60 focus:outline-none focus:border-[#7E3FF2] transition-colors tracking-widest text-center text-xl font-mono"
-              placeholder="••••"
-              required
-            />
-            <div className="flex justify-end gap-3 pt-5">
-              <button
-                type="button"
-                onClick={() => setPinProfile(null)}
-                className="px-4 py-2 rounded-lg bg-[#1B1D39] text-white hover:bg-[#1B1D39]/80 text-sm font-medium"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-lg bg-[#7E3FF2] text-white hover:bg-[#7E3FF2]/90 text-sm font-medium"
-              >
-                Acessar perfil
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
   </>
 );
 }

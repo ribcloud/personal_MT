@@ -1,7 +1,22 @@
-import { ref, onValue, set, runTransaction } from "firebase/database";
+import { ref, onValue, set, runTransaction, get } from "firebase/database";
 import { db } from "./firebase";
 
 const LOCAL_CACHE_PREFIX = "financas_local";
+
+// Collections that hold user data. Legacy profiles/PINs and Android command
+// queues are intentionally excluded from export/import.
+const DATA_COLLECTIONS = [
+  "expenses",
+  "incomes",
+  "wallets",
+  "debts",
+  "goals",
+  "recurrents",
+  "budgets",
+] as const;
+
+type DataCollection = (typeof DATA_COLLECTIONS)[number];
+
 
 // Standard UUID Generator (crypto-backed when available)
 export function generateUUID(): string {
@@ -236,13 +251,73 @@ export async function resetDatabase(uid: string) {
     const userRef = ref(db, `users/${uid}`);
     await set(userRef, null);
     clearLocalCache(uid);
-    try {
-      localStorage.removeItem("activeProfileId");
-    } catch {
-      // localStorage may be unavailable; not fatal.
-    }
   } catch (err) {
     console.error("Erro ao resetar o banco de dados remoto:", err);
     throw err;
   }
+}
+
+export interface UserDataExport {
+  version: 1;
+  exportedAt: string;
+  collections: Partial<Record<DataCollection, unknown[]>>;
+}
+
+function isSyncable(value: unknown): value is Syncable {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { id?: unknown }).id === "string"
+  );
+}
+
+/**
+ * Exports only the finance collections of the signed-in account. Legacy
+ * `profiles` (which contain PINs) and `remote_commands` are deliberately left
+ * out so a backup cannot leak old secrets.
+ */
+export async function exportUserData(uid: string): Promise<UserDataExport> {
+  const collections: Partial<Record<DataCollection, unknown[]>> = {};
+
+  await Promise.all(
+    DATA_COLLECTIONS.map(async (path) => {
+      const snapshot = await get(ref(db, `users/${uid}/${path}`));
+      collections[path] = normalizeFirebaseList<unknown>(snapshot.val());
+    })
+  );
+
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    collections,
+  };
+}
+
+/**
+ * Imports a file produced by exportUserData (or a raw users/{uid} dump).
+ * Records are merged by id with last-write-wins, so importing into an account
+ * that already has data does not simply replace everything.
+ */
+export async function importUserData(uid: string, raw: unknown): Promise<number> {
+  if (!raw || typeof raw !== "object") {
+    throw new Error("Ficheiro de importação inválido.");
+  }
+
+  const root = raw as Record<string, unknown>;
+  const source = (
+    root.collections && typeof root.collections === "object" ? root.collections : root
+  ) as Record<string, unknown>;
+
+  let imported = 0;
+
+  for (const path of DATA_COLLECTIONS) {
+    const items = normalizeFirebaseList<unknown>(source[path]).filter(isSyncable);
+    if (items.length === 0) continue;
+
+    const merged = await syncList(uid, path, items);
+    saveLocalList(uid, path, merged);
+    imported += items.length;
+  }
+
+  return imported;
 }

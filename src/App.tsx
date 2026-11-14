@@ -11,7 +11,7 @@ const Recurrents = lazy(() => import('./pages/Recurrents'));
 const Debts = lazy(() => import('./pages/Debts'));
 const Goals = lazy(() => import('./pages/Goals'));
 const Budgets = lazy(() => import('./pages/Budgets'));
-const Profiles = lazy(() => import('./pages/Profiles'));
+const Account = lazy(() => import('./pages/Account'));
 
 function PageLoader() {
   return (
@@ -110,15 +110,16 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/profiles"
+          path="/account"
           element={
             <ProtectedRoute>
               <AppLayout>
-                <Profiles />
+                <Account />
               </AppLayout>
             </ProtectedRoute>
           }
         />
+        <Route path="/profiles" element={<Navigate to="/account" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>

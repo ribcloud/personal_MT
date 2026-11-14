@@ -1,8 +1,19 @@
 # Finanças MT
 
-Aplicação web de gestão financeira pessoal em **React 19 + Vite + TypeScript + Firebase Realtime Database**, pensada para sincronizar com a app Android e usar **Meticais (MZN)**.
+Aplicação web de gestão financeira pessoal em **React 19 + Vite + TypeScript + Firebase Auth + Realtime Database**, pensada para sincronizar com a app Android e usar **Meticais (MZN)**.
 
-> **Aviso de segurança importante:** a versão original deste projeto (o ZIP `finanças-mt.zip`) continha uma palavra-passe de aplicação SMTP do Gmail em texto simples no `server.ts`. Essa credencial deve ser **revogada imediatamente** na conta Google. O código atual já não a contém: o envio de e-mail passou a usar variáveis de ambiente.
+> **Aviso de segurança importante:** a versão original deste projeto (o ZIP `finanças-mt.zip`) continha uma palavra-passe de aplicação SMTP do Gmail em texto simples no `server.ts`. Essa credencial deve ser **revogada imediatamente** na conta Google. O código atual já não contém SMTP nem OTP: a autenticação e os e-mails de recuperação são geridos pelo Firebase Auth.
+
+## Modelo de contas
+
+Cada pessoa usa a **sua própria conta Firebase** (e-mail + palavra-passe). Os dados ficam em `users/{uid}/...` e as regras do Realtime Database impedem que uma conta leia ou escreva os dados de outra.
+
+- Não existe “perfil familiar” com PIN local.
+- Não existe troca de perfil dentro da mesma sessão.
+- O login é a fronteira de segurança.
+- A app Android deve iniciar sessão com a conta de cada pessoa para ver os respetivos dados.
+
+Dados antigos de uma conta partilhada continuam nessa conta. A página **Minha Conta** permite exportar/importar JSON para migrar registos para as novas contas.
 
 ## Funcionalidades
 
@@ -12,10 +23,11 @@ Aplicação web de gestão financeira pessoal em **React 19 + Vite + TypeScript 
 - Objetivos de poupança.
 - Orçamentos por categoria.
 - Transações recorrentes com lançamento manual.
-- Perfis familiares com PIN local.
 - Sincronização em tempo real via Firebase RTDB.
-- Exportação de relatório em CSV.
 - Cache local para escrita offline (sincronização posterior).
+- Exportação de relatório em CSV.
+- Backup/importação dos dados da conta em JSON.
+- Criação de conta, recuperação de palavra-passe, verificação de e-mail e alteração do nome de exibição.
 
 ## Stack
 
@@ -23,9 +35,8 @@ Aplicação web de gestão financeira pessoal em **React 19 + Vite + TypeScript 
 |---|---|
 | UI | React 19, React Router 7, Tailwind CSS 4, Lucide, Recharts |
 | Build | Vite 6, esbuild, TypeScript 5.8 |
-| Backend | Express 4 (OTP + serving do build) |
+| Servidor | Express 4 (apenas serving do build e Vite em desenvolvimento) |
 | Dados/Auth | Firebase Auth + Realtime Database |
-| E-mail | Nodemailer (SMTP configurável) |
 
 ## Arranque local
 
@@ -34,18 +45,28 @@ Pré-requisitos: Node.js 22.12+ e npm 10+.
 ```bash
 npm ci --ignore-scripts
 cp .env.example .env.local
-# preencher as variáveis necessárias
+# preencher as variáveis VITE_FIREBASE_* se usar outro projeto Firebase
 npm run dev
 ```
 
 A app fica em `http://localhost:3000`.
+
+### Firebase Console
+
+Antes de criar contas, confirme no console do Firebase:
+
+1. **Authentication → Sign-in method → Email/Password**: ativado.
+2. **Authentication → Settings → Authorized domains**: adicionar `localhost` e o domínio de produção.
+3. **Realtime Database → Rules**: publicar o conteúdo de `database.rules.json`.
+4. Opcional: personalizar os modelos de e-mail de verificação/recuperação em português.
+
+Sem o provedor Email/Password ativo, o registo devolve `auth/operation-not-allowed`.
 
 ### Variáveis de ambiente
 
 As variáveis `VITE_FIREBASE_*` são incorporadas no bundle do browser (a configuração web do Firebase é pública por design). As restantes ficam apenas no servidor.
 
 ```bash
-# Firebase (opcional; sem elas são usados os valores do projeto atual)
 VITE_FIREBASE_API_KEY=
 VITE_FIREBASE_AUTH_DOMAIN=
 VITE_FIREBASE_DATABASE_URL=
@@ -54,19 +75,8 @@ VITE_FIREBASE_STORAGE_BUCKET=
 VITE_FIREBASE_MESSAGING_SENDER_ID=
 VITE_FIREBASE_APP_ID=
 
-# Servidor
 PORT=3000
 HOST=0.0.0.0
-
-# Necessário para validar o ID token antes de enviar OTP
-FIREBASE_WEB_API_KEY=
-
-# SMTP (sem isto, /api/send-otp devolve 503)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=465
-SMTP_USER=
-SMTP_PASS=
-SMTP_FROM=
 ```
 
 > **Nunca** faça commit de `.env`, `.env.local` ou de palavras-passe. O `.gitignore` já bloqueia `.env*` (exceto `.env.example`).
@@ -86,7 +96,7 @@ O build do servidor fica **fora** de `dist/`, para nunca ser servido como fichei
 
 ## Segurança do Firebase
 
-O ficheiro `database.rules.json` contém regras mínimas: cada utilizador autenticado só pode ler/escrever `users/{uid}`. Aplique-as no projeto Firebase:
+O ficheiro `database.rules.json` contém as regras mínimas: cada utilizador autenticado só pode ler/escrever `users/{uid}`. Aplique-as no projeto Firebase:
 
 ```bash
 firebase deploy --only database
@@ -99,13 +109,12 @@ Confirme também no console do Firebase:
 - App Check ativo, se possível.
 - Backups/export periódicos.
 
-Sem regras bem configuradas, a configuração web pública do Firebase permite que qualquer pessoa tente ler a base de dados. As regras são a verdadeira fronteira de segurança.
+Sem regras bem configuradas, a configuração web pública do Firebase permite que qualquer pessoa tente ler a base de dados. As regras são a verdadeira fronteira de segurança; filtrar no cliente não é segurança.
 
 ## Modelo de dados
 
 ```text
 users/{uid}/
-  profiles/          # perfis familiares (inclui PIN local)
   expenses/          # despesas
   incomes/           # receitas
   wallets/           # carteiras
@@ -113,39 +122,42 @@ users/{uid}/
   goals/             # objetivos
   recurrents/        # recorrências
   budgets/           # orçamentos por categoria
-  remote_commands/   # comandos de ingestão de texto
+  remote_commands/   # comandos de ingestão de texto (Android)
+  profiles/          # LEGADO: já não é lido pela app web
 ```
 
-Cada registo usa `id`, `updatedAt`, `isDeleted` e `profileId` para soft delete e merge last-write-wins. As escritas de coleção usam `runTransaction` para reduzir perda de dados em concorrência.
+Cada registo usa `id`, `updatedAt`, `isDeleted` e `profileId` para soft delete e merge last-write-wins. Nas novas contas, `profileId` é o `uid` da conta. As escritas de coleção usam `runTransaction` para reduzir perda de dados em concorrência.
+
+O nó `profiles/` de contas antigas pode conter PINs em texto simples; a app web já não o lê nem o exporta. Pode ser removido manualmente depois de confirmar que não é necessário para a app Android.
 
 ## Limitações conhecidas / próximos passos
 
-1. **Isolamento por perfil:** os dados são gravados com `profileId`, mas as leituras ainda mostram todos os registos da conta. É necessário filtrar por perfil ou separar os dados por utilizador Firebase.
-2. **PIN no cliente:** o PIN é comparado no browser e guardado em texto simples no perfil. Não é uma fronteira de segurança; serve apenas para evitar troca acidental de perfil. Para privacidade real, usar Firebase Auth por pessoa e regras no servidor.
-3. **Operações financeiras multi-passo:** mover saldo + criar transação + atualizar dívida/objetivo não é atómico. O ideal é uma Cloud Function com idempotência.
-4. **OTP:** os endpoints exigem um ID token Firebase válido, mas o estado é em memória (não serve para várias instâncias). Para produção, usar Redis/Firestore e preferir um provedor de e-mail transacional.
-5. **Testes:** não existem testes automatizados. Adicionar Vitest/Testing Library para cálculos e fluxos críticos.
-6. **Acessibilidade/i18n:** ainda há textos em inglês e componentes sem labels/aria completos.
+1. **Migração de dados antigos:** não há divisão automática do histórico da conta partilhada. Exporte a conta antiga em JSON e importe nas novas contas; para separar por pessoa, use um script ou migração manual.
+2. **Operações financeiras multi-passo:** mover saldo + criar transação + atualizar dívida/objetivo não é atómico. O ideal é uma Cloud Function com idempotência.
+3. **Testes:** não existem testes automatizados. Adicionar Vitest/Testing Library para cálculos e fluxos críticos, e Playwright para login/transações.
+4. **Acessibilidade/i18n:** ainda há textos em inglês e componentes sem labels/aria completos.
+5. **Android:** a app Android tem de acompanhar o modelo de uma conta por pessoa; o esquema em `users/{uid}` mantém-se compatível.
+6. **E-mails do Firebase:** os modelos padrão podem estar em inglês até serem personalizados no console.
 
 ## Estrutura
 
 ```text
 src/
-  components/    # UI, Sidebar, CategorySelect
-  contexts/      # AuthContext (sessão + perfis)
+  components/    # UI, Sidebar, CategorySelect, ErrorBoundary
+  contexts/      # AuthContext (sessão + conta)
   layouts/       # AppLayout
-  lib/           # firebase.ts, api.ts (cache + sync)
-  pages/         # Dashboard, Transactions, Debts, Goals, Budgets, Recurrents, Profiles, Login
+  lib/           # firebase.ts, api.ts (cache + sync + backup)
+  pages/         # Dashboard, Transactions, Debts, Goals, Budgets, Recurrents, Account, Login
   types/         # tipos do domínio
-server.ts        # Express: OTP + serving do build
+server.ts        # Express: serving do build + Vite em desenvolvimento
 database.rules.json
-vercel.json      # rewrites de SPA (apenas frontend estático)
+vercel.json      # rewrite de SPA + cabeçalhos de segurança
 ```
 
 ## Deploy
 
-- **Frontend estático (Vercel/Netlify):** `npm run build` e publicar `dist/`. O `vercel.json` já faz o rewrite da SPA. Neste cenário os endpoints `/api/*` não existem; o fluxo OTP fica indisponível.
-- **Servidor Node (Render/Railway/Fly.io/VPS):** `npm ci --ignore-scripts && npm run build && npm start`, com as variáveis de ambiente configuradas. O servidor serve `dist/` e expõe `/api/*`.
+- **Frontend estático (Vercel/Netlify):** `npm run build` e publicar `dist/`. O `vercel.json` já faz o rewrite da SPA. Como não há endpoints `/api/*`, o modelo de contas e o backup funcionam integralmente.
+- **Servidor Node (Render/Railway/Fly.io/VPS):** `npm ci --ignore-scripts && npm run build && npm start`, com `PORT`/`HOST` configurados. O servidor serve `dist/`.
 
 ## Licença
 

@@ -527,7 +527,7 @@ export default function Dashboard() {
     return "MT " + value.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
 
-  const nickname = activeProfile?.nickname || 'João';
+  const nickname = activeProfile?.nickname || 'Utilizador';
 
   return (
     <div className="space-y-6 pb-20 select-none font-sans text-white">

@@ -84,16 +84,13 @@ export interface CategoryBudget {
   source?: 'web' | 'android';
 }
 
-export interface UserProfile {
+export interface AccountProfile {
   id: string;
   name: string;
   nickname: string;
   avatarPath: string;
+  // Every authenticated account owns its own data. Kept for compatibility with
+  // screens that still check this flag.
   isAdmin: boolean;
-  requirePin: boolean;
-  pin: string;
-  isDeleted: boolean;
-  updatedAt: number;
-  source?: 'web' | 'android';
 }
 

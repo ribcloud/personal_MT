@@ -26,7 +26,7 @@ const CATEGORY_OPTIONS = [
 ];
 
 export default function Transactions({ type }: TransactionsProps) {
-  const { currentUser, activeProfile, profiles } = useAuth();
+  const { currentUser, activeProfile } = useAuth();
   const location = useLocation();
   const [transactions, setTransactions] = useState<(Expense | Income)[]>([]);
   const [wallets, setWallets] = useState<Wallet[]>([]);
@@ -51,7 +51,6 @@ export default function Transactions({ type }: TransactionsProps) {
   }, [transactions]);
   const [walletName, setWalletName] = useState('');
   const [walletBalance, setWalletBalance] = useState('');
-  const [walletProfileId, setWalletProfileId] = useState('');
 
   // Wallet deposit parameters
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
@@ -195,7 +194,7 @@ export default function Transactions({ type }: TransactionsProps) {
       id: generateUUID(),
       name: walletName,
       currentBalance: parseFloat(walletBalance) || 0,
-      profileId: walletProfileId || activeProfile?.id || null,
+      profileId: activeProfile?.id || currentUser.uid,
       isDeleted: false,
       updatedAt: Date.now()
     };
@@ -203,7 +202,6 @@ export default function Transactions({ type }: TransactionsProps) {
     await addEntity(currentUser.uid, 'wallets', newWallet);
     setWalletName('');
     setWalletBalance('');
-    setWalletProfileId('');
     setIsWalletModalOpen(false);
   };
 
@@ -450,11 +448,6 @@ export default function Transactions({ type }: TransactionsProps) {
                     MT {w.currentBalance.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
                 </div>
-                {w.profileId && (
-                  <p className="text-[9.5px] text-[#94A3B8] mt-2 italic">
-                    Titular: {profiles.find(p => p.id === w.profileId)?.nickname || 'Geral'}
-                  </p>
-                )}
                 <div className="mt-4 pt-3 border-t border-[#1D203D]">
                   <button 
                     onClick={() => {
@@ -554,18 +547,14 @@ export default function Transactions({ type }: TransactionsProps) {
                         {type === 'expenses' ? '-' : '+'}MT {t.amount.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                       <td className="px-6 py-4 text-right">
-                        {activeProfile?.isAdmin ? (
-                          <div className="flex items-center justify-end gap-1">
-                            <button onClick={() => openEditModal(t)} className="p-2 text-[#94A3B8] hover:text-[#7E3FF2] transition-colors" title="Editar">
-                              <Edit2 className="w-4 h-4" />
-                            </button>
-                            <button onClick={() => handleDelete(t.id)} className="p-2 text-[#94A3B8] hover:text-red-400 transition-colors" title="Apagar">
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-text-muted italic">Sem permissão</span>
-                        )}
+                        <div className="flex items-center justify-end gap-1">
+                          <button onClick={() => openEditModal(t)} className="p-2 text-[#94A3B8] hover:text-[#7E3FF2] transition-colors" title="Editar">
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button onClick={() => handleDelete(t.id)} className="p-2 text-[#94A3B8] hover:text-red-400 transition-colors" title="Apagar">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -676,20 +665,6 @@ export default function Transactions({ type }: TransactionsProps) {
                   className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2] font-mono placeholder-[#94A3B8]/50"
                   required
                 />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium text-[#94A3B8]">Titular (Membro de Família)</label>
-                <select 
-                  value={walletProfileId} 
-                  onChange={e => setWalletProfileId(e.target.value)}
-                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
-                >
-                  <option value="">Geral / Toda a Família</option>
-                  {profiles.map(p => (
-                    <option key={p.id} value={p.id}>{p.nickname} ({p.name})</option>
-                  ))}
-                </select>
               </div>
 
               <div className="flex justify-end gap-3 pt-4">
