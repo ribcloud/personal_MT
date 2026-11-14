@@ -106,7 +106,7 @@ A antiga conta partilhada mantém todos os dados. A app permite exportar/importa
 
 ### P2 — Qualidade
 
-- Testes unitários (Vitest) para cálculos, merge, recorrências e dívidas.
+- Testes unitários (feito: helpers de dados com `node:test`); expandir para cálculos, recorrências e dívidas.
 - Testes E2E (Playwright) para login, criar transação, transferir, reset.
 - Estados de erro e “retry” por página (o `ErrorBoundary` global já existe).
 - Estado “pendente de sincronização” por registo e botão de retry.
@@ -135,6 +135,7 @@ A antiga conta partilhada mantém todos os dados. A app permite exportar/importa
 
 ```bash
 npx tsc --noEmit          # 0 erros (strict)
+npm test                  # 7 testes unitários
 npm run build             # OK; cliente + servidor separados
 npm audit                 # 0 vulnerabilidades
 ```

@@ -1,5 +1,6 @@
 import { ref, onValue, set, runTransaction, get } from "firebase/database";
 import { db } from "./firebase";
+import { filterCollectionsByProfileId, mergeLists, normalizeFirebaseList } from "./data-utils";
 
 const LOCAL_CACHE_PREFIX = "financas_local";
 
@@ -70,38 +71,7 @@ export function clearLocalCache(uid: string): void {
   }
 }
 
-// Normalizes Firebase input which can be null, an array, or an object (e.g., if index keys are sparse)
-function normalizeFirebaseList<T>(val: unknown): T[] {
-  if (!val) return [];
-  if (Array.isArray(val)) return val.filter(Boolean) as T[];
-  return Object.values(val as Record<string, T>);
-}
-
-// Resolution of conflicts: Merges Local and Remote lists based on updatedAt (Last-Write-Wins)
-function mergeLists<T extends { id: string; updatedAt?: number; isDeleted?: boolean }>(
-  local: T[],
-  remote: T[]
-): T[] {
-  const map = new Map<string, T>();
-
-  local.forEach((item) => {
-    if (item && item.id) map.set(item.id, item);
-  });
-
-  remote.forEach((remoteItem) => {
-    if (!remoteItem || !remoteItem.id) return;
-    const localItem = map.get(remoteItem.id);
-    if (!localItem) {
-      map.set(remoteItem.id, remoteItem);
-    } else {
-      const localTime = localItem.updatedAt || 0;
-      const remoteTime = remoteItem.updatedAt || 0;
-      if (remoteTime >= localTime) map.set(remoteItem.id, remoteItem);
-    }
-  });
-
-  return Array.from(map.values());
-}
+// Resolution of conflicts lives in data-utils.ts so it can be unit-tested.
 
 type Syncable = {
   id: string;
@@ -293,15 +263,14 @@ export function filterUserDataByProfile(
   data: UserDataExport,
   profileId: string | null
 ): UserDataExport {
+  const filtered = filterCollectionsByProfileId(
+    data.collections as Record<string, unknown[] | undefined>,
+    profileId
+  );
   const collections: Partial<Record<DataCollection, unknown[]>> = {};
 
   for (const path of DATA_COLLECTIONS) {
-    const items = data.collections[path] ?? [];
-    collections[path] = items.filter((item) => {
-      if (!item || typeof item !== "object") return false;
-      const value = (item as { profileId?: unknown }).profileId;
-      return (value ?? null) === profileId;
-    });
+    collections[path] = filtered[path] ?? [];
   }
 
   return { ...data, collections };

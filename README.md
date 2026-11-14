@@ -88,6 +88,7 @@ HOST=0.0.0.0
 |---|---|
 | `npm run dev` | Servidor Express + Vite em modo desenvolvimento |
 | `npm run build` | Build do cliente (`dist/`) e do servidor (`dist-server/`) |
+| `npm test` | Testes unitários dos helpers de dados |
 | `npm start` | Servidor de produção (`dist-server/server.cjs`) |
 | `npm run preview` | Igual a `npm start` |
 | `npm run lint` | Verificação TypeScript (`tsc --noEmit`) |
@@ -135,7 +136,7 @@ O nó `profiles/` de contas antigas pode conter PINs em texto simples; a app web
 
 1. **Migração de dados antigos:** a conta antiga permite exportar por titular, mas não há divisão automática de carteiras/registos sem titular. Reveja os dados “Geral” antes de os importar; para casos complexos, use um script de migração dedicado.
 2. **Operações financeiras multi-passo:** mover saldo + criar transação + atualizar dívida/objetivo não é atómico. O ideal é uma Cloud Function com idempotência.
-3. **Testes:** não existem testes automatizados. Adicionar Vitest/Testing Library para cálculos e fluxos críticos, e Playwright para login/transações.
+3. **Testes:** existem testes unitários dos helpers de dados (`npm test`). Faltam testes de integração/UI e Playwright para login/transações.
 4. **Acessibilidade/i18n:** ainda há textos em inglês e componentes sem labels/aria completos.
 5. **Android:** a app Android tem de acompanhar o modelo de uma conta por pessoa; o esquema em `users/{uid}` mantém-se compatível.
 6. **E-mails do Firebase:** os modelos padrão podem estar em inglês até serem personalizados no console.
