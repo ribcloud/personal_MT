@@ -1,19 +1,30 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import Transactions from './pages/Transactions';
-import Recurrents from './pages/Recurrents';
-import Debts from './pages/Debts';
-import Goals from './pages/Goals';
-import Budgets from './pages/Budgets';
-import Profiles from './pages/Profiles';
 import { AppLayout } from './layouts/AppLayout';
+import { ErrorBoundary } from './components/ErrorBoundary';
+
+const Login = lazy(() => import('./pages/Login'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Transactions = lazy(() => import('./pages/Transactions'));
+const Recurrents = lazy(() => import('./pages/Recurrents'));
+const Debts = lazy(() => import('./pages/Debts'));
+const Goals = lazy(() => import('./pages/Goals'));
+const Budgets = lazy(() => import('./pages/Budgets'));
+const Profiles = lazy(() => import('./pages/Profiles'));
+
+function PageLoader() {
+  return (
+    <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3" role="status" aria-live="polite">
+      <div className="w-8 h-8 rounded-full border-4 border-primary/30 border-t-primary animate-spin" />
+      <p className="text-sm text-text-muted">A carregar...</p>
+    </div>
+  );
+}
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { currentUser } = useAuth();
-  
+
   if (!currentUser) {
     return <Navigate to="/login" replace />;
   }
@@ -25,98 +36,103 @@ function AppRoutes() {
   const { currentUser } = useAuth();
 
   return (
-    <Routes>
-      <Route path="/login" element={currentUser ? <Navigate to="/" replace /> : <Login />} />
-      <Route 
-        path="/" 
-        element={
-          <ProtectedRoute>
-            <AppLayout>
-              <Dashboard />
-            </AppLayout>
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/expenses" 
-        element={
-          <ProtectedRoute>
-            <AppLayout>
-              <Transactions type="expenses" />
-            </AppLayout>
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/incomes" 
-        element={
-          <ProtectedRoute>
-            <AppLayout>
-              <Transactions type="incomes" />
-            </AppLayout>
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/recurrents" 
-        element={
-          <ProtectedRoute>
-            <AppLayout>
-              <Recurrents />
-            </AppLayout>
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/debts" 
-        element={
-          <ProtectedRoute>
-            <AppLayout>
-              <Debts />
-            </AppLayout>
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/goals" 
-        element={
-          <ProtectedRoute>
-            <AppLayout>
-              <Goals />
-            </AppLayout>
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/budgets" 
-        element={
-          <ProtectedRoute>
-            <AppLayout>
-              <Budgets />
-            </AppLayout>
-          </ProtectedRoute>
-        } 
-      />
-      <Route 
-        path="/profiles" 
-        element={
-          <ProtectedRoute>
-            <AppLayout>
-              <Profiles />
-            </AppLayout>
-          </ProtectedRoute>
-        } 
-      />
-    </Routes>
+    <Suspense fallback={<PageLoader />}>
+      <Routes>
+        <Route path="/login" element={currentUser ? <Navigate to="/" replace /> : <Login />} />
+        <Route
+          path="/"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <Dashboard />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/expenses"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <Transactions type="expenses" />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/incomes"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <Transactions type="incomes" />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/recurrents"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <Recurrents />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/debts"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <Debts />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/goals"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <Goals />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/budgets"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <Budgets />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profiles"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <Profiles />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   );
 }
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

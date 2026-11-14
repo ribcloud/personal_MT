@@ -8,11 +8,10 @@ import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 
 export default function Profiles() {
-  const { currentUser } = useAuth();
+  const { currentUser, activeProfile, selectProfile } = useAuth();
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
-  const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
 
   // Form states
   const [name, setName] = useState('');
@@ -46,18 +45,6 @@ export default function Profiles() {
     return () => unsub();
   }, [currentUser]);
 
-  useEffect(() => {
-    // Determine active profile from local storage if available
-    const savedProfileId = localStorage.getItem('activeProfileId');
-    if (savedProfileId && profiles.some(p => p.id.toString() === savedProfileId)) {
-       setActiveProfileId(savedProfileId);
-    } else if (profiles.length > 0 && !activeProfileId) {
-       // Default to first user or admin if nothing is stored
-       setActiveProfileId(profiles[0].id);
-       localStorage.setItem('activeProfileId', profiles[0].id.toString());
-    }
-  }, [profiles]);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) return;
@@ -83,15 +70,18 @@ export default function Profiles() {
 
   const handleDelete = async (id: string) => {
     if (!currentUser) return;
+    const target = profiles.find((p) => p.id === id);
+    if (!window.confirm(`Remover o perfil "${target?.nickname || id}"? Os dados associados não são apagados automaticamente.`)) {
+      return;
+    }
     await deleteEntity(currentUser.uid, 'profiles', id);
-    if (activeProfileId === id) {
-       setActiveProfileId(null);
+    if (activeProfile?.id === id) {
        localStorage.removeItem('activeProfileId');
     }
   };
 
   const switchProfile = (profile: UserProfile) => {
-    if (profile.requirePin) {
+    if (profile.requirePin && profile.pin) {
       setProfileToSwitch(profile);
       setIsPinModalOpen(true);
       setPinInput('');
@@ -99,16 +89,13 @@ export default function Profiles() {
       setIsForgotPin(false);
       setOtpStep('request');
     } else {
-      setActiveProfileId(profile.id);
-      localStorage.setItem('activeProfileId', profile.id.toString());
+      selectProfile(profile);
     }
   };
 
   const handlePinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (profileToSwitch?.pin === pinInput) {
-      setActiveProfileId(profileToSwitch.id);
-      localStorage.setItem('activeProfileId', profileToSwitch.id.toString());
+    if (profileToSwitch && selectProfile(profileToSwitch, pinInput)) {
       setIsPinModalOpen(false);
     } else {
       setPinError('PIN incorreto. Tente novamente.');
@@ -120,16 +107,22 @@ export default function Profiles() {
     setOtpLoading(true);
     setPinError('');
     try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) throw new Error('Sessão expirada. Inicie sessão novamente.');
+
       const res = await fetch('/api/send-otp', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ profileId: profileToSwitch.id })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       
       setOtpStep('verify');
-      alert('Se configurado, um E-mail com o código OTP foi enviado.');
+      alert('Código enviado para o e-mail da sua conta.');
     } catch (err: any) {
       setPinError(err.message || 'Erro ao solicitar OTP.');
     } finally {
@@ -143,9 +136,15 @@ export default function Profiles() {
     setOtpLoading(true);
     setPinError('');
     try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) throw new Error('Sessão expirada. Inicie sessão novamente.');
+
       const res = await fetch('/api/verify-otp', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ profileId: profileToSwitch.id, otp: otpInput })
       });
       const data = await res.json();
@@ -174,7 +173,6 @@ export default function Profiles() {
     setPin('');
   };
 
-  const activeProfile = profiles.find(p => p.id.toString() === activeProfileId?.toString());
   const isAdmin = activeProfile?.isAdmin;
 
   const handleResetDatabase = async (e: React.FormEvent) => {
@@ -221,7 +219,7 @@ export default function Profiles() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
         {profiles.map(p => {
-          const isActive = activeProfileId?.toString() === p.id.toString();
+          const isActive = activeProfile?.id?.toString() === p.id.toString();
           return (
             <Card key={p.id} className={`p-6 border-2 transition-all ${isActive ? 'border-primary shadow-[0_0_15px_rgba(126,63,242,0.2)] bg-surface-variant' : 'border-border-subtle cursor-pointer hover:border-text-muted/50'}`} 
               {...(!isActive ? { onClick: () => switchProfile(p) } : {})}
@@ -236,8 +234,8 @@ export default function Profiles() {
                 <div>
                   <h3 className="font-semibold text-lg text-text-primary flex items-center justify-center gap-1.5 focus:outline-none">
                     {p.nickname}
-                    {p.isAdmin && <Shield className="w-4 h-4 text-warning" title="Administrador" />}
-                    {p.requirePin && <Lock className="w-3.5 h-3.5 text-text-muted" title="Protegido por PIN" />}
+                    {p.isAdmin && <span title="Administrador" className="inline-flex"><Shield className="w-4 h-4 text-warning" /></span>}
+                    {p.requirePin && <span title="Protegido por PIN" className="inline-flex"><Lock className="w-3.5 h-3.5 text-text-muted" /></span>}
                   </h3>
                   <p className="text-sm text-text-muted">{p.name}</p>
                 </div>
@@ -390,7 +388,7 @@ export default function Profiles() {
                 {otpStep === 'request' ? (
                   <div className="space-y-6">
                     <p className="text-sm text-text-muted">
-                      Para manter a segurança, uma OTP (One Time Password) será enviada para o seu e-mail cadastrado (riblude@gmail.com).
+                      Para manter a segurança, uma OTP (One Time Password) será enviada para o e-mail da sua conta{currentUser?.email ? ` (${currentUser.email})` : ''}.
                     </p>
                     
                     {pinError && (

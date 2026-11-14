@@ -1,32 +1,65 @@
-import { ref, onValue, set, get } from "firebase/database";
+import { ref, onValue, set, runTransaction } from "firebase/database";
 import { db } from "./firebase";
-import { Expense, Income, Debt, Goal, RecurringTransaction, CategoryBudget, UserProfile, Wallet } from "../types";
 
-// Standard UUID Generator
+const LOCAL_CACHE_PREFIX = "financas_local";
+
+// Standard UUID Generator (crypto-backed when available)
 export function generateUUID(): string {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-    const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
     return v.toString(16);
   });
 }
 
-// Local helper to load from LocalStorage
-function getLocalList<T>(uid: string, path: string): T[] {
-  return []; // Caching explicitly disabled by user request
+function localKey(uid: string, path: string): string {
+  return `${LOCAL_CACHE_PREFIX}_${uid}_${path}`;
 }
 
-// Local helper to save to LocalStorage
-function saveLocalList<T>(uid: string, path: string, list: T[]) {
-  // Caching explicitly disabled by user request
+// Local cache helpers. They make the "offline-first" promise real: a write is
+// persisted locally even when Firebase is unreachable, then merged on reconnect.
+function getLocalList<T>(uid: string, path: string): T[] {
+  try {
+    const raw = localStorage.getItem(localKey(uid, path));
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed.filter(Boolean) as T[]) : [];
+  } catch (err) {
+    console.warn("Could not read local cache:", err);
+    return [];
+  }
+}
+
+function saveLocalList<T>(uid: string, path: string, list: T[]): void {
+  try {
+    localStorage.setItem(localKey(uid, path), JSON.stringify(list));
+  } catch (err) {
+    console.warn("Could not persist local cache (storage full or unavailable):", err);
+  }
+}
+
+export function clearLocalCache(uid: string): void {
+  try {
+    const prefix = `${LOCAL_CACHE_PREFIX}_${uid}`;
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(prefix)) keysToRemove.push(key);
+    }
+    keysToRemove.forEach((key) => localStorage.removeItem(key));
+  } catch (err) {
+    console.warn("Could not clear local cache:", err);
+  }
 }
 
 // Normalizes Firebase input which can be null, an array, or an object (e.g., if index keys are sparse)
-function normalizeFirebaseList<T>(val: any): T[] {
+function normalizeFirebaseList<T>(val: unknown): T[] {
   if (!val) return [];
-  if (Array.isArray(val)) {
-    return val.filter(Boolean);
-  }
-  return Object.values(val);
+  if (Array.isArray(val)) return val.filter(Boolean) as T[];
+  return Object.values(val as Record<string, T>);
 }
 
 // Resolution of conflicts: Merges Local and Remote lists based on updatedAt (Last-Write-Wins)
@@ -35,16 +68,12 @@ function mergeLists<T extends { id: string; updatedAt?: number; isDeleted?: bool
   remote: T[]
 ): T[] {
   const map = new Map<string, T>();
-  
-  // Load local items
-  local.forEach(item => {
-    if (item && item.id) {
-      map.set(item.id, item);
-    }
+
+  local.forEach((item) => {
+    if (item && item.id) map.set(item.id, item);
   });
 
-  // Merge remote items in (Last-Write-Wins)
-  remote.forEach(remoteItem => {
+  remote.forEach((remoteItem) => {
     if (!remoteItem || !remoteItem.id) return;
     const localItem = map.get(remoteItem.id);
     if (!localItem) {
@@ -52,167 +81,145 @@ function mergeLists<T extends { id: string; updatedAt?: number; isDeleted?: bool
     } else {
       const localTime = localItem.updatedAt || 0;
       const remoteTime = remoteItem.updatedAt || 0;
-      if (remoteTime >= localTime) {
-        map.set(remoteItem.id, remoteItem);
-      }
+      if (remoteTime >= localTime) map.set(remoteItem.id, remoteItem);
     }
   });
 
   return Array.from(map.values());
 }
 
+type Syncable = {
+  id: string;
+  updatedAt?: number;
+  isDeleted?: boolean;
+  profileId?: string | null;
+};
+
+/**
+ * Atomically merges the locally-known list with the current remote list.
+ * Using a transaction avoids the classic "read whole list, then set whole list"
+ * race where two devices overwrite each other's newest records.
+ */
+async function syncList<T extends Syncable>(uid: string, path: string, localList: T[]): Promise<T[]> {
+  const listRef = ref(db, `users/${uid}/${path}`);
+  const result = await runTransaction(listRef, (current) => {
+    const remoteList = normalizeFirebaseList<T>(current);
+    return mergeLists<T>(localList, remoteList);
+  });
+
+  if (!result.committed) {
+    throw new Error("A sincronização foi interrompida. Os dados ficaram guardados localmente.");
+  }
+
+  return normalizeFirebaseList<T>(result.snapshot.val());
+}
+
 // Realtime listener supporting offline-first and Last-Write-Wins merging
-export function subscribeToList<T extends { id: string; updatedAt?: number; isDeleted?: boolean; profileId?: string | null }>(
+export function subscribeToList<T extends Syncable>(
   uid: string,
   path: string,
   callback: (data: T[]) => void
 ) {
   const dbRef = ref(db, `users/${uid}/${path}`);
-  
+
   // Initial draw from local storage for instantaneous responsiveness (Offline-first)
   const initialLocal = getLocalList<T>(uid, path);
-  const activeLocalItems = initialLocal.filter(item => !item.isDeleted);
-  callback(activeLocalItems);
+  callback(initialLocal.filter((item) => !item.isDeleted));
 
-  // Return real-time subscription
   return onValue(dbRef, (snapshot) => {
-    const val = snapshot.val();
-    const remoteList = normalizeFirebaseList<T>(val);
+    const remoteList = normalizeFirebaseList<T>(snapshot.val());
     const cachedLocal = getLocalList<T>(uid, path);
-    // Merge remote data with local cache
     const merged = mergeLists<T>(cachedLocal, remoteList);
-    // Save synchronized data back to local cache
     saveLocalList<T>(uid, path, merged);
-    
-    // Check if local cache has newer items to push back to Firebase
-    const remoteMap = new Map(remoteList.map(r => [r.id, r]));
-    let needsPush = false;
-    
-    merged.forEach(item => {
-      const rItem = remoteMap.get(item.id);
-      if (!rItem || (item.updatedAt || 0) > (rItem.updatedAt || 0)) {
-        needsPush = true;
-      }
+
+    const remoteMap = new Map(remoteList.map((item) => [item.id, item]));
+    const needsPush = merged.some((item) => {
+      const remoteItem = remoteMap.get(item.id);
+      return !remoteItem || (item.updatedAt || 0) > (remoteItem.updatedAt || 0);
     });
 
     if (needsPush) {
-      setTimeout(() => {
-        try {
-          set(ref(db, `users/${uid}/${path}`), merged);
-        } catch (err) {
-          console.warn("Could not push back merged state to database (likely offline):", err);
-        }
-      }, 0);
+      // Fire-and-forget: the local cache already has the data, so a temporary
+      // failure only delays the next synchronization attempt.
+      void syncList<T>(uid, path, merged).catch((err) => {
+        console.warn("Could not push merged state to database (likely offline):", err);
+      });
     }
 
-    // Pass the actual interface items that are not soft-deleted to the callback
-    const uiFilteredList = merged.filter(item => !item.isDeleted);
-    callback(uiFilteredList);
+    callback(merged.filter((item) => !item.isDeleted));
   });
 }
 
 // Add entity support (Offline-first write + Live Realtime Sync)
-export async function addEntity<T extends { id: string; updatedAt?: number; isDeleted?: boolean; profileId?: string | null }>(
-  uid: string,
-  path: string,
-  entity: T
-) {
-  // Setup standard audit parameters
-  const now = Date.now();
+export async function addEntity<T extends Syncable>(uid: string, path: string, entity: T) {
   const preparedEntity = {
     ...entity,
     id: entity.id || generateUUID(),
     isDeleted: false,
-    updatedAt: now,
-    source: 'web'
-  };
+    updatedAt: Date.now(),
+    source: "web",
+  } as T;
 
-  // 1. Instantly save to local storage (Offline-first)
   const currentLocal = getLocalList<T>(uid, path);
-  currentLocal.push(preparedEntity as any);
-  saveLocalList<T>(uid, path, currentLocal);
+  const nextLocal = [...currentLocal.filter((item) => item.id !== preparedEntity.id), preparedEntity];
+  saveLocalList<T>(uid, path, nextLocal);
 
-  // 2. Synchronize to Firebase
-  const itemRef = ref(db, `users/${uid}/${path}`);
-  // Retrieve Remote to execute clean continuous array merge
   try {
-    const snapshot = await get(itemRef);
-    const remoteList = normalizeFirebaseList<T>(snapshot.val());
-    const merged = mergeLists<T>(currentLocal, remoteList);
-    await set(itemRef, merged);
+    await syncList<T>(uid, path, nextLocal);
   } catch (err) {
-    console.warn("Failed background database synchronization. Node remains cached offline.", err);
+    console.warn("Failed background database synchronization. Data remains cached offline.", err);
   }
 }
 
 // Update entity support (Offline-first edit)
-export async function updateEntity<T extends { id: string; updatedAt?: number; isDeleted?: boolean; profileId?: string | null }>(
-  uid: string,
-  path: string,
-  entity: T
-) {
+export async function updateEntity<T extends Syncable>(uid: string, path: string, entity: T) {
   const preparedEntity = {
     ...entity,
     updatedAt: Date.now(),
-    source: 'web'
-  };
+    source: "web",
+  } as T;
 
-  // 1. Instantly update local storage (Offline-first)
   const currentLocal = getLocalList<T>(uid, path);
-  const index = currentLocal.findIndex(e => e && e.id === entity.id);
-  if (index !== -1) {
-    currentLocal[index] = preparedEntity as any;
-  } else {
-    currentLocal.push(preparedEntity as any);
-  }
-  saveLocalList<T>(uid, path, currentLocal);
+  const index = currentLocal.findIndex((item) => item && item.id === entity.id);
+  const nextLocal = [...currentLocal];
+  if (index !== -1) nextLocal[index] = preparedEntity;
+  else nextLocal.push(preparedEntity);
+  saveLocalList<T>(uid, path, nextLocal);
 
-  // 2. Synchronize to Firebase
-  const itemRef = ref(db, `users/${uid}/${path}`);
   try {
-    const snapshot = await get(itemRef);
-    const remoteList = normalizeFirebaseList<T>(snapshot.val());
-    const merged = mergeLists<T>(currentLocal, remoteList);
-    await set(itemRef, merged);
+    await syncList<T>(uid, path, nextLocal);
   } catch (err) {
-    console.warn("Failed background database update. Node remains cached offline.", err);
+    console.warn("Failed background database update. Data remains cached offline.", err);
   }
 }
 
 // Strict Soft Delete operation (Never Hard Delete)
-export async function deleteEntity<T extends { id: string; updatedAt?: number; isDeleted?: boolean; profileId?: string | null }>(
-  uid: string,
-  path: string,
-  id: string
-) {
-  // 1. Retrieve current cached list
+export async function deleteEntity<T extends Syncable>(uid: string, path: string, id: string) {
   const currentLocal = getLocalList<T>(uid, path);
-  const item = currentLocal.find(e => e && e.id === id);
-  if (item) {
-    item.isDeleted = true;
-    item.updatedAt = Date.now();
-    (item as any).source = 'web';
+  const index = currentLocal.findIndex((item) => item && item.id === id);
+  const nextLocal = [...currentLocal];
+
+  if (index !== -1) {
+    nextLocal[index] = {
+      ...nextLocal[index],
+      isDeleted: true,
+      updatedAt: Date.now(),
+      source: "web",
+    } as T;
   } else {
-    // If not found locally, create a placeholder record that will represent the delete state during merge
-    const placeholder = {
+    nextLocal.push({
       id,
       isDeleted: true,
       updatedAt: Date.now(),
-      source: 'web'
-    } as any;
-    currentLocal.push(placeholder);
+      source: "web",
+    } as unknown as T);
   }
-  saveLocalList<T>(uid, path, currentLocal);
+  saveLocalList<T>(uid, path, nextLocal);
 
-  // 2. Synchronize soft-deleted record to backend database
-  const itemRef = ref(db, `users/${uid}/${path}`);
   try {
-    const snapshot = await get(itemRef);
-    const remoteList = normalizeFirebaseList<T>(snapshot.val());
-    const merged = mergeLists<T>(currentLocal, remoteList);
-    await set(itemRef, merged);
+    await syncList<T>(uid, path, nextLocal);
   } catch (err) {
-    console.warn("Failed background database soft deletion. Soft delete stays cached offline.", err);
+    console.warn("Failed background database soft deletion. Soft delete remains cached offline.", err);
   }
 }
 
@@ -225,10 +232,15 @@ export async function sendRemoteCommand(uid: string, command: string) {
 
 // Reset Database completely for a user
 export async function resetDatabase(uid: string) {
-  // Clear Firebase Realtime Database node for this user
   try {
     const userRef = ref(db, `users/${uid}`);
     await set(userRef, null);
+    clearLocalCache(uid);
+    try {
+      localStorage.removeItem("activeProfileId");
+    } catch {
+      // localStorage may be unavailable; not fatal.
+    }
   } catch (err) {
     console.error("Erro ao resetar o banco de dados remoto:", err);
     throw err;

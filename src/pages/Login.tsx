@@ -21,9 +21,9 @@ export default function Login() {
       await signInWithEmailAndPassword(auth, email, password);
     } catch (err: any) {
       if (err.message?.includes('auth/invalid-api-key') || err.message?.includes('demoproces') || (import.meta as any).env?.VITE_FIREBASE_API_KEY === 'demo') {
-        setError('Please configure VITE_FIREBASE_API_KEY in the environment variables to sign in.');
+        setError('Configure VITE_FIREBASE_API_KEY nas variáveis de ambiente para iniciar sessão.');
       } else {
-        setError(err.message || 'Failed to sign in. Please check your credentials.');
+        setError('Não foi possível iniciar sessão. Verifique o e-mail e a palavra-passe.');
       }
       setLoading(false);
     }
@@ -37,7 +37,7 @@ export default function Login() {
             <WalletIcon className="w-10 h-10 text-primary drop-shadow-[0_0_15px_rgba(126,63,242,0.8)]" />
           </div>
           <h1 className="text-3xl font-display font-bold text-center">Gestor Financeiro</h1>
-          <p className="text-text-muted text-center text-sm">Sign in to sync your Android app data</p>
+          <p className="text-text-muted text-center text-sm">Entre para sincronizar os dados da sua aplicação Android</p>
         </div>
 
         {error && (
@@ -49,20 +49,20 @@ export default function Login() {
 
         <form onSubmit={handleLogin} className="space-y-5">
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-text-secondary" htmlFor="email">Email</label>
+            <label className="text-sm font-medium text-text-secondary" htmlFor="email">E-mail</label>
             <input 
               id="email"
               type="email" 
               value={email}
               onChange={e => setEmail(e.target.value)}
               className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
-              placeholder="you@example.com"
+              placeholder="o.seu@email.com"
               required
             />
           </div>
           
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-text-secondary" htmlFor="password">Password</label>
+            <label className="text-sm font-medium text-text-secondary" htmlFor="password">Palavra-passe</label>
             <input 
               id="password"
               type="password" 
@@ -75,11 +75,11 @@ export default function Login() {
           </div>
 
           <Button type="submit" disabled={loading} className="w-full py-3 mt-4 text-base font-semibold">
-            {loading ? 'Authenticating...' : 'Sign In'}
+            {loading ? 'A autenticar...' : 'Entrar'}
           </Button>
           
           <p className="text-center text-xs text-text-muted mt-6">
-            Connecting securely with Firebase Auth
+            Ligação segura através do Firebase Auth
           </p>
         </form>
       </Card>

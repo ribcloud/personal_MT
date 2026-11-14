@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
-import { ref, onValue, set, get } from 'firebase/database';
+import { ref, onValue, set } from 'firebase/database';
 import { auth, db } from '../lib/firebase';
 import { UserProfile } from '../types';
 
@@ -9,7 +9,7 @@ interface AuthContextType {
   loading: boolean;
   activeProfile: UserProfile | null;
   profiles: UserProfile[];
-  selectProfile: (profile: UserProfile) => boolean;
+  selectProfile: (profile: UserProfile, pin?: string) => boolean;
   refreshProfiles: () => void;
 }
 
@@ -62,64 +62,52 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       let needsDbUpdate = false;
       const idMap = new Map<string, UserProfile>();
-      
-      list.forEach(p => {
-        // Soft-delete old João profile and duplicate android admin
-        if (p.id === 'joao-default' || p.name === 'João Manuel' || p.nickname === 'João' || p.id === 'admin_profile' || p.name === 'Administrador' || p.nickname === 'Admin') {
-          if (!p.isDeleted) {
-            p.isDeleted = true;
-            p.updatedAt = Date.now();
-            needsDbUpdate = true;
-          }
-        }
-        
-        if (idMap.has(p.id)) {
-           needsDbUpdate = true;
-        }
-        
-        // Ensure Ribeiro Jr exists and is admin
-        if (p.id === 'admin-default') {
-           p.isAdmin = true;
-           p.name = "Ribeiro Jr";
-           p.nickname = "Ribeiro";
-           p.pin = "3121";
-           p.requirePin = true;
-        }
 
+      list.forEach((p) => {
+        if (!p || !p.id) return;
+        if (idMap.has(p.id)) {
+          needsDbUpdate = true;
+        }
         idMap.set(p.id, p);
       });
-      
+
       list = Array.from(idMap.values());
 
-      // If absolutely no profiles, initialize admin "Ribeiro Jr" profile
+      // If there are no profiles yet, create a neutral default profile.
+      // Never auto-delete user profiles or force a known PIN: both are
+      // destructive and were a security/UX bug in the previous version.
       if (list.length === 0) {
         const defaultProfile: UserProfile = {
           id: "admin-default",
-          name: "Ribeiro Jr",
-          nickname: "Ribeiro",
+          name: "Administrador",
+          nickname: "Admin",
           avatarPath: "",
           isAdmin: true,
-          requirePin: true,
-          pin: "3121",
+          requirePin: false,
+          pin: "",
           isDeleted: false,
           updatedAt: Date.now()
         };
         list = [defaultProfile];
         needsDbUpdate = true;
       }
-      
+
       if (needsDbUpdate) {
-          // Fire and forget update
-          set(ref(db, `users/${currentUser.uid}/profiles`), list).catch(console.error);
+        // Fire and forget update
+        set(ref(db, `users/${currentUser.uid}/profiles`), list).catch(console.error);
       }
 
       // Filter out deleted items before updating UI state
       const activeProfiles = list.filter(p => !p.isDeleted);
       setProfiles(activeProfiles);
 
-      // Determine active profile from localStorage
+      // Determine active profile from localStorage. Never silently unlock a
+      // PIN-protected profile just because it is first in the list: prefer a
+      // saved profile or an unprotected one.
       const savedProfileId = localStorage.getItem('activeProfileId');
-      const active = activeProfiles.find(p => p.id.toString() === savedProfileId) || activeProfiles[0] || null;
+      const savedProfile = activeProfiles.find(p => p.id.toString() === savedProfileId);
+      const fallbackProfile = activeProfiles.find(p => !p.requirePin) || activeProfiles[0] || null;
+      const active = savedProfile || fallbackProfile;
       
       if (active) {
         setActiveProfile(active);
@@ -133,11 +121,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsubscribeProfiles();
   }, [currentUser]);
 
-  const selectProfile = (profile: UserProfile): boolean => {
-    if (profile.requirePin) {
-      const enteredPin = prompt(`Insira o PIN para o perfil ${profile.nickname}:`);
-      if (enteredPin !== profile.pin) {
-        alert("PIN incorreto.");
+  const selectProfile = (profile: UserProfile, pin?: string): boolean => {
+    if (profile.requirePin && profile.pin) {
+      // The modal in Sidebar collects the PIN as a masked field. Returning
+      // false lets the caller show an inline error instead of a browser prompt.
+      if (pin === undefined || pin !== profile.pin) {
         return false;
       }
     }
@@ -152,13 +140,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!currentUser) return;
     // Just re-triggers state mapping
     const savedProfileId = localStorage.getItem('activeProfileId');
-    const active = profiles.find(p => p.id.toString() === savedProfileId) || profiles[0] || null;
+    const active = profiles.find(p => p.id.toString() === savedProfileId)
+      || profiles.find(p => !p.requirePin)
+      || profiles[0]
+      || null;
     setActiveProfile(active);
   };
 
   return (
     <AuthContext.Provider value={{ currentUser, loading, activeProfile, profiles, selectProfile, refreshProfiles }}>
-      {!loading && children}
+      {loading ? (
+        <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-background text-text-primary" role="status" aria-live="polite">
+          <div className="w-10 h-10 rounded-full border-4 border-primary/30 border-t-primary animate-spin" />
+          <p className="text-sm text-text-muted">A carregar a sua conta...</p>
+        </div>
+      ) : (
+        children
+      )}
     </AuthContext.Provider>
   );
 };

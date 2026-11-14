@@ -150,14 +150,52 @@ export default function Dashboard() {
   }, [lineChartPeriod]);
 
   // Calculations & Fallbacks based on active mode
-  const calculatedIncome = incomes.filter(item => !item.isTransfer && item.category !== 'Transferência').reduce((sum, item) => sum + item.amount, 0);
-  const calculatedExpense = expenses.filter(item => !item.isTransfer && item.category !== 'Transferência').reduce((sum, item) => sum + item.amount, 0);
+  const monthStart = new Date();
+  monthStart.setDate(1);
+  monthStart.setHours(0, 0, 0, 0);
+  const previousMonthStart = new Date(monthStart);
+  previousMonthStart.setMonth(previousMonthStart.getMonth() - 1);
+
+  const isInMonth = (timestamp: number, start: Date) => {
+    const next = new Date(start);
+    next.setMonth(next.getMonth() + 1);
+    return timestamp >= start.getTime() && timestamp < next.getTime();
+  };
+
+  const monthIncomes = incomes.filter(
+    (item) => isInMonth(item.timestamp, monthStart) && !item.isTransfer && item.category !== 'Transferência'
+  );
+  const monthExpenses = expenses.filter(
+    (item) => isInMonth(item.timestamp, monthStart) && !item.isTransfer && item.category !== 'Transferência'
+  );
+  const previousMonthIncomes = incomes.filter(
+    (item) => isInMonth(item.timestamp, previousMonthStart) && !item.isTransfer && item.category !== 'Transferência'
+  );
+  const previousMonthExpenses = expenses.filter(
+    (item) => isInMonth(item.timestamp, previousMonthStart) && !item.isTransfer && item.category !== 'Transferência'
+  );
+
+  const calculatedIncome = monthIncomes.reduce((sum, item) => sum + item.amount, 0);
+  const calculatedExpense = monthExpenses.reduce((sum, item) => sum + item.amount, 0);
+  const previousIncome = previousMonthIncomes.reduce((sum, item) => sum + item.amount, 0);
+  const previousExpense = previousMonthExpenses.reduce((sum, item) => sum + item.amount, 0);
   const calculatedDebt = debts.filter(d => !d.isCompleted).reduce((sum, d) => sum + (d.totalAmount - d.paidAmount), 0);
 
   const totalIncome = calculatedIncome;
   const totalExpense = calculatedExpense;
   const balance = totalIncome - totalExpense;
+  const previousBalance = previousIncome - previousExpense;
   const totalDebt = calculatedDebt;
+
+  const percentChange = (current: number, previous: number): number | null => {
+    if (previous === 0) return null;
+    return ((current - previous) / Math.abs(previous)) * 100;
+  };
+
+  const incomeChange = percentChange(totalIncome, previousIncome);
+  const expenseChange = percentChange(totalExpense, previousExpense);
+  const balanceChange = percentChange(balance, previousBalance);
+  const activeDebtCount = debts.filter(d => !d.isCompleted).length;
 
   // Percentage positive status
   const relativeGainsPercentage = totalIncome > 0 ? ((balance / totalIncome) * 100).toFixed(1) : '0.0';
@@ -626,7 +664,7 @@ export default function Dashboard() {
                       <Tooltip 
                         cursor={{ fill: 'rgba(29,32,61,0.2)' }}
                         contentStyle={{ backgroundColor: '#13152C', borderColor: '#1D203D', color: '#FFF', borderRadius: '12px' }}
-                        formatter={(v: number) => [formatMT(v), 'Total']}
+                        formatter={(v) => [formatMT(Number(v ?? 0)), 'Total']}
                       />
                       <Bar dataKey="valor" radius={[8, 8, 0, 0]} maxBarSize={90}>
                         {barChartData.map((entry, index) => (
@@ -800,7 +838,8 @@ export default function Dashboard() {
             <span className="text-xs text-[#94A3B8] block">Ganhos do mês</span>
             <span className="text-xl font-bold font-display mt-0.5 block">{formatMT(totalIncome)}</span>
             <span className="text-[10px] text-[#00D28A] font-semibold flex items-center gap-0.5 mt-1">
-              ↗ 12,5% <span className="text-[#94A3B8] font-normal">vs mês anterior</span>
+              {incomeChange === null ? '—' : `${incomeChange >= 0 ? '↗' : '↘'} ${Math.abs(incomeChange).toFixed(1)}%`}{' '}
+              <span className="text-[#94A3B8] font-normal">vs mês anterior</span>
             </span>
           </div>
         </Card>
@@ -814,7 +853,8 @@ export default function Dashboard() {
             <span className="text-xs text-[#94A3B8] block">Gastos do mês</span>
             <span className="text-xl font-bold font-display mt-0.5 block">{formatMT(totalExpense)}</span>
             <span className="text-[10px] text-[#FF2E93] font-semibold flex items-center gap-0.5 mt-1">
-              ↘ 5,3% <span className="text-[#94A3B8] font-normal">vs mês anterior</span>
+              {expenseChange === null ? '—' : `${expenseChange >= 0 ? '↗' : '↘'} ${Math.abs(expenseChange).toFixed(1)}%`}{' '}
+              <span className="text-[#94A3B8] font-normal">vs mês anterior</span>
             </span>
           </div>
         </Card>
@@ -828,7 +868,8 @@ export default function Dashboard() {
             <span className="text-xs text-[#94A3B8] block">Saldo Líquido</span>
             <span className="text-xl font-bold font-display mt-0.5 block">{formatMT(balance)}</span>
             <span className="text-[10px] text-[#00D28A] font-semibold flex items-center gap-0.5 mt-1">
-              ↗ 28,2% <span className="text-[#94A3B8] font-normal">vs mês anterior</span>
+              {balanceChange === null ? '—' : `${balanceChange >= 0 ? '↗' : '↘'} ${Math.abs(balanceChange).toFixed(1)}%`}{' '}
+              <span className="text-[#94A3B8] font-normal">vs mês anterior</span>
             </span>
           </div>
         </Card>
@@ -842,7 +883,7 @@ export default function Dashboard() {
             <span className="text-xs text-[#94A3B8] block">Dívida Ativa</span>
             <span className="text-xl font-bold font-display mt-0.5 block">{formatMT(totalDebt)}</span>
             <span className="text-[10px] text-[#FFB300] font-semibold flex items-center gap-0.5 mt-1">
-              3 dívidas pendentes
+              {activeDebtCount} {activeDebtCount === 1 ? 'dívida pendente' : 'dívidas pendentes'}
             </span>
           </div>
         </Card>
@@ -863,7 +904,7 @@ export default function Dashboard() {
               </span>
             </div>
 
-            <div className="space-y-4 max-y-[260px] overflow-y-auto pr-1">
+            <div className="space-y-4 max-h-[260px] overflow-y-auto pr-1">
               {budgets.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-48 rounded-xl text-center p-4 border border-dashed border-[#1D203D]">
                   <p className="text-xs text-[#94A3B8]">Nenhum orçamento ativo de momento.</p>
@@ -921,7 +962,7 @@ export default function Dashboard() {
               <span className="text-xs text-[#7E3FF2] hover:underline cursor-pointer" onClick={() => navigate('/recurrents')}>Ver todos →</span>
             </div>
 
-            <div className="space-y-3 max-y-[260px] overflow-y-auto pr-1">
+            <div className="space-y-3 max-h-[260px] overflow-y-auto pr-1">
               {recurrents.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-48 rounded-xl text-center p-4 border border-dashed border-[#1D203D]">
                   <p className="text-xs text-[#94A3B8]">Nenhuma transação recorrente registada.</p>
@@ -975,7 +1016,7 @@ export default function Dashboard() {
               <span className="text-xs text-[#7E3FF2] hover:underline cursor-pointer" onClick={() => navigate('/debts')}>Ver todos →</span>
             </div>
 
-            <div className="space-y-4 max-y-[260px] overflow-y-auto pr-1">
+            <div className="space-y-4 max-h-[260px] overflow-y-auto pr-1">
               {debts.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-48 rounded-xl text-center p-4 border border-dashed border-[#1D203D]">
                   <p className="text-xs text-[#94A3B8]">Nenhuma dívida pendente de momento.</p>

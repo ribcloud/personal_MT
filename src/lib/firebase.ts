@@ -2,14 +2,19 @@ import { initializeApp, getApps } from "firebase/app";
 import { getDatabase } from "firebase/database";
 import { getAuth } from "firebase/auth";
 
+// A configuração web do Firebase é pública por design. As variáveis de ambiente
+// permitem apontar para outro projeto; os valores abaixo mantêm o projeto atual
+// a funcionar enquanto a migração para .env é feita.
 const firebaseConfig = {
-  apiKey: "AIzaSyCtqrC6La8tkfxmFOqX-tsboyzECSh0_Zs",
-  authDomain: "personalfineceapp.firebaseapp.com",
-  databaseURL: "https://personalfineceapp-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "personalfineceapp",
-  storageBucket: "personalfineceapp.firebasestorage.app",
-  messagingSenderId: "321516502203",
-  appId: "1:321516502203:web:52f49927c06bb1d9627d9e"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyCtqrC6La8tkfxmFOqX-tsboyzECSh0_Zs",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "personalfineceapp.firebaseapp.com",
+  databaseURL:
+    import.meta.env.VITE_FIREBASE_DATABASE_URL ||
+    "https://personalfineceapp-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "personalfineceapp",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "personalfineceapp.firebasestorage.app",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "321516502203",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:321516502203:web:52f49927c06bb1d9627d9e",
 };
 
 // Initialize Firebase
