@@ -95,7 +95,7 @@ Mover saldo + criar transação + atualizar dívida/objetivo são escritas separ
 
 ### P1 — Migração do histórico
 
-A antiga conta partilhada mantém todos os dados. A app permite exportar/importar JSON, mas não divide automaticamente registos por pessoa. Para separar o histórico é necessário um script de migração ou trabalho manual.
+A antiga conta partilhada mantém todos os dados. A app permite exportar/importar JSON e exportar por titular a partir dos perfis legados, mas não decide automaticamente a quem pertencem carteiras ou registos sem `profileId`. Esses casos devem ser revistos manualmente antes da importação.
 
 ### P1 — Configuração do Firebase
 

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   EmailAuthProvider,
   reauthenticateWithCredential,
@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  History,
   LogOut,
   MailCheck,
   ShieldCheck,
@@ -19,7 +20,14 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { Card, Button } from '../components/ui';
 import { auth } from '../lib/firebase';
-import { exportUserData, importUserData, resetDatabase } from '../lib/api';
+import {
+  exportUserData,
+  filterUserDataByProfile,
+  getLegacyProfiles,
+  importUserData,
+  resetDatabase,
+  type LegacyProfile,
+} from '../lib/api';
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Ocorreu um erro inesperado.';
@@ -42,6 +50,12 @@ export default function Account() {
   const [dataError, setDataError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [legacyProfiles, setLegacyProfiles] = useState<LegacyProfile[]>([]);
+  const [legacyProfileId, setLegacyProfileId] = useState('__none__');
+  const [migrationLoading, setMigrationLoading] = useState(false);
+  const [migrationMessage, setMigrationMessage] = useState('');
+  const [migrationError, setMigrationError] = useState('');
+
   const [isResetOpen, setIsResetOpen] = useState(false);
   const [resetPassword, setResetPassword] = useState('');
   const [resetConfirmation, setResetConfirmation] = useState('');
@@ -49,6 +63,29 @@ export default function Account() {
   const [resetError, setResetError] = useState('');
 
   const email = currentUser?.email ?? '';
+
+  useEffect(() => {
+    if (!currentUser) {
+      setLegacyProfiles([]);
+      return;
+    }
+
+    let cancelled = false;
+    void getLegacyProfiles(currentUser.uid)
+      .then((profiles) => {
+        if (cancelled) return;
+        setLegacyProfiles(profiles);
+        if (profiles.length > 0) setLegacyProfileId(profiles[0].id);
+      })
+      .catch((error) => {
+        // A missing/denied legacy node is not fatal; new accounts won't have it.
+        console.warn('Could not read legacy profiles:', error);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
   const initials = (activeProfile?.name || email || 'U')
     .split(/\s+/)
     .map((part) => part[0])
@@ -165,7 +202,9 @@ export default function Account() {
     try {
       const text = await file.text();
       const parsed: unknown = JSON.parse(text);
-      const imported = await importUserData(currentUser.uid, parsed);
+      const imported = await importUserData(currentUser.uid, parsed, {
+        rewriteProfileId: currentUser.uid,
+      });
       setDataMessage(
         imported === 0
           ? 'O ficheiro não continha registos reconhecidos.'
@@ -175,6 +214,60 @@ export default function Account() {
       setDataError('Não foi possível importar o ficheiro. ' + errorMessage(error));
     } finally {
       setDataLoading(false);
+    }
+  };
+
+  const handleLegacyExport = async () => {
+    setMigrationError('');
+    setMigrationMessage('');
+    if (!currentUser) return;
+
+    setMigrationLoading(true);
+    try {
+      const selectedProfileId = legacyProfileId === '__none__' ? null : legacyProfileId;
+      const allData = await exportUserData(currentUser.uid);
+      const filtered = filterUserDataByProfile(allData, selectedProfileId);
+      const count = Object.values(filtered.collections).reduce(
+        (total, items) => total + (items?.length ?? 0),
+        0
+      );
+
+      if (count === 0) {
+        setMigrationMessage('Não foram encontrados registos para esta seleção.');
+        return;
+      }
+
+      const selectedProfile = legacyProfiles.find((profile) => profile.id === selectedProfileId);
+      const rawLabel =
+        selectedProfileId === null
+          ? 'geral'
+          : selectedProfile?.nickname || selectedProfile?.name || selectedProfileId;
+      const safeLabel =
+        rawLabel
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-zA-Z0-9_-]+/g, '-')
+          .replace(/^-+|-+$/g, '') || 'perfil';
+
+      const blob = new Blob([JSON.stringify(filtered, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `financas-mt-migracao-${safeLabel}-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+
+      setMigrationMessage(
+        `${count} registo(s) exportado(s). Termine sessão, entre com a nova conta do titular e importe este ficheiro em "Importar dados".`
+      );
+    } catch (error) {
+      setMigrationError(errorMessage(error));
+    } finally {
+      setMigrationLoading(false);
     }
   };
 
@@ -348,8 +441,7 @@ export default function Account() {
         </h2>
         <p className="text-sm text-text-muted mt-2 max-w-3xl">
           Exporte os dados desta conta para JSON ou importe um backup. A importação combina registos por id
-          (last-write-wins) e não apaga dados existentes. Para dividir o histórico da antiga conta partilhada,
-          exporte primeiro nessa conta e importe nos novos titulares.
+          (last-write-wins), não apaga dados existentes e normaliza o <code>profileId</code> para a conta atual.
         </p>
 
         {dataError && <p className="mt-4 text-sm text-error">{dataError}</p>}
@@ -378,6 +470,54 @@ export default function Account() {
           />
         </div>
       </Card>
+
+      {legacyProfiles.length > 0 && (
+        <Card className="p-6 border-primary/20 bg-primary/5">
+          <h2 className="text-lg font-semibold text-text-primary flex items-center gap-2">
+            <History className="w-5 h-5 text-primary" />
+            Migrar dados da conta antiga
+          </h2>
+          <p className="text-sm text-text-muted mt-2 max-w-3xl">
+            Esta conta ainda tem perfis antigos. Exporte os registos de um titular de cada vez, termine
+            sessão e importe o ficheiro na nova conta dessa pessoa. Os registos com <code>profileId</code>{' '}
+            nulo aparecem em <strong>Geral</strong> e devem ser importados uma única vez.
+          </p>
+
+          {migrationError && <p className="mt-4 text-sm text-error">{migrationError}</p>}
+          {migrationMessage && <p className="mt-4 text-sm text-success">{migrationMessage}</p>}
+
+          <div className="mt-5 flex flex-col sm:flex-row gap-3 sm:items-end">
+            <div className="flex-1 space-y-1.5">
+              <label className="text-sm font-medium text-text-secondary" htmlFor="legacy-profile">
+                Titular a exportar
+              </label>
+              <select
+                id="legacy-profile"
+                value={legacyProfileId}
+                onChange={(e) => setLegacyProfileId(e.target.value)}
+                className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-primary transition-colors"
+              >
+                <option value="__none__">Geral (sem titular)</option>
+                {legacyProfiles.map((profile) => (
+                  <option key={profile.id} value={profile.id}>
+                    {profile.nickname || profile.name || profile.id}
+                    {profile.name && profile.nickname ? ` (${profile.name})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Button type="button" onClick={handleLegacyExport} disabled={migrationLoading}>
+              <Download className="w-4 h-4 mr-2" />
+              {migrationLoading ? 'A exportar...' : 'Exportar titular'}
+            </Button>
+          </div>
+
+          <p className="text-xs text-text-muted mt-4">
+            O ficheiro não inclui PINs, perfis nem comandos do Android. A importação na conta nova
+            reescreve o titular para essa conta.
+          </p>
+        </Card>
+      )}
 
       <Card className="p-6 border-2 border-error/20 bg-error/5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">

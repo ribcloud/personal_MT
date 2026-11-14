@@ -263,12 +263,48 @@ export interface UserDataExport {
   collections: Partial<Record<DataCollection, unknown[]>>;
 }
 
+export interface LegacyProfile {
+  id: string;
+  name?: string;
+  nickname?: string;
+  isDeleted?: boolean;
+}
+
 function isSyncable(value: unknown): value is Syncable {
   return (
     typeof value === "object" &&
     value !== null &&
     typeof (value as { id?: unknown }).id === "string"
   );
+}
+
+export async function getLegacyProfiles(uid: string): Promise<LegacyProfile[]> {
+  const snapshot = await get(ref(db, `users/${uid}/profiles`));
+  return normalizeFirebaseList<LegacyProfile>(snapshot.val()).filter(
+    (profile) => Boolean(profile?.id) && profile.isDeleted !== true
+  );
+}
+
+/**
+ * Returns a copy of an export containing only records that belong to the
+ * given legacy profile. Use `null` for records without a profileId ("Geral").
+ */
+export function filterUserDataByProfile(
+  data: UserDataExport,
+  profileId: string | null
+): UserDataExport {
+  const collections: Partial<Record<DataCollection, unknown[]>> = {};
+
+  for (const path of DATA_COLLECTIONS) {
+    const items = data.collections[path] ?? [];
+    collections[path] = items.filter((item) => {
+      if (!item || typeof item !== "object") return false;
+      const value = (item as { profileId?: unknown }).profileId;
+      return (value ?? null) === profileId;
+    });
+  }
+
+  return { ...data, collections };
 }
 
 /**
@@ -298,7 +334,11 @@ export async function exportUserData(uid: string): Promise<UserDataExport> {
  * Records are merged by id with last-write-wins, so importing into an account
  * that already has data does not simply replace everything.
  */
-export async function importUserData(uid: string, raw: unknown): Promise<number> {
+export async function importUserData(
+  uid: string,
+  raw: unknown,
+  options: { rewriteProfileId?: string } = {}
+): Promise<number> {
   if (!raw || typeof raw !== "object") {
     throw new Error("Ficheiro de importação inválido.");
   }
@@ -311,7 +351,13 @@ export async function importUserData(uid: string, raw: unknown): Promise<number>
   let imported = 0;
 
   for (const path of DATA_COLLECTIONS) {
-    const items = normalizeFirebaseList<unknown>(source[path]).filter(isSyncable);
+    const items = normalizeFirebaseList<unknown>(source[path])
+      .filter(isSyncable)
+      .map((item) =>
+        options.rewriteProfileId
+          ? ({ ...item, profileId: options.rewriteProfileId } as Syncable)
+          : item
+      );
     if (items.length === 0) continue;
 
     const merged = await syncList(uid, path, items);

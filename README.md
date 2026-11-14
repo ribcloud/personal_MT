@@ -13,7 +13,7 @@ Cada pessoa usa a **sua própria conta Firebase** (e-mail + palavra-passe). Os d
 - O login é a fronteira de segurança.
 - A app Android deve iniciar sessão com a conta de cada pessoa para ver os respetivos dados.
 
-Dados antigos de uma conta partilhada continuam nessa conta. A página **Minha Conta** permite exportar/importar JSON para migrar registos para as novas contas.
+Dados antigos de uma conta partilhada continuam nessa conta. A página **Minha Conta** deteta os perfis antigos e permite exportar os registos de cada titular; o ficheiro é depois importado na conta nova dessa pessoa. Registos sem titular aparecem em **Geral** e devem ser importados uma única vez.
 
 ## Funcionalidades
 
@@ -27,6 +27,7 @@ Dados antigos de uma conta partilhada continuam nessa conta. A página **Minha C
 - Cache local para escrita offline (sincronização posterior).
 - Exportação de relatório em CSV.
 - Backup/importação dos dados da conta em JSON.
+- Exportação do histórico antigo por titular (quando existem perfis legados).
 - Criação de conta, recuperação de palavra-passe, verificação de e-mail e alteração do nome de exibição.
 
 ## Stack
@@ -132,7 +133,7 @@ O nó `profiles/` de contas antigas pode conter PINs em texto simples; a app web
 
 ## Limitações conhecidas / próximos passos
 
-1. **Migração de dados antigos:** não há divisão automática do histórico da conta partilhada. Exporte a conta antiga em JSON e importe nas novas contas; para separar por pessoa, use um script ou migração manual.
+1. **Migração de dados antigos:** a conta antiga permite exportar por titular, mas não há divisão automática de carteiras/registos sem titular. Reveja os dados “Geral” antes de os importar; para casos complexos, use um script de migração dedicado.
 2. **Operações financeiras multi-passo:** mover saldo + criar transação + atualizar dívida/objetivo não é atómico. O ideal é uma Cloud Function com idempotência.
 3. **Testes:** não existem testes automatizados. Adicionar Vitest/Testing Library para cálculos e fluxos críticos, e Playwright para login/transações.
 4. **Acessibilidade/i18n:** ainda há textos em inglês e componentes sem labels/aria completos.
