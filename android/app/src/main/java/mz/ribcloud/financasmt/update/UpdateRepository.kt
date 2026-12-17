@@ -1,0 +1,212 @@
+package mz.ribcloud.financasmt.update
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.app.NotificationCompat
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import mz.ribcloud.financasmt.BuildConfig
+import mz.ribcloud.financasmt.MainActivity
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+data class UpdateInfo(
+    val versionCode: Int,
+    val versionName: String,
+    val apkUrl: String,
+    val sha256: String,
+    val notes: String,
+    val mandatory: Boolean,
+    val sizeBytes: Long?
+)
+
+object UpdateRepository {
+    const val CHANNEL_ID = "updates"
+    const val NOTIFICATION_ID = 9001
+
+    suspend fun fetchLatest(): UpdateInfo? = withContext(Dispatchers.IO) {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(BuildConfig.UPDATE_MANIFEST_URL).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15000
+                readTimeout = 15000
+                setRequestProperty("Accept", "application/json")
+                instanceFollowRedirects = true
+            }
+            if (connection.responseCode !in 200..299) return@withContext null
+            val text = connection.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(text)
+            val versionCode = json.optInt("versionCode", 0)
+            val apkUrl = json.optString("apkUrl", "")
+            if (versionCode <= 0 || apkUrl.isBlank()) return@withContext null
+            UpdateInfo(
+                versionCode = versionCode,
+                versionName = json.optString("versionName", versionCode.toString()),
+                apkUrl = apkUrl,
+                sha256 = json.optString("sha256", ""),
+                notes = json.optString("notes", ""),
+                mandatory = json.optBoolean("mandatory", false),
+                sizeBytes = if (json.has("size")) json.optLong("size") else null
+            )
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    fun isNewer(info: UpdateInfo): Boolean = info.versionCode > BuildConfig.VERSION_CODE
+
+    suspend fun downloadApk(
+        context: Context,
+        info: UpdateInfo,
+        onProgress: (Int) -> Unit = {}
+    ): File = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val target = File(dir, "financas-mt-${info.versionCode}.apk")
+        if (target.exists() && verifySha256(target, info.sha256)) return@withContext target
+
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20000
+                readTimeout = 60000
+                instanceFollowRedirects = true
+            }
+            if (connection.responseCode !in 200..299) {
+                throw IllegalStateException("Download falhou (${connection.responseCode})")
+            }
+            val total = connection.contentLengthLong.takeIf { it > 0 }
+            val temp = File(dir, "download-${info.versionCode}.tmp")
+            connection.inputStream.use { input ->
+                temp.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var written = 0L
+                    var lastPercent = -1
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        output.write(buffer, 0, read)
+                        written += read
+                        if (total != null) {
+                            val percent = ((written * 100) / total).toInt()
+                            if (percent != lastPercent) {
+                                lastPercent = percent
+                                onProgress(percent)
+                            }
+                        }
+                    }
+                }
+            }
+            if (!verifySha256(temp, info.sha256)) {
+                temp.delete()
+                throw IllegalStateException("O APK descarregado não corresponde ao SHA-256 esperado.")
+            }
+            if (target.exists()) target.delete()
+            if (!temp.renameTo(target)) {
+                temp.copyTo(target, overwrite = true)
+                temp.delete()
+            }
+            onProgress(100)
+            target
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    fun verifySha256(file: File, expected: String): Boolean {
+        if (expected.isBlank()) return true
+        return try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            actual.equals(expected.trim().lowercase(), ignoreCase = true)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun canInstallPackages(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    fun openInstallPermissionSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+    }
+
+    fun installApk(context: Context, file: File) {
+        val uri = FileProvider.getUriForFile(context, "${BuildConfig.APPLICATION_ID}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+
+    fun ensureNotificationChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    "Atualizações",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Novas versões da app Finanças MT"
+                }
+                manager.createNotificationChannel(channel)
+            }
+        }
+    }
+
+    fun notifyUpdateAvailable(context: Context, info: UpdateInfo) {
+        ensureNotificationChannel(context)
+        val intent = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra("open_updates", true)
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val pending = PendingIntent.getActivity(context, 0, intent, flags)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("Nova versão disponível")
+            .setContentText("Finanças MT ${info.versionName} está pronta a instalar.")
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .build()
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        try {
+            manager.notify(NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // Sem permissão POST_NOTIFICATIONS: o diálogo in-app continua a avisar.
+        }
+    }
+}
