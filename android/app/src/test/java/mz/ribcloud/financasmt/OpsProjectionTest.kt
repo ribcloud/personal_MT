@@ -40,16 +40,31 @@ class OpsProjectionTest {
         "isDeleted" to false, "updatedAt" to 1L, "source" to "web"
     )
 
-    private fun expense(id: String, amount: Double, walletId: String?, extra: JSONObject = JSONObject()) = jsonObjectOf(
-        "id" to id, "description" to extra.optString("description", "Gasto $id"), "amount" to amount,
-        "category" to extra.optString("category", "Alimentação"), "timestamp" to 1_700_000_000_000L,
-        "profileId" to "user-1", "walletId" to walletId, "isDeleted" to false, "updatedAt" to 1L, "source" to "web"
+    private fun withExtra(obj: JSONObject, extra: JSONObject): JSONObject {
+        val keys = extra.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            obj.put(key, extra.opt(key))
+        }
+        return obj
+    }
+
+    private fun expense(id: String, amount: Double, walletId: String?, extra: JSONObject = JSONObject()): JSONObject = withExtra(
+        jsonObjectOf(
+            "id" to id, "description" to "Gasto $id", "amount" to amount,
+            "category" to "Alimentação", "timestamp" to 1_700_000_000_000L,
+            "profileId" to "user-1", "walletId" to walletId, "isDeleted" to false, "updatedAt" to 1L, "source" to "web"
+        ),
+        extra
     )
 
-    private fun income(id: String, amount: Double, walletId: String?, extra: JSONObject = JSONObject()) = jsonObjectOf(
-        "id" to id, "description" to extra.optString("description", "Ganho $id"), "amount" to amount,
-        "category" to extra.optString("category", "Salário"), "timestamp" to 1_700_000_000_000L,
-        "profileId" to "user-1", "walletId" to walletId, "isDeleted" to false, "updatedAt" to 1L, "source" to "web"
+    private fun income(id: String, amount: Double, walletId: String?, extra: JSONObject = JSONObject()): JSONObject = withExtra(
+        jsonObjectOf(
+            "id" to id, "description" to "Ganho $id", "amount" to amount,
+            "category" to "Salário", "timestamp" to 1_700_000_000_000L,
+            "profileId" to "user-1", "walletId" to walletId, "isDeleted" to false, "updatedAt" to 1L, "source" to "web"
+        ),
+        extra
     )
 
     private fun baseline(collections: Map<String, Any?>, deviceId: String = "seed", opId: String = "baseline") =
