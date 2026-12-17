@@ -59,7 +59,8 @@ jobs:
             TAG="android-v${VERSION_NAME}"
           else
             VERSION_NAME="${GITHUB_REF_NAME#android-v}"
-            VERSION_CODE="${{ github.run_number }}"
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION_NAME"
+            VERSION_CODE=$(( ${MAJOR:-0} * 10000 + ${MINOR:-0} * 100 + ${PATCH:-0} ))
             TAG="${GITHUB_REF_NAME}"
           fi
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
