@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, PieChart } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { subscribeToList, addEntity, updateEntity, deleteEntity, generateUUID } from '../lib/api';
+import { subscribeToList, createBudget, updateBudget, deleteBudget } from '../lib/api';
 import { Card, Button } from '../components/ui';
 import { CategorySelect } from '../components/CategorySelect';
 import { CategoryBudget, Expense } from '../types';
@@ -44,26 +44,23 @@ export default function Budgets() {
     e.preventDefault();
     if (!currentUser) return;
 
-    const payload: CategoryBudget = {
-      id: editingId !== null ? editingId : generateUUID(),
+    const payload = {
       category,
       limitAmount: parseFloat(limitAmount),
       profileId: activeProfile?.id || null,
-      isDeleted: false,
-      updatedAt: Date.now()
     };
 
     if (editingId !== null) {
-      await updateEntity(currentUser.uid, 'budgets', payload);
+      await updateBudget(currentUser.uid, editingId, payload);
     } else {
-      await addEntity(currentUser.uid, 'budgets', payload);
+      await createBudget(currentUser.uid, payload);
     }
     closeModal();
   };
 
   const handleDelete = async (id: string) => {
     if (!currentUser) return;
-    await deleteEntity(currentUser.uid, 'budgets', id);
+    await deleteBudget(currentUser.uid, id);
   };
 
   const openEditModal = (b: CategoryBudget) => {

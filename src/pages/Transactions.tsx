@@ -3,7 +3,18 @@ import { Plus, Trash2, Edit2, Calendar, CreditCard, Filter, ToggleLeft, ToggleRi
 import { format } from 'date-fns';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { subscribeToList, addEntity, updateEntity, deleteEntity, generateUUID } from '../lib/api';
+import {
+  subscribeToList,
+  recordExpense,
+  recordIncome,
+  updateExpense,
+  updateIncome,
+  deleteExpense,
+  deleteIncome,
+  createWallet,
+  deleteWallet,
+  transferBetweenWallets,
+} from '../lib/api';
 import { Card, Button } from '../components/ui';
 import { CategorySelect } from '../components/CategorySelect';
 import { Expense, Income, Wallet } from '../types';
@@ -89,99 +100,43 @@ export default function Transactions({ type }: TransactionsProps) {
     if (!currentUser) return;
 
     const parsedAmount = parseFloat(amount);
-    const payload = {
-      id: editingId !== null ? editingId : generateUUID(),
+    const common = {
       description,
       amount: parsedAmount,
       category: category || CATEGORY_OPTIONS[0],
-      timestamp: editingId !== null && originalTransaction 
-        ? originalTransaction.timestamp 
+      timestamp: editingId !== null && originalTransaction
+        ? originalTransaction.timestamp
         : Date.now(),
       profileId: activeProfile?.id || null,
       walletId: walletId || null,
-      isDeleted: false,
-      updatedAt: Date.now()
     };
 
     if (editingId !== null && originalTransaction) {
-      // Revert previous wallet impact
-      if (originalTransaction.walletId) {
-        const oldWallet = wallets.find(w => w.id === originalTransaction.walletId);
-        if (oldWallet) {
-          const revertBalance = type === 'expenses'
-            ? oldWallet.currentBalance + originalTransaction.amount
-            : oldWallet.currentBalance - originalTransaction.amount;
-          
-          oldWallet.currentBalance = revertBalance;
-          await updateEntity(currentUser.uid, 'wallets', {
-            ...oldWallet,
-            currentBalance: revertBalance,
-            updatedAt: Date.now()
-          });
-        }
+      if (type === 'expenses') {
+        await updateExpense(currentUser.uid, editingId, common);
+      } else {
+        await updateIncome(currentUser.uid, editingId, common);
       }
-
-      // Add actual updated transaction
-      await updateEntity(currentUser.uid, type, payload);
-
-      // Apply new wallet impact
-      if (walletId) {
-        const newWallet = wallets.find(w => w.id === walletId);
-        if (newWallet) {
-          const appliedBalance = type === 'expenses'
-            ? newWallet.currentBalance - parsedAmount
-            : newWallet.currentBalance + parsedAmount;
-          await updateEntity(currentUser.uid, 'wallets', {
-            ...newWallet,
-            currentBalance: appliedBalance,
-            updatedAt: Date.now()
-          });
-        }
-      }
+    } else if (type === 'expenses') {
+      await recordExpense(currentUser.uid, common);
     } else {
-      // Create new transaction
-      await addEntity(currentUser.uid, type, payload);
-
-      // Apply wallet impact
-      if (walletId) {
-        const targetWallet = wallets.find(w => w.id === walletId);
-        if (targetWallet) {
-          const appliedBalance = type === 'expenses'
-            ? targetWallet.currentBalance - parsedAmount
-            : targetWallet.currentBalance + parsedAmount;
-          await updateEntity(currentUser.uid, 'wallets', {
-            ...targetWallet,
-            currentBalance: appliedBalance,
-            updatedAt: Date.now()
-          });
-        }
-      }
+      await recordIncome(currentUser.uid, common);
     }
     closeModal();
   };
 
-  // Transaction delete with dynamic reversion
+  // Transaction delete with dynamic reversion (handled by the op projection)
   const handleDelete = (id: string) => {
     setDeleteConfirmId(id);
   };
 
   const executeDelete = async () => {
     if (!currentUser || !deleteConfirmId) return;
-    const tToDelete = transactions.find(t => t.id === deleteConfirmId);
-    if (tToDelete && tToDelete.walletId) {
-      const targetWallet = wallets.find(w => w.id === tToDelete.walletId);
-      if (targetWallet) {
-        const revertBalance = type === 'expenses'
-          ? targetWallet.currentBalance + tToDelete.amount
-          : targetWallet.currentBalance - tToDelete.amount;
-        await updateEntity(currentUser.uid, 'wallets', {
-          ...targetWallet,
-          currentBalance: revertBalance,
-          updatedAt: Date.now()
-        });
-      }
+    if (type === 'expenses') {
+      await deleteExpense(currentUser.uid, deleteConfirmId);
+    } else {
+      await deleteIncome(currentUser.uid, deleteConfirmId);
     }
-    await deleteEntity(currentUser.uid, type, deleteConfirmId);
     setDeleteConfirmId(null);
   };
 
@@ -190,16 +145,11 @@ export default function Transactions({ type }: TransactionsProps) {
     e.preventDefault();
     if (!currentUser) return;
 
-    const newWallet: Wallet = {
-      id: generateUUID(),
+    await createWallet(currentUser.uid, {
       name: walletName,
       currentBalance: parseFloat(walletBalance) || 0,
       profileId: activeProfile?.id || currentUser.uid,
-      isDeleted: false,
-      updatedAt: Date.now()
-    };
-
-    await addEntity(currentUser.uid, 'wallets', newWallet);
+    });
     setWalletName('');
     setWalletBalance('');
     setIsWalletModalOpen(false);
@@ -208,7 +158,7 @@ export default function Transactions({ type }: TransactionsProps) {
   // Wallet soft-deletion
   const handleDeleteWallet = async (id: string) => {
     if (!currentUser) return;
-    await deleteEntity(currentUser.uid, 'wallets', id);
+    await deleteWallet(currentUser.uid, id);
   };
 
   // Wallet deposit
@@ -221,25 +171,13 @@ export default function Transactions({ type }: TransactionsProps) {
 
     const targetWallet = wallets.find(w => w.id === depositWalletId);
     if (targetWallet) {
-      // 1. Create income transaction
-      const payload: Income = {
-        id: generateUUID(),
+      await recordIncome(currentUser.uid, {
         description: `Depósito em ${targetWallet.name}`,
         amount: parsedAmount,
         category: 'Outros',
         timestamp: Date.now(),
         profileId: activeProfile?.id || null,
         walletId: targetWallet.id,
-        isDeleted: false,
-        updatedAt: Date.now()
-      };
-      await addEntity(currentUser.uid, 'incomes', payload);
-
-      // 2. Update wallet balance
-      await updateEntity(currentUser.uid, 'wallets', {
-        ...targetWallet,
-        currentBalance: targetWallet.currentBalance + parsedAmount,
-        updatedAt: Date.now()
       });
     }
 
@@ -283,52 +221,16 @@ export default function Transactions({ type }: TransactionsProps) {
       return;
     }
 
-    // Prepare objects
-    const updatedSource = {
-      ...sourceWallet,
-      currentBalance: sourceWallet.currentBalance - parsedAmount,
-      updatedAt: Date.now()
-    };
-
-    const updatedDest = {
-      ...destWallet,
-      currentBalance: destWallet.currentBalance + parsedAmount,
-      updatedAt: Date.now()
-    };
-
-    const expensePayload: Expense = {
-      id: generateUUID(),
-      description: `Transf. saída para ${destWallet.name}`,
-      amount: parsedAmount,
-      category: 'Transferência',
-      timestamp: Date.now(),
-      profileId: activeProfile?.id || null,
-      walletId: sourceWallet.id,
-      isDeleted: false,
-      updatedAt: Date.now(),
-      source: 'web',
-      isTransfer: true
-    };
-
-    const incomePayload: Income = {
-      id: generateUUID(),
-      description: `Transf. entrada de ${sourceWallet.name}`,
-      amount: parsedAmount,
-      category: 'Transferência',
-      timestamp: Date.now(),
-      profileId: activeProfile?.id || null,
-      walletId: destWallet.id,
-      isDeleted: false,
-      updatedAt: Date.now(),
-      source: 'web',
-      isTransfer: true
-    };
-
     try {
-      await updateEntity(currentUser.uid, 'wallets', updatedSource);
-      await updateEntity(currentUser.uid, 'wallets', updatedDest);
-      await addEntity(currentUser.uid, 'expenses', expensePayload);
-      await addEntity(currentUser.uid, 'incomes', incomePayload);
+      await transferBetweenWallets(currentUser.uid, {
+        fromWalletId: sourceWallet.id,
+        toWalletId: destWallet.id,
+        fromWalletName: sourceWallet.name,
+        toWalletName: destWallet.name,
+        amount: parsedAmount,
+        profileId: activeProfile?.id || null,
+        timestamp: Date.now(),
+      });
 
       setIsTransferModalOpen(false);
       setTransferFromWalletId('');

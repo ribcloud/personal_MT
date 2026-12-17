@@ -1,0 +1,388 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildSnapshotMergeOp,
+  project,
+  sortOps,
+  type DataOp,
+  type OpType,
+} from '../src/lib/ops';
+
+let counter = 0;
+
+function op(
+  deviceId: string,
+  lamport: number,
+  type: OpType,
+  payload: Record<string, any>,
+  opId?: string
+): DataOp {
+  counter += 1;
+  return {
+    opId: opId ?? `${deviceId}-op-${counter}`,
+    deviceId,
+    lamport,
+    clientTs: 1_700_000_000_000 + counter,
+    schemaVersion: 2,
+    type,
+    payload,
+    source: 'web',
+  };
+}
+
+function baseline(
+  collections: Record<string, unknown[]>,
+  deviceId = 'seed',
+  opId = 'baseline'
+): DataOp {
+  return buildSnapshotMergeOp({
+    opId,
+    deviceId,
+    clientTs: 1_600_000_000_000,
+    lamport: 0,
+    collections,
+  });
+}
+
+function wallet(id: string, name: string, currentBalance: number) {
+  return {
+    id,
+    name,
+    currentBalance,
+    profileId: 'user-1',
+    isDeleted: false,
+    updatedAt: 1,
+    source: 'web',
+  };
+}
+
+function expense(id: string, amount: number, walletId: string | null, extra: Record<string, any> = {}) {
+  return {
+    id,
+    description: extra.description ?? `Gasto ${id}`,
+    amount,
+    category: extra.category ?? 'Alimentação',
+    timestamp: 1_700_000_000_000,
+    profileId: 'user-1',
+    walletId,
+    isDeleted: false,
+    updatedAt: 1,
+    source: 'web',
+    ...extra,
+  };
+}
+
+function income(id: string, amount: number, walletId: string | null, extra: Record<string, any> = {}) {
+  return {
+    id,
+    description: extra.description ?? `Ganho ${id}`,
+    amount,
+    category: extra.category ?? 'Salário',
+    timestamp: 1_700_000_000_000,
+    profileId: 'user-1',
+    walletId,
+    isDeleted: false,
+    updatedAt: 1,
+    source: 'web',
+    ...extra,
+  };
+}
+
+function shuffled<T>(items: T[], seed: number): T[] {
+  const copy = [...items];
+  let state = seed;
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    state = (state * 1103515245 + 12345) & 0x7fffffff;
+    const j = state % (i + 1);
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+test('projection is deterministic regardless of arrival order and dedupes retries', () => {
+  const ops: DataOp[] = [
+    baseline({ wallets: [wallet('w1', 'Carteira', 1000)] }),
+    op('dev-a', 1, 'expense.create', { entity: expense('e1', 100, 'w1') }),
+    op('dev-b', 1, 'income.create', { entity: income('i1', 250, 'w1') }),
+    op('dev-a', 2, 'wallet.create', { wallet: wallet('w2', 'Poupança', 0) }),
+    op('dev-b', 2, 'transfer', {
+      expense: expense('t-out', 50, 'w1', { category: 'Transferência', isTransfer: true, description: 'Transf. saída para Poupança' }),
+      income: income('t-in', 50, 'w2', { category: 'Transferência', isTransfer: true, description: 'Transf. entrada de Carteira' }),
+    }),
+  ];
+
+  const reference = project(ops);
+  const withDuplicates = project([...ops, ops[1], ops[3]]);
+
+  assert.deepEqual(withDuplicates, reference);
+  for (const seed of [1, 2, 3, 7, 42]) {
+    assert.deepEqual(project(shuffled([...ops, ...ops], seed)), reference, `seed ${seed}`);
+  }
+
+  assert.equal(reference.wallets.find((w) => w.id === 'w1')?.currentBalance, 1100);
+  assert.equal(reference.wallets.find((w) => w.id === 'w2')?.currentBalance, 50);
+  assert.equal(reference.expenses.length, 2);
+  assert.equal(reference.incomes.length, 2);
+});
+
+test('two offline devices writing on the same wallet never overwrite each other', () => {
+  // Device A records an expense offline; device B records an income offline.
+  // Both started from the same 1000 MT baseline.
+  const ops: DataOp[] = [
+    baseline({ wallets: [wallet('w1', 'Conta', 1000)] }),
+    op('device-a', 1, 'expense.create', { entity: expense('a-exp', 100, 'w1') }),
+    op('device-b', 1, 'income.create', { entity: income('b-inc', 200, 'w1') }),
+  ];
+
+  for (const order of [ops, [...ops].reverse(), shuffled(ops, 9)]) {
+    const state = project(order);
+    assert.equal(state.wallets[0].currentBalance, 1100);
+    assert.ok(state.expenses.some((item) => item.id === 'a-exp'));
+    assert.ok(state.incomes.some((item) => item.id === 'b-inc'));
+  }
+});
+
+test('concurrent edits of the same expense converge to one winner and a matching balance', () => {
+  const base = baseline({ wallets: [wallet('w1', 'Conta', 1000)] });
+  const create = op('device-a', 1, 'expense.create', { entity: expense('e1', 100, 'w1') });
+  const editA = op('device-a', 2, 'expense.update', { id: 'e1', patch: { amount: 150 } });
+  const editB = op('device-b', 2, 'expense.update', { id: 'e1', patch: { amount: 200 } });
+
+  const ops = [base, create, editA, editB];
+  for (const order of [ops, [base, create, editB, editA], shuffled(ops, 5)]) {
+    const state = project(order);
+    // Equal lamport -> device-b wins the tie-break.
+    assert.equal(state.expenses.find((item) => item.id === 'e1')?.amount, 200);
+    assert.equal(state.wallets[0].currentBalance, 800);
+  }
+});
+
+test('deleting a transaction reverts the wallet once and retries are idempotent', () => {
+  const base = baseline({ wallets: [wallet('w1', 'Conta', 1000)] });
+  const create = op('device-a', 1, 'expense.create', { entity: expense('e1', 150, 'w1'), });
+  const remove = op('device-a', 2, 'expense.delete', { id: 'e1' }, 'delete-e1');
+
+  const state = project([base, create, remove, remove]);
+  assert.equal(state.wallets[0].currentBalance, 1000);
+  assert.equal(state.expenses.find((item) => item.id === 'e1')?.isDeleted, true);
+
+  // A late duplicate delete op with a different opId must not revert twice.
+  const lateDelete = op('device-b', 3, 'expense.delete', { id: 'e1' });
+  const state2 = project([base, create, remove, lateDelete]);
+  assert.equal(state2.wallets[0].currentBalance, 1000);
+});
+
+test('deleting an income removes money from the wallet, editing moves the impact between wallets', () => {
+  const base = baseline({
+    wallets: [wallet('w1', 'A', 500), wallet('w2', 'B', 100)],
+  });
+  const inc = op('device-a', 1, 'income.create', { entity: income('i1', 80, 'w1') });
+  const move = op('device-a', 2, 'income.update', { id: 'i1', patch: { walletId: 'w2', amount: 60 } });
+  const state = project([base, inc, move]);
+  assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, 500);
+  assert.equal(state.wallets.find((w) => w.id === 'w2')?.currentBalance, 160);
+
+  const remove = op('device-a', 3, 'income.delete', { id: 'i1' });
+  const afterDelete = project([base, inc, move, remove]);
+  assert.equal(afterDelete.wallets.find((w) => w.id === 'w2')?.currentBalance, 100);
+});
+
+test('transfer moves funds and creates the two mirror transactions', () => {
+  const base = baseline({
+    wallets: [wallet('w1', 'Origem', 500), wallet('w2', 'Destino', 100)],
+  });
+  const transfer = op('device-a', 1, 'transfer', {
+    expense: expense('t-out', 120, 'w1', {
+      category: 'Transferência',
+      isTransfer: true,
+      description: 'Transf. saída para Destino',
+    }),
+    income: income('t-in', 120, 'w2', {
+      category: 'Transferência',
+      isTransfer: true,
+      description: 'Transf. entrada de Origem',
+    }),
+  });
+
+  const state = project([base, transfer]);
+  assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, 380);
+  assert.equal(state.wallets.find((w) => w.id === 'w2')?.currentBalance, 220);
+  const out = state.expenses.find((item) => item.id === 't-out');
+  const inn = state.incomes.find((item) => item.id === 't-in');
+  assert.equal(out?.isTransfer, true);
+  assert.equal(inn?.isTransfer, true);
+  assert.equal(out?.category, 'Transferência');
+});
+
+test('debt amortization updates the debt, wallet and injects the history expense', () => {
+  const base = baseline({ wallets: [wallet('w1', 'Conta', 500)] });
+  const debt = op('device-a', 1, 'debt.create', {
+    debt: {
+      id: 'd1',
+      title: 'Empréstimo',
+      totalAmount: 1000,
+      paidAmount: 0,
+      dueDateMillis: 1_800_000_000_000,
+      isCompleted: false,
+      profileId: 'user-1',
+      isDeleted: false,
+      updatedAt: 1,
+    },
+  });
+  const amortize = op('device-a', 2, 'debt.amortize', {
+    debtId: 'd1',
+    title: 'Empréstimo',
+    amount: 200,
+    walletId: 'w1',
+    expenseId: 'exp-1',
+    profileId: 'user-1',
+    timestamp: 1_700_000_000_100,
+  });
+
+  const state = project([base, debt, amortize]);
+  const d = state.debts.find((item) => item.id === 'd1');
+  assert.equal(d?.paidAmount, 200);
+  assert.equal(d?.isCompleted, false);
+  assert.equal(state.wallets[0].currentBalance, 300);
+  const history = state.expenses.find((item) => item.id === 'exp-1');
+  assert.equal(history?.description, 'Amortização de Dívida: Empréstimo');
+  assert.equal(history?.amount, 200);
+  assert.equal(history?.walletId, 'w1');
+  assert.equal(history?.category, 'Outros');
+
+  const finish = op('device-a', 3, 'debt.amortize', {
+    debtId: 'd1',
+    title: 'Empréstimo',
+    amount: 900,
+    walletId: null,
+    expenseId: 'exp-2',
+    profileId: 'user-1',
+  });
+  const state2 = project([base, debt, amortize, finish]);
+  assert.equal(state2.debts[0].paidAmount, 1100);
+  assert.equal(state2.debts[0].isCompleted, true);
+  assert.equal(state2.wallets[0].currentBalance, 300);
+});
+
+test('goal deposit updates the goal, wallet and injects the history expense', () => {
+  const base = baseline({ wallets: [wallet('w1', 'Conta', 400)] });
+  const goal = op('device-a', 1, 'goal.create', {
+    goal: {
+      id: 'g1',
+      title: 'Fundo',
+      targetAmount: 1000,
+      currentAmount: 100,
+      deadlineMillis: 1_800_000_000_000,
+      profileId: 'user-1',
+      isDeleted: false,
+      updatedAt: 1,
+    },
+  });
+  const deposit = op('device-a', 2, 'goal.deposit', {
+    goalId: 'g1',
+    title: 'Fundo',
+    amount: 150,
+    walletId: 'w1',
+    expenseId: 'exp-1',
+    profileId: 'user-1',
+    timestamp: 1_700_000_000_200,
+  });
+
+  const state = project([base, goal, deposit]);
+  assert.equal(state.goals[0].currentAmount, 250);
+  assert.equal(state.wallets[0].currentBalance, 250);
+  const history = state.expenses.find((item) => item.id === 'exp-1');
+  assert.equal(history?.description, 'Depósito para Objetivo: Fundo');
+  assert.equal(history?.amount, 150);
+});
+
+test('a baseline snapshot keeps legacy balances and does not re-apply historical transactions', () => {
+  const seed = baseline({
+    wallets: [wallet('w1', 'Conta', 900)],
+    expenses: [expense('old-exp', 100, 'w1')],
+    incomes: [income('old-inc', 50, null)],
+  });
+
+  const state = project([seed]);
+  assert.equal(state.wallets[0].currentBalance, 900);
+  assert.equal(state.expenses.length, 1);
+
+  const next = op('device-a', 1, 'expense.create', { entity: expense('new-exp', 25, 'w1') });
+  const state2 = project([seed, next]);
+  assert.equal(state2.wallets[0].currentBalance, 875);
+});
+
+test('soft delete keeps tombstones for wallets, debts, goals, recurrents and budgets', () => {
+  const base = baseline({
+    wallets: [wallet('w1', 'A', 10)],
+    debts: [{ id: 'd1', title: 'D', totalAmount: 10, paidAmount: 0, dueDateMillis: 1, isCompleted: false, profileId: 'u', isDeleted: false }],
+    goals: [{ id: 'g1', title: 'G', targetAmount: 10, currentAmount: 0, deadlineMillis: 1, profileId: 'u', isDeleted: false }],
+    recurrents: [{ id: 'r1', description: 'R', amount: 5, category: 'Casa', isExpense: true, recurrenceType: 'Mensal', profileId: 'u', isDeleted: false }],
+    budgets: [{ id: 'b1', category: 'Casa', limitAmount: 100, profileId: 'u', isDeleted: false }],
+  });
+  const ops = [
+    base,
+    op('device-a', 1, 'wallet.delete', { id: 'w1' }),
+    op('device-a', 2, 'debt.delete', { id: 'd1' }),
+    op('device-a', 3, 'goal.delete', { id: 'g1' }),
+    op('device-a', 4, 'recurring.delete', { id: 'r1' }),
+    op('device-a', 5, 'budget.delete', { id: 'b1' }),
+  ];
+
+  const state = project(ops);
+  assert.equal(state.wallets[0].isDeleted, true);
+  assert.equal(state.debts[0].isDeleted, true);
+  assert.equal(state.goals[0].isDeleted, true);
+  assert.equal(state.recurrents[0].isDeleted, true);
+  assert.equal(state.budgets[0].isDeleted, true);
+});
+
+test('system.reset clears earlier ops and later ops still apply', () => {
+  const ops: DataOp[] = [
+    baseline({ wallets: [wallet('w1', 'Conta', 1000)], expenses: [expense('e1', 10, 'w1')] }),
+    op('device-a', 1, 'expense.create', { entity: expense('e2', 20, 'w1') }),
+    op('device-b', 2, 'system.reset', {}),
+    op('device-b', 3, 'wallet.create', { wallet: wallet('w-new', 'Nova', 50) }),
+    op('device-b', 4, 'expense.create', { entity: expense('e-new', 5, 'w-new') }),
+  ];
+
+  const state = project(ops);
+  assert.equal(state.wallets.length, 1);
+  assert.equal(state.wallets[0].id, 'w-new');
+  assert.equal(state.wallets[0].currentBalance, 45);
+  assert.equal(state.expenses.length, 1);
+  assert.equal(state.expenses[0].id, 'e-new');
+});
+
+test('snapshot.merge accepts objects with numeric keys (Firebase sparse arrays)', () => {
+  const seed = buildSnapshotMergeOp({
+    opId: 'seed-sparse',
+    deviceId: 'seed',
+    clientTs: 1,
+    collections: {
+      wallets: { 0: wallet('w1', 'A', 100), 2: wallet('w2', 'B', 50) },
+    },
+  });
+  const state = project([seed]);
+  assert.equal(state.wallets.length, 2);
+});
+
+test('sortOps orders by lamport, deviceId and opId and ignores malformed entries', () => {
+  const a = op('b-device', 1, 'wallet.delete', { id: 'x' }, 'z');
+  const b = op('a-device', 1, 'wallet.delete', { id: 'x' }, 'y');
+  const c = op('a-device', 0, 'wallet.delete', { id: 'x' }, 'w');
+  const sorted = sortOps([a, b, c, null as unknown as DataOp, { ...a }]);
+  assert.deepEqual(
+    sorted.map((item) => item.opId),
+    ['w', 'y', 'z']
+  );
+});
+
+test('unknown op types are ignored without breaking the projection', () => {
+  const future = op('device-a', 1, 'future.unknown' as OpType, { anything: true });
+  const state = project([
+    baseline({ wallets: [wallet('w1', 'A', 100)] }),
+    future,
+  ]);
+  assert.equal(state.wallets[0].currentBalance, 100);
+});

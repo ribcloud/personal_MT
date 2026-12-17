@@ -1,0 +1,19 @@
+{
+  "name": "Finanças MT",
+  "short_name": "Finanças MT",
+  "description": "Gestão financeira pessoal offline-first em Meticais.",
+  "lang": "pt",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#090A1A",
+  "theme_color": "#090A1A",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

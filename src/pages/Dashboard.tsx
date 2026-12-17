@@ -41,7 +41,15 @@ import {
 
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { subscribeToList, addEntity, updateEntity, generateUUID } from '../lib/api';
+import {
+  subscribeToList,
+  recordExpense,
+  recordIncome,
+  createRecurring,
+  createBudget,
+  createDebt,
+  createGoal,
+} from '../lib/api';
 import { Card, Button } from '../components/ui';
 import { CategorySelect } from '../components/CategorySelect';
 import type { Expense, Income, Goal, Debt, RecurringTransaction, CategoryBudget, Wallet } from '../types';
@@ -235,108 +243,60 @@ export default function Dashboard() {
 
     try {
       if (activeModal === 'expense') {
-        const payload: Expense = {
-          id: generateUUID(),
+        await recordExpense(uid, {
           description: formDesc || 'Gasto Geral',
           amount: parseFloat(formAmount) || 0,
           category: formCategory || 'Alimentação',
           timestamp: Date.now(),
           profileId: pId,
           walletId: formWalletId || null,
-          isDeleted: false,
-          updatedAt: Date.now()
-        };
-        await addEntity(uid, 'expenses', payload);
-
-        if (formWalletId) {
-          const targetWallet = wallets.find(w => w.id === formWalletId);
-          if (targetWallet) {
-            const nextBalance = targetWallet.currentBalance - (parseFloat(formAmount) || 0);
-            await updateEntity(uid, 'wallets', {
-              ...targetWallet,
-              currentBalance: nextBalance,
-              updatedAt: Date.now()
-            });
-          }
-        }
-      } 
+        });
+      }
       else if (activeModal === 'income') {
-        const payload: Income = {
-          id: generateUUID(),
+        await recordIncome(uid, {
           description: formDesc || 'Rendimento Geral',
           amount: parseFloat(formAmount) || 0,
           category: formCategory || 'Alimentação',
           timestamp: Date.now(),
           profileId: pId,
           walletId: formWalletId || null,
-          isDeleted: false,
-          updatedAt: Date.now()
-        };
-        await addEntity(uid, 'incomes', payload);
-
-        if (formWalletId) {
-          const targetWallet = wallets.find(w => w.id === formWalletId);
-          if (targetWallet) {
-            const nextBalance = targetWallet.currentBalance + (parseFloat(formAmount) || 0);
-            await updateEntity(uid, 'wallets', {
-              ...targetWallet,
-              currentBalance: nextBalance,
-              updatedAt: Date.now()
-            });
-          }
-        }
-      } 
+        });
+      }
       else if (activeModal === 'recurrent') {
-        const payload: RecurringTransaction = {
-          id: generateUUID(),
+        await createRecurring(uid, {
           description: formDesc,
           amount: parseFloat(formAmount) || 0,
           category: formCategory || 'Geral',
           isExpense: formIsExpense,
           recurrenceType: formRecurrenceType,
           profileId: pId,
-          isDeleted: false,
-          updatedAt: Date.now()
-        };
-        await addEntity(uid, 'recurrents', payload);
-      } 
+        });
+      }
       else if (activeModal === 'budget') {
-        const payload: CategoryBudget = {
-          id: generateUUID(),
+        await createBudget(uid, {
           category: formCategory || 'Alimentação',
           limitAmount: parseFloat(formAmount) || 0,
           profileId: pId,
-          isDeleted: false,
-          updatedAt: Date.now()
-        };
-        await addEntity(uid, 'budgets', payload);
-      } 
+        });
+      }
       else if (activeModal === 'debt') {
-        const payload: Debt = {
-          id: generateUUID(),
+        await createDebt(uid, {
           title: formDesc || 'Dívida',
           totalAmount: parseFloat(formTotalAmt) || 0,
           paidAmount: parseFloat(formPaidAmt) || 0,
           dueDateMillis: formDueDate ? new Date(formDueDate).getTime() : Date.now() + 86400000 * 30,
           isCompleted: (parseFloat(formPaidAmt) || 0) >= (parseFloat(formTotalAmt) || 0),
           profileId: pId,
-          isDeleted: false,
-          updatedAt: Date.now()
-        };
-        await addEntity(uid, 'debts', payload);
-      } 
+        });
+      }
       else if (activeModal === 'goal') {
-        const payload: Goal = {
-          id: generateUUID(),
+        await createGoal(uid, {
           title: formDesc || 'Objetivo',
           targetAmount: parseFloat(formTargetAmt) || 0,
           currentAmount: parseFloat(formCurrentAmt) || 0,
           deadlineMillis: formDeadline ? new Date(formDeadline).getTime() : Date.now() + 86400000 * 90,
           profileId: pId,
-          isDeleted: false,
-          updatedAt: Date.now()
-        };
-        await addEntity(uid, 'goals', payload);
+        });
       }
 
       // Close modal & reset fields
@@ -367,31 +327,18 @@ export default function Dashboard() {
     const pId = activeProfile?.id || null;
 
     try {
+      const common = {
+        description: title,
+        amount: amt,
+        category,
+        timestamp: Date.now(),
+        profileId: pId,
+      };
       if (isExpense) {
-        const payload: Expense = {
-          id: generateUUID(),
-          description: title,
-          amount: amt,
-          category: category,
-          timestamp: Date.now(),
-          profileId: pId,
-          isDeleted: false,
-          updatedAt: Date.now()
-        };
-        await addEntity(uid, 'expenses', payload);
+        await recordExpense(uid, common);
         alert(`Sucesso! Despesa de MT ${amt.toLocaleString()} lançada para ${title}.`);
       } else {
-        const payload: Income = {
-          id: generateUUID(),
-          description: title,
-          amount: amt,
-          category: category,
-          timestamp: Date.now(),
-          profileId: pId,
-          isDeleted: false,
-          updatedAt: Date.now()
-        };
-        await addEntity(uid, 'incomes', payload);
+        await recordIncome(uid, common);
         alert(`Sucesso! Receita de MT ${amt.toLocaleString()} lançada para ${title}.`);
       }
     } catch (err) {

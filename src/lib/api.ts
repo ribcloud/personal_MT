@@ -1,234 +1,406 @@
-import { ref, onValue, set, runTransaction, get } from "firebase/database";
-import { db } from "./firebase";
-import { filterCollectionsByProfileId, mergeLists, normalizeFirebaseList } from "./data-utils";
+// Domain commands + export/import helpers. Every mutation is emitted as a
+// single immutable operation in `users/{uid}/ops/{opId}`; balances and lists
+// are always derived by the projection in `ops.ts`.
 
-const LOCAL_CACHE_PREFIX = "financas_local";
+import { get, ref } from 'firebase/database';
+import { db } from './firebase';
+import { filterCollectionsByProfileId, normalizeFirebaseList } from './data-utils';
+import { DATA_COLLECTIONS, type DataCollection, type DataOp } from './ops';
+import {
+  appendOp,
+  generateUUID,
+  getProjectionState,
+  resetRemoteAccount,
+  subscribeProjection,
+  subscribeSyncStatus,
+  subscribeToList,
+  type SyncStatus,
+} from './sync';
+import type {
+  CategoryBudget,
+  Debt,
+  Expense,
+  Goal,
+  Income,
+  RecurringTransaction,
+  Wallet,
+} from '../types/index';
 
-// Collections that hold user data. Legacy profiles/PINs and Android command
-// queues are intentionally excluded from export/import.
-const DATA_COLLECTIONS = [
-  "expenses",
-  "incomes",
-  "wallets",
-  "debts",
-  "goals",
-  "recurrents",
-  "budgets",
-] as const;
+export { DATA_COLLECTIONS, generateUUID, subscribeProjection, subscribeSyncStatus, subscribeToList };
+export type { DataCollection, DataOp, SyncStatus };
 
-type DataCollection = (typeof DATA_COLLECTIONS)[number];
+const WEB_SOURCE = 'web' as const;
 
-
-// Standard UUID Generator (crypto-backed when available)
-export function generateUUID(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === "x" ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
+function now(): number {
+  return Date.now();
 }
 
-function localKey(uid: string, path: string): string {
-  return `${LOCAL_CACHE_PREFIX}_${uid}_${path}`;
-}
+// ---------------------------------------------------------------------------
+// Wallets
+// ---------------------------------------------------------------------------
 
-// Local cache helpers. They make the "offline-first" promise real: a write is
-// persisted locally even when Firebase is unreachable, then merged on reconnect.
-function getLocalList<T>(uid: string, path: string): T[] {
-  try {
-    const raw = localStorage.getItem(localKey(uid, path));
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed.filter(Boolean) as T[]) : [];
-  } catch (err) {
-    console.warn("Could not read local cache:", err);
-    return [];
-  }
-}
-
-function saveLocalList<T>(uid: string, path: string, list: T[]): void {
-  try {
-    localStorage.setItem(localKey(uid, path), JSON.stringify(list));
-  } catch (err) {
-    console.warn("Could not persist local cache (storage full or unavailable):", err);
-  }
-}
-
-export function clearLocalCache(uid: string): void {
-  try {
-    const prefix = `${LOCAL_CACHE_PREFIX}_${uid}`;
-    const keysToRemove: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(prefix)) keysToRemove.push(key);
-    }
-    keysToRemove.forEach((key) => localStorage.removeItem(key));
-  } catch (err) {
-    console.warn("Could not clear local cache:", err);
-  }
-}
-
-// Resolution of conflicts lives in data-utils.ts so it can be unit-tested.
-
-type Syncable = {
-  id: string;
-  updatedAt?: number;
-  isDeleted?: boolean;
-  profileId?: string | null;
-};
-
-/**
- * Atomically merges the locally-known list with the current remote list.
- * Using a transaction avoids the classic "read whole list, then set whole list"
- * race where two devices overwrite each other's newest records.
- */
-async function syncList<T extends Syncable>(uid: string, path: string, localList: T[]): Promise<T[]> {
-  const listRef = ref(db, `users/${uid}/${path}`);
-  const result = await runTransaction(listRef, (current) => {
-    const remoteList = normalizeFirebaseList<T>(current);
-    return mergeLists<T>(localList, remoteList);
-  });
-
-  if (!result.committed) {
-    throw new Error("A sincronização foi interrompida. Os dados ficaram guardados localmente.");
-  }
-
-  return normalizeFirebaseList<T>(result.snapshot.val());
-}
-
-// Realtime listener supporting offline-first and Last-Write-Wins merging
-export function subscribeToList<T extends Syncable>(
+export async function createWallet(
   uid: string,
-  path: string,
-  callback: (data: T[]) => void
-) {
-  const dbRef = ref(db, `users/${uid}/${path}`);
+  input: { id?: string; name: string; currentBalance: number; profileId: string | null }
+): Promise<DataOp> {
+  const wallet: Wallet = {
+    id: input.id ?? generateUUID(),
+    name: input.name,
+    currentBalance: Number(input.currentBalance) || 0,
+    profileId: input.profileId ?? null,
+    isDeleted: false,
+    updatedAt: now(),
+    source: WEB_SOURCE,
+  };
+  return appendOp(uid, 'wallet.create', { wallet });
+}
 
-  // Initial draw from local storage for instantaneous responsiveness (Offline-first)
-  const initialLocal = getLocalList<T>(uid, path);
-  callback(initialLocal.filter((item) => !item.isDeleted));
+export async function deleteWallet(uid: string, id: string): Promise<DataOp> {
+  return appendOp(uid, 'wallet.delete', { id });
+}
 
-  return onValue(dbRef, (snapshot) => {
-    const remoteList = normalizeFirebaseList<T>(snapshot.val());
-    const cachedLocal = getLocalList<T>(uid, path);
-    const merged = mergeLists<T>(cachedLocal, remoteList);
-    saveLocalList<T>(uid, path, merged);
+// ---------------------------------------------------------------------------
+// Expenses / incomes
+// ---------------------------------------------------------------------------
 
-    const remoteMap = new Map(remoteList.map((item) => [item.id, item]));
-    const needsPush = merged.some((item) => {
-      const remoteItem = remoteMap.get(item.id);
-      return !remoteItem || (item.updatedAt || 0) > (remoteItem.updatedAt || 0);
-    });
+export interface TransactionInput {
+  id?: string;
+  description: string;
+  amount: number;
+  category: string;
+  timestamp?: number;
+  profileId: string | null;
+  walletId?: string | null;
+}
 
-    if (needsPush) {
-      // Fire-and-forget: the local cache already has the data, so a temporary
-      // failure only delays the next synchronization attempt.
-      void syncList<T>(uid, path, merged).catch((err) => {
-        console.warn("Could not push merged state to database (likely offline):", err);
-      });
-    }
+export type TransactionPatch = Partial<
+  Pick<Expense, 'description' | 'amount' | 'category' | 'timestamp' | 'walletId' | 'profileId'>
+>;
 
-    callback(merged.filter((item) => !item.isDeleted));
+export async function recordExpense(uid: string, input: TransactionInput): Promise<DataOp> {
+  const timestamp = input.timestamp ?? now();
+  const entity: Expense = {
+    id: input.id ?? generateUUID(),
+    description: input.description,
+    amount: Number(input.amount) || 0,
+    category: input.category,
+    timestamp,
+    profileId: input.profileId ?? null,
+    walletId: input.walletId || null,
+    isDeleted: false,
+    updatedAt: timestamp,
+    source: WEB_SOURCE,
+  };
+  return appendOp(uid, 'expense.create', { entity });
+}
+
+export async function recordIncome(uid: string, input: TransactionInput): Promise<DataOp> {
+  const timestamp = input.timestamp ?? now();
+  const entity: Income = {
+    id: input.id ?? generateUUID(),
+    description: input.description,
+    amount: Number(input.amount) || 0,
+    category: input.category,
+    timestamp,
+    profileId: input.profileId ?? null,
+    walletId: input.walletId || null,
+    isDeleted: false,
+    updatedAt: timestamp,
+    source: WEB_SOURCE,
+  };
+  return appendOp(uid, 'income.create', { entity });
+}
+
+export async function updateExpense(
+  uid: string,
+  id: string,
+  patch: TransactionPatch
+): Promise<DataOp> {
+  return appendOp(uid, 'expense.update', { id, patch });
+}
+
+export async function updateIncome(
+  uid: string,
+  id: string,
+  patch: TransactionPatch
+): Promise<DataOp> {
+  return appendOp(uid, 'income.update', { id, patch });
+}
+
+export async function deleteExpense(uid: string, id: string): Promise<DataOp> {
+  return appendOp(uid, 'expense.delete', { id });
+}
+
+export async function deleteIncome(uid: string, id: string): Promise<DataOp> {
+  return appendOp(uid, 'income.delete', { id });
+}
+
+export async function transferBetweenWallets(
+  uid: string,
+  input: {
+    fromWalletId: string;
+    toWalletId: string;
+    fromWalletName: string;
+    toWalletName: string;
+    amount: number;
+    profileId: string | null;
+    timestamp?: number;
+    expenseId?: string;
+    incomeId?: string;
+  }
+): Promise<DataOp> {
+  const timestamp = input.timestamp ?? now();
+  const amount = Number(input.amount) || 0;
+  const expense: Expense = {
+    id: input.expenseId ?? generateUUID(),
+    description: `Transf. saída para ${input.toWalletName}`,
+    amount,
+    category: 'Transferência',
+    timestamp,
+    profileId: input.profileId ?? null,
+    walletId: input.fromWalletId,
+    isDeleted: false,
+    updatedAt: timestamp,
+    source: WEB_SOURCE,
+    isTransfer: true,
+  };
+  const income: Income = {
+    id: input.incomeId ?? generateUUID(),
+    description: `Transf. entrada de ${input.fromWalletName}`,
+    amount,
+    category: 'Transferência',
+    timestamp,
+    profileId: input.profileId ?? null,
+    walletId: input.toWalletId,
+    isDeleted: false,
+    updatedAt: timestamp,
+    source: WEB_SOURCE,
+    isTransfer: true,
+  };
+  return appendOp(uid, 'transfer', { expense, income });
+}
+
+// ---------------------------------------------------------------------------
+// Debts
+// ---------------------------------------------------------------------------
+
+export interface DebtInput {
+  id?: string;
+  title: string;
+  totalAmount: number;
+  paidAmount: number;
+  dueDateMillis: number;
+  isCompleted?: boolean;
+  profileId: string | null;
+}
+
+export type DebtPatch = Partial<
+  Pick<Debt, 'title' | 'totalAmount' | 'paidAmount' | 'dueDateMillis' | 'isCompleted' | 'profileId'>
+>;
+
+export async function createDebt(uid: string, input: DebtInput): Promise<DataOp> {
+  const debt: Debt = {
+    id: input.id ?? generateUUID(),
+    title: input.title,
+    totalAmount: Number(input.totalAmount) || 0,
+    paidAmount: Number(input.paidAmount) || 0,
+    dueDateMillis: input.dueDateMillis,
+    isCompleted: input.isCompleted ?? (Number(input.paidAmount) || 0) >= (Number(input.totalAmount) || 0),
+    profileId: input.profileId ?? null,
+    isDeleted: false,
+    updatedAt: now(),
+    source: WEB_SOURCE,
+  };
+  return appendOp(uid, 'debt.create', { debt });
+}
+
+export async function updateDebt(uid: string, id: string, patch: DebtPatch): Promise<DataOp> {
+  return appendOp(uid, 'debt.update', { id, patch });
+}
+
+export async function deleteDebt(uid: string, id: string): Promise<DataOp> {
+  return appendOp(uid, 'debt.delete', { id });
+}
+
+export async function amortizeDebt(
+  uid: string,
+  input: {
+    debtId: string;
+    debtTitle: string;
+    amount: number;
+    walletId?: string | null;
+    profileId: string | null;
+    expenseId?: string;
+    timestamp?: number;
+  }
+): Promise<DataOp> {
+  const timestamp = input.timestamp ?? now();
+  const amount = Number(input.amount) || 0;
+  return appendOp(uid, 'debt.amortize', {
+    debtId: input.debtId,
+    title: input.debtTitle,
+    amount,
+    walletId: input.walletId || null,
+    expenseId: input.expenseId ?? generateUUID(),
+    profileId: input.profileId ?? null,
+    timestamp,
   });
 }
 
-// Add entity support (Offline-first write + Live Realtime Sync)
-export async function addEntity<T extends Syncable>(uid: string, path: string, entity: T) {
-  const preparedEntity = {
-    ...entity,
-    id: entity.id || generateUUID(),
+// ---------------------------------------------------------------------------
+// Goals
+// ---------------------------------------------------------------------------
+
+export interface GoalInput {
+  id?: string;
+  title: string;
+  targetAmount: number;
+  currentAmount: number;
+  deadlineMillis: number;
+  profileId: string | null;
+}
+
+export type GoalPatch = Partial<
+  Pick<Goal, 'title' | 'targetAmount' | 'currentAmount' | 'deadlineMillis' | 'profileId'>
+>;
+
+export async function createGoal(uid: string, input: GoalInput): Promise<DataOp> {
+  const goal: Goal = {
+    id: input.id ?? generateUUID(),
+    title: input.title,
+    targetAmount: Number(input.targetAmount) || 0,
+    currentAmount: Number(input.currentAmount) || 0,
+    deadlineMillis: input.deadlineMillis,
+    profileId: input.profileId ?? null,
     isDeleted: false,
-    updatedAt: Date.now(),
-    source: "web",
-  } as T;
-
-  const currentLocal = getLocalList<T>(uid, path);
-  const nextLocal = [...currentLocal.filter((item) => item.id !== preparedEntity.id), preparedEntity];
-  saveLocalList<T>(uid, path, nextLocal);
-
-  try {
-    await syncList<T>(uid, path, nextLocal);
-  } catch (err) {
-    console.warn("Failed background database synchronization. Data remains cached offline.", err);
-  }
+    updatedAt: now(),
+    source: WEB_SOURCE,
+  };
+  return appendOp(uid, 'goal.create', { goal });
 }
 
-// Update entity support (Offline-first edit)
-export async function updateEntity<T extends Syncable>(uid: string, path: string, entity: T) {
-  const preparedEntity = {
-    ...entity,
-    updatedAt: Date.now(),
-    source: "web",
-  } as T;
-
-  const currentLocal = getLocalList<T>(uid, path);
-  const index = currentLocal.findIndex((item) => item && item.id === entity.id);
-  const nextLocal = [...currentLocal];
-  if (index !== -1) nextLocal[index] = preparedEntity;
-  else nextLocal.push(preparedEntity);
-  saveLocalList<T>(uid, path, nextLocal);
-
-  try {
-    await syncList<T>(uid, path, nextLocal);
-  } catch (err) {
-    console.warn("Failed background database update. Data remains cached offline.", err);
-  }
+export async function updateGoal(uid: string, id: string, patch: GoalPatch): Promise<DataOp> {
+  return appendOp(uid, 'goal.update', { id, patch });
 }
 
-// Strict Soft Delete operation (Never Hard Delete)
-export async function deleteEntity<T extends Syncable>(uid: string, path: string, id: string) {
-  const currentLocal = getLocalList<T>(uid, path);
-  const index = currentLocal.findIndex((item) => item && item.id === id);
-  const nextLocal = [...currentLocal];
-
-  if (index !== -1) {
-    nextLocal[index] = {
-      ...nextLocal[index],
-      isDeleted: true,
-      updatedAt: Date.now(),
-      source: "web",
-    } as T;
-  } else {
-    nextLocal.push({
-      id,
-      isDeleted: true,
-      updatedAt: Date.now(),
-      source: "web",
-    } as unknown as T);
-  }
-  saveLocalList<T>(uid, path, nextLocal);
-
-  try {
-    await syncList<T>(uid, path, nextLocal);
-  } catch (err) {
-    console.warn("Failed background database soft deletion. Soft delete remains cached offline.", err);
-  }
+export async function deleteGoal(uid: string, id: string): Promise<DataOp> {
+  return appendOp(uid, 'goal.delete', { id });
 }
 
-// remote_commands in users/{uid}/remote_commands for text ingestion processing
-export async function sendRemoteCommand(uid: string, command: string) {
-  const randomKey = generateUUID();
-  const commandRef = ref(db, `users/${uid}/remote_commands/${randomKey}`);
-  await set(commandRef, command);
+export async function depositToGoal(
+  uid: string,
+  input: {
+    goalId: string;
+    goalTitle: string;
+    amount: number;
+    walletId?: string | null;
+    profileId: string | null;
+    expenseId?: string;
+    timestamp?: number;
+  }
+): Promise<DataOp> {
+  const timestamp = input.timestamp ?? now();
+  const amount = Number(input.amount) || 0;
+  return appendOp(uid, 'goal.deposit', {
+    goalId: input.goalId,
+    title: input.goalTitle,
+    amount,
+    walletId: input.walletId || null,
+    expenseId: input.expenseId ?? generateUUID(),
+    profileId: input.profileId ?? null,
+    timestamp,
+  });
 }
 
-// Reset Database completely for a user
-export async function resetDatabase(uid: string) {
-  try {
-    const userRef = ref(db, `users/${uid}`);
-    await set(userRef, null);
-    clearLocalCache(uid);
-  } catch (err) {
-    console.error("Erro ao resetar o banco de dados remoto:", err);
-    throw err;
-  }
+// ---------------------------------------------------------------------------
+// Recurring transactions
+// ---------------------------------------------------------------------------
+
+export interface RecurringInput {
+  id?: string;
+  description: string;
+  amount: number;
+  category: string;
+  isExpense: boolean;
+  recurrenceType: string;
+  profileId: string | null;
 }
+
+export type RecurringPatch = Partial<
+  Pick<
+    RecurringTransaction,
+    'description' | 'amount' | 'category' | 'isExpense' | 'recurrenceType' | 'profileId'
+  >
+>;
+
+export async function createRecurring(uid: string, input: RecurringInput): Promise<DataOp> {
+  const recurring: RecurringTransaction = {
+    id: input.id ?? generateUUID(),
+    description: input.description,
+    amount: Number(input.amount) || 0,
+    category: input.category,
+    isExpense: input.isExpense,
+    recurrenceType: input.recurrenceType,
+    profileId: input.profileId ?? null,
+    isDeleted: false,
+    updatedAt: now(),
+    source: WEB_SOURCE,
+  };
+  return appendOp(uid, 'recurring.create', { recurring });
+}
+
+export async function updateRecurring(
+  uid: string,
+  id: string,
+  patch: RecurringPatch
+): Promise<DataOp> {
+  return appendOp(uid, 'recurring.update', { id, patch });
+}
+
+export async function deleteRecurring(uid: string, id: string): Promise<DataOp> {
+  return appendOp(uid, 'recurring.delete', { id });
+}
+
+// ---------------------------------------------------------------------------
+// Budgets
+// ---------------------------------------------------------------------------
+
+export interface BudgetInput {
+  id?: string;
+  category: string;
+  limitAmount: number;
+  profileId: string | null;
+}
+
+export type BudgetPatch = Partial<Pick<CategoryBudget, 'category' | 'limitAmount' | 'profileId'>>;
+
+export async function createBudget(uid: string, input: BudgetInput): Promise<DataOp> {
+  const budget: CategoryBudget = {
+    id: input.id ?? generateUUID(),
+    category: input.category,
+    limitAmount: Number(input.limitAmount) || 0,
+    profileId: input.profileId ?? null,
+    isDeleted: false,
+    updatedAt: now(),
+    source: WEB_SOURCE,
+  };
+  return appendOp(uid, 'budget.create', { budget });
+}
+
+export async function updateBudget(uid: string, id: string, patch: BudgetPatch): Promise<DataOp> {
+  return appendOp(uid, 'budget.update', { id, patch });
+}
+
+export async function deleteBudget(uid: string, id: string): Promise<DataOp> {
+  return appendOp(uid, 'budget.delete', { id });
+}
+
+// ---------------------------------------------------------------------------
+// Export / import / legacy migration helpers
+// ---------------------------------------------------------------------------
 
 export interface UserDataExport {
-  version: 1;
+  version: 1 | 2;
   exportedAt: string;
   collections: Partial<Record<DataCollection, unknown[]>>;
 }
@@ -238,14 +410,6 @@ export interface LegacyProfile {
   name?: string;
   nickname?: string;
   isDeleted?: boolean;
-}
-
-function isSyncable(value: unknown): value is Syncable {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { id?: unknown }).id === "string"
-  );
 }
 
 export async function getLegacyProfiles(uid: string): Promise<LegacyProfile[]> {
@@ -268,71 +432,71 @@ export function filterUserDataByProfile(
     profileId
   );
   const collections: Partial<Record<DataCollection, unknown[]>> = {};
-
   for (const path of DATA_COLLECTIONS) {
     collections[path] = filtered[path] ?? [];
   }
-
   return { ...data, collections };
 }
 
 /**
- * Exports only the finance collections of the signed-in account. Legacy
- * `profiles` (which contain PINs) and `remote_commands` are deliberately left
- * out so a backup cannot leak old secrets.
+ * Exports the active (non-deleted) finance collections of the signed-in
+ * account, refreshing from the server when possible. Legacy `profiles` (PINs)
+ * and `remote_commands` are deliberately excluded.
  */
 export async function exportUserData(uid: string): Promise<UserDataExport> {
+  const state = await getProjectionState(uid, { refreshFromRemote: true });
   const collections: Partial<Record<DataCollection, unknown[]>> = {};
-
-  await Promise.all(
-    DATA_COLLECTIONS.map(async (path) => {
-      const snapshot = await get(ref(db, `users/${uid}/${path}`));
-      collections[path] = normalizeFirebaseList<unknown>(snapshot.val());
-    })
-  );
-
+  for (const path of DATA_COLLECTIONS) {
+    const items = state[path] as unknown as Array<{ isDeleted?: boolean }>;
+    collections[path] = items.filter((item) => !item.isDeleted);
+  }
   return {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     collections,
   };
 }
 
 /**
- * Imports a file produced by exportUserData (or a raw users/{uid} dump).
- * Records are merged by id with last-write-wins, so importing into an account
- * that already has data does not simply replace everything.
+ * Imports a backup file (version 1 or 2) as a single `snapshot.merge` op.
+ * Records are merged by id; imported records win over existing ids.
  */
 export async function importUserData(
   uid: string,
   raw: unknown,
   options: { rewriteProfileId?: string } = {}
 ): Promise<number> {
-  if (!raw || typeof raw !== "object") {
-    throw new Error("Ficheiro de importação inválido.");
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Ficheiro de importação inválido.');
   }
 
   const root = raw as Record<string, unknown>;
   const source = (
-    root.collections && typeof root.collections === "object" ? root.collections : root
+    root.collections && typeof root.collections === 'object' ? root.collections : root
   ) as Record<string, unknown>;
 
+  const collections: Partial<Record<DataCollection, unknown[]>> = {};
   let imported = 0;
 
   for (const path of DATA_COLLECTIONS) {
-    const items = normalizeFirebaseList<unknown>(source[path])
-      .filter(isSyncable)
+    const items = normalizeFirebaseList<Record<string, unknown>>(source[path])
+      .filter(
+        (item) =>
+          item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string'
+      )
       .map((item) =>
-        options.rewriteProfileId
-          ? ({ ...item, profileId: options.rewriteProfileId } as Syncable)
-          : item
+        options.rewriteProfileId ? { ...item, profileId: options.rewriteProfileId } : item
       );
     if (items.length === 0) continue;
-
-    const merged = await syncList(uid, path, items);
-    saveLocalList(uid, path, merged);
+    collections[path] = items;
     imported += items.length;
   }
 
+  if (imported === 0) return 0;
+  await appendOp(uid, 'snapshot.merge', { collections });
   return imported;
+}
+
+export async function resetDatabase(uid: string): Promise<void> {
+  await resetRemoteAccount(uid);
 }

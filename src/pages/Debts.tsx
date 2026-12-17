@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, CreditCard, CheckCircle, Circle } from 'lucide-react';
 import { format } from 'date-fns';
 import { useAuth } from '../contexts/AuthContext';
-import { subscribeToList, addEntity, updateEntity, deleteEntity, generateUUID } from '../lib/api';
+import { subscribeToList, createDebt, updateDebt, deleteDebt, amortizeDebt } from '../lib/api';
 import { Card, Button } from '../components/ui';
 import { Debt, Wallet } from '../types';
 
@@ -39,35 +39,31 @@ export default function Debts() {
     e.preventDefault();
     if (!currentUser) return;
 
-    const payload: Debt = {
-      id: editingId !== null ? editingId : generateUUID(),
+    const payload = {
       title,
       totalAmount: parseFloat(totalAmount),
       paidAmount: parseFloat(paidAmount) || 0,
       dueDateMillis: new Date(dueDateString).getTime(),
       isCompleted: isCompleted || (parseFloat(paidAmount) >= parseFloat(totalAmount)),
       profileId: activeProfile?.id || null,
-      isDeleted: false,
-      updatedAt: Date.now()
     };
 
     if (editingId !== null) {
-      await updateEntity(currentUser.uid, 'debts', payload);
+      await updateDebt(currentUser.uid, editingId, payload);
     } else {
-      await addEntity(currentUser.uid, 'debts', payload);
+      await createDebt(currentUser.uid, payload);
     }
     closeModal();
   };
 
   const handleDelete = async (id: string) => {
     if (!currentUser) return;
-    await deleteEntity(currentUser.uid, 'debts', id);
+    await deleteDebt(currentUser.uid, id);
   };
 
   const toggleComplete = async (d: Debt) => {
     if (!currentUser) return;
-    const updated = { ...d, isCompleted: !d.isCompleted, updatedAt: Date.now() };
-    await updateEntity(currentUser.uid, 'debts', updated);
+    await updateDebt(currentUser.uid, d.id, { isCompleted: !d.isCompleted });
   };
 
   const openEditModal = (t: Debt) => {
@@ -97,44 +93,21 @@ export default function Debts() {
     const parsedAmount = parseFloat(amortizeAmount.replace(',', '.'));
     if (isNaN(parsedAmount) || parsedAmount <= 0) return;
 
-    // Deduct from wallet if one is chosen
-    if (amortizeSourceWalletId) {
-      const w = wallets.find(x => x.id === amortizeSourceWalletId);
-      if (w) {
-        if (w.currentBalance < parsedAmount) {
-          alert("Aviso: A carteira não tem saldo suficiente para esta amortização. Ficará com saldo negativo.");
-        }
-        await updateEntity(currentUser.uid, 'wallets', {
-          ...w,
-          currentBalance: w.currentBalance - parsedAmount,
-          updatedAt: Date.now()
-        });
-
-        // Add expense transaction for the history
-        await addEntity(currentUser.uid, 'expenses', {
-          id: generateUUID(),
-          description: `Amortização de Dívida: ${d.title}`,
-          amount: parsedAmount,
-          category: 'Outros',
-          timestamp: Date.now(),
-          profileId: activeProfile?.id || null,
-          walletId: w.id,
-          isDeleted: false,
-          updatedAt: Date.now(),
-          source: 'web'
-        });
-      }
+    const sourceWallet = amortizeSourceWalletId
+      ? wallets.find(x => x.id === amortizeSourceWalletId)
+      : undefined;
+    if (sourceWallet && sourceWallet.currentBalance < parsedAmount) {
+      alert("Aviso: A carteira não tem saldo suficiente para esta amortização. Ficará com saldo negativo.");
     }
 
-    // Update debt
-    const newPaid = d.paidAmount + parsedAmount;
-    const updated = {
-      ...d,
-      paidAmount: newPaid,
-      isCompleted: newPaid >= d.totalAmount,
-      updatedAt: Date.now()
-    };
-    await updateEntity(currentUser.uid, 'debts', updated);
+    await amortizeDebt(currentUser.uid, {
+      debtId: d.id,
+      debtTitle: d.title,
+      amount: parsedAmount,
+      walletId: sourceWallet ? sourceWallet.id : null,
+      profileId: activeProfile?.id || null,
+      timestamp: Date.now(),
+    });
 
     setIsAmortizeModalOpen(false);
     setAmortizeDebtId(null);

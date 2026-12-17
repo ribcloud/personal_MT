@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, Target } from 'lucide-react';
 import { format } from 'date-fns';
 import { useAuth } from '../contexts/AuthContext';
-import { subscribeToList, addEntity, updateEntity, deleteEntity, generateUUID } from '../lib/api';
+import { subscribeToList, createGoal, updateGoal, deleteGoal, depositToGoal } from '../lib/api';
 import { Card, Button } from '../components/ui';
 import { Goal, Wallet } from '../types';
 
@@ -38,28 +38,25 @@ export default function Goals() {
     e.preventDefault();
     if (!currentUser) return;
 
-    const payload: Goal = {
-      id: editingId !== null ? editingId : generateUUID(),
+    const payload = {
       title,
       targetAmount: parseFloat(targetAmount),
       currentAmount: parseFloat(currentAmount) || 0,
       deadlineMillis: new Date(deadlineString).getTime(),
       profileId: activeProfile?.id || null,
-      isDeleted: false,
-      updatedAt: Date.now()
     };
 
     if (editingId !== null) {
-      await updateEntity(currentUser.uid, 'goals', payload);
+      await updateGoal(currentUser.uid, editingId, payload);
     } else {
-      await addEntity(currentUser.uid, 'goals', payload);
+      await createGoal(currentUser.uid, payload);
     }
     closeModal();
   };
 
   const handleDelete = async (id: string) => {
     if (!currentUser) return;
-    await deleteEntity(currentUser.uid, 'goals', id);
+    await deleteGoal(currentUser.uid, id);
   };
 
   const openEditModal = (g: Goal) => {
@@ -88,40 +85,20 @@ export default function Goals() {
     const parsedAmount = parseFloat(fundAmount.replace(',', '.'));
     if (isNaN(parsedAmount) || parsedAmount <= 0) return;
 
-    // Deduct from wallet if one is chosen
-    if (fundSourceWalletId) {
-      const w = wallets.find(x => x.id === fundSourceWalletId);
-      if (w) {
-        if (w.currentBalance < parsedAmount) {
-          alert("Aviso: A carteira não tem saldo suficiente. A ação continuará com saldo negativo.");
-        }
-        await updateEntity(currentUser.uid, 'wallets', {
-          ...w,
-          currentBalance: w.currentBalance - parsedAmount,
-          updatedAt: Date.now()
-        });
-
-        // Add expense transaction
-        await addEntity(currentUser.uid, 'expenses', {
-          id: generateUUID(),
-          description: `Depósito para Objetivo: ${g.title}`,
-          amount: parsedAmount,
-          category: 'Outros',
-          timestamp: Date.now(),
-          profileId: activeProfile?.id || null,
-          walletId: w.id,
-          isDeleted: false,
-          updatedAt: Date.now(),
-          source: 'web'
-        });
-      }
+    const sourceWallet = fundSourceWalletId
+      ? wallets.find(x => x.id === fundSourceWalletId)
+      : undefined;
+    if (sourceWallet && sourceWallet.currentBalance < parsedAmount) {
+      alert("Aviso: A carteira não tem saldo suficiente. A ação continuará com saldo negativo.");
     }
 
-    // Update goal
-    await updateEntity(currentUser.uid, 'goals', {
-       ...g,
-       currentAmount: Math.max(0, g.currentAmount + parsedAmount),
-       updatedAt: Date.now()
+    await depositToGoal(currentUser.uid, {
+      goalId: g.id,
+      goalTitle: g.title,
+      amount: parsedAmount,
+      walletId: sourceWallet ? sourceWallet.id : null,
+      profileId: activeProfile?.id || null,
+      timestamp: Date.now(),
     });
 
     setIsFundModalOpen(false);

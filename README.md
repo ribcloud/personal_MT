@@ -23,8 +23,9 @@ Dados antigos de uma conta partilhada continuam nessa conta. A página **Minha C
 - Objetivos de poupança.
 - Orçamentos por categoria.
 - Transações recorrentes com lançamento manual.
-- Sincronização em tempo real via Firebase RTDB.
-- Cache local para escrita offline (sincronização posterior).
+- Sincronização offline-first via log de operações append-only em `users/{uid}/ops/{opId}` (ver `docs/SYNC.md`): escrita local imediata em IndexedDB, fila de envio e merge determinístico entre dispositivos, sem sobrescrever coleções inteiras.
+- Indicador de estado `Offline / A sincronizar / Sincronizado` e PWA com service worker para abrir sem rede.
+- Painel flutuante de avisos de segurança (modo desenvolvimento) com checklist do que falta endurecer antes de produção (`src/lib/security-audit.ts`).
 - Exportação de relatório em CSV.
 - Backup/importação dos dados da conta em JSON.
 - Exportação do histórico antigo por titular (quando existem perfis legados).

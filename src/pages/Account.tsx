@@ -191,7 +191,7 @@ export default function Account() {
     if (!file || !currentUser) return;
 
     if (!window.confirm(
-      'Importar este ficheiro para a conta atual? Os registos são combinados por id; os mais recentes prevalecem.'
+      'Importar este ficheiro para a conta atual? Os registos são combinados por id; os do ficheiro prevalecem em caso de duplicado.'
     )) {
       return;
     }

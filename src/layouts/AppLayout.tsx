@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Sidebar } from '../components/Sidebar';
+import { SyncIndicator } from '../components/SyncIndicator';
 import { Menu } from 'lucide-react';
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
@@ -26,17 +27,23 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </span>
           </div>
           
-          <button 
-            onClick={() => setIsSidebarOpen(true)}
-            className="p-2 hover:bg-[#13152C] rounded-lg text-[#94A3B8] transition-colors"
-            title="Abrir Menu"
-          >
-            <Menu className="w-5 h-5 text-white" />
-          </button>
+          <div className="flex items-center gap-2">
+            <SyncIndicator />
+            <button 
+              onClick={() => setIsSidebarOpen(true)}
+              className="p-2 hover:bg-[#13152C] rounded-lg text-[#94A3B8] transition-colors"
+              title="Abrir Menu"
+            >
+              <Menu className="w-5 h-5 text-white" />
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 overflow-x-hidden overflow-y-auto w-full">
           <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+            <div className="hidden md:flex justify-end mb-2">
+              <SyncIndicator />
+            </div>
             {children}
           </div>
         </main>

@@ -1,7 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, Receipt, ArrowDownRight, ArrowUpRight, Play } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { subscribeToList, addEntity, updateEntity, deleteEntity, generateUUID } from '../lib/api';
+import {
+  subscribeToList,
+  createRecurring,
+  updateRecurring,
+  deleteRecurring,
+  recordExpense,
+  recordIncome,
+} from '../lib/api';
 import { Card, Button } from '../components/ui';
 import { CategorySelect } from '../components/CategorySelect';
 import { RecurringTransaction } from '../types';
@@ -40,60 +47,44 @@ export default function Recurrents() {
     e.preventDefault();
     if (!currentUser) return;
 
-    const payload: RecurringTransaction = {
-      id: editingId !== null ? editingId : generateUUID(),
+    const payload = {
       description,
       amount: parseFloat(amount),
       category: category || 'Geral',
       isExpense,
       recurrenceType,
       profileId: activeProfile?.id || null,
-      isDeleted: false,
-      updatedAt: Date.now()
     };
 
     if (editingId !== null) {
-      await updateEntity(currentUser.uid, 'recurrents', payload);
+      await updateRecurring(currentUser.uid, editingId, payload);
     } else {
-      await addEntity(currentUser.uid, 'recurrents', payload);
+      await createRecurring(currentUser.uid, payload);
     }
     closeModal();
   };
 
   const handleDelete = async (id: string) => {
     if (!currentUser) return;
-    await deleteEntity(currentUser.uid, 'recurrents', id);
+    await deleteRecurring(currentUser.uid, id);
   };
 
   const handleLaunchManual = async (t: RecurringTransaction) => {
     if (!currentUser) return;
     try {
       const pId = activeProfile?.id || null;
+      const common = {
+        description: t.description,
+        amount: t.amount,
+        category: t.category,
+        timestamp: Date.now(),
+        profileId: pId,
+      };
       if (t.isExpense) {
-        const payload = {
-          id: generateUUID(),
-          description: t.description,
-          amount: t.amount,
-          category: t.category,
-          timestamp: Date.now(),
-          profileId: pId,
-          isDeleted: false,
-          updatedAt: Date.now()
-        };
-        await addEntity(currentUser.uid, 'expenses', payload);
+        await recordExpense(currentUser.uid, common);
         alert(`Transação de MT ${t.amount.toLocaleString('pt-PT', { minimumFractionDigits: 2 })} para Despesa lançada com sucesso!`);
       } else {
-        const payload = {
-          id: generateUUID(),
-          description: t.description,
-          amount: t.amount,
-          category: t.category,
-          timestamp: Date.now(),
-          profileId: pId,
-          isDeleted: false,
-          updatedAt: Date.now()
-        };
-        await addEntity(currentUser.uid, 'incomes', payload);
+        await recordIncome(currentUser.uid, common);
         alert(`Transação de MT ${t.amount.toLocaleString('pt-PT', { minimumFractionDigits: 2 })} para Receita lançada com sucesso!`);
       }
     } catch (err) {

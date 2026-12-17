@@ -5,7 +5,61 @@
     "users": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && auth.uid === $uid"
+        "ops": {
+          "$opId": {
+            ".write": "auth != null && auth.uid === $uid && !data.exists()",
+            "opId": {
+              ".validate": "newData.isString() && newData.val() === $opId"
+            },
+            "type": {
+              ".validate": "newData.isString() && newData.val().length <= 64"
+            },
+            "lamport": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "clientTs": {
+              ".validate": "newData.isNumber()"
+            },
+            "deviceId": {
+              ".validate": "newData.isString() && newData.val().length <= 64"
+            },
+            "schemaVersion": {
+              ".validate": "newData.isNumber()"
+            }
+          }
+        },
+        "meta": {
+          "$key": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "expenses": {
+          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
+        },
+        "incomes": {
+          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
+        },
+        "wallets": {
+          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
+        },
+        "debts": {
+          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
+        },
+        "goals": {
+          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
+        },
+        "recurrents": {
+          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
+        },
+        "budgets": {
+          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
+        },
+        "profiles": {
+          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
+        },
+        "remote_commands": {
+          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
+        }
       }
     }
   }
