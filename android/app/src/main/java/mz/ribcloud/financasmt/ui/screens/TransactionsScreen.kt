@@ -1,0 +1,451 @@
+package mz.ribcloud.financasmt.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import mz.ribcloud.financasmt.data.model.Expense
+import mz.ribcloud.financasmt.data.model.Income
+import mz.ribcloud.financasmt.data.model.Wallet
+import mz.ribcloud.financasmt.data.repo.Commands
+import mz.ribcloud.financasmt.ui.AppViewModel
+import mz.ribcloud.financasmt.ui.components.CATEGORY_OPTIONS
+import mz.ribcloud.financasmt.ui.components.ConfirmDialog
+import mz.ribcloud.financasmt.ui.components.DropdownField
+import mz.ribcloud.financasmt.ui.components.EmptyState
+import mz.ribcloud.financasmt.ui.components.FinancasCard
+import mz.ribcloud.financasmt.ui.components.FormDialog
+import mz.ribcloud.financasmt.ui.components.LabeledField
+import mz.ribcloud.financasmt.ui.components.PrimaryButton
+import mz.ribcloud.financasmt.ui.components.SectionTitle
+import mz.ribcloud.financasmt.ui.components.formatDate
+import mz.ribcloud.financasmt.ui.components.money
+import mz.ribcloud.financasmt.ui.theme.BorderSubtle
+import mz.ribcloud.financasmt.ui.theme.ErrorRed
+import mz.ribcloud.financasmt.ui.theme.ExpensePink
+import mz.ribcloud.financasmt.ui.theme.InfoBlue
+import mz.ribcloud.financasmt.ui.theme.PrimaryPurple
+import mz.ribcloud.financasmt.ui.theme.SuccessGreen
+import mz.ribcloud.financasmt.ui.theme.SurfaceDark
+import mz.ribcloud.financasmt.ui.theme.SurfaceVariantDark
+import mz.ribcloud.financasmt.ui.theme.TextMutedColor
+import mz.ribcloud.financasmt.ui.theme.TextPrimaryColor
+
+private data class TxRow(
+    val id: String,
+    val description: String,
+    val amount: Double,
+    val category: String,
+    val timestamp: Long,
+    val walletId: String?,
+    val isTransfer: Boolean
+)
+
+@Composable
+fun TransactionsScreen(viewModel: AppViewModel) {
+    val projection by viewModel.projection.collectAsStateWithLifecycle()
+    val user by viewModel.user.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val uid = user?.uid
+
+    var tab by remember { mutableStateOf("expenses") }
+    val wallets = projection.wallets
+    val rows: List<TxRow> = remember(projection.expenses, projection.incomes, tab) {
+        if (tab == "expenses") {
+            projection.expenses.map {
+                TxRow(it.id, it.description, it.amount, it.category, it.timestamp, it.walletId, it.isTransfer)
+            }
+        } else {
+            projection.incomes.map {
+                TxRow(it.id, it.description, it.amount, it.category, it.timestamp, it.walletId, it.isTransfer)
+            }
+        }.sortedByDescending { it.timestamp }
+    }
+
+    var showTxDialog by remember { mutableStateOf(false) }
+    var editingId by remember { mutableStateOf<String?>(null) }
+    var editingTimestamp by remember { mutableStateOf(0L) }
+    var txDesc by remember { mutableStateOf("") }
+    var txAmount by remember { mutableStateOf("") }
+    var txCategory by remember { mutableStateOf(CATEGORY_OPTIONS[0]) }
+    var txWalletId by remember { mutableStateOf("") }
+
+    var showWalletDialog by remember { mutableStateOf(false) }
+    var walletName by remember { mutableStateOf("") }
+    var walletBalance by remember { mutableStateOf("") }
+
+    var depositWallet by remember { mutableStateOf<Wallet?>(null) }
+    var depositAmount by remember { mutableStateOf("") }
+
+    var showTransfer by remember { mutableStateOf(false) }
+    var transferFrom by remember { mutableStateOf<Wallet?>(null) }
+    var transferTo by remember { mutableStateOf<Wallet?>(null) }
+    var transferAmount by remember { mutableStateOf("") }
+    var transferError by remember { mutableStateOf<String?>(null) }
+
+    var deleteTx by remember { mutableStateOf<TxRow?>(null) }
+    var deleteWallet by remember { mutableStateOf<Wallet?>(null) }
+
+    fun openNew() {
+        editingId = null
+        editingTimestamp = System.currentTimeMillis()
+        txDesc = ""
+        txAmount = ""
+        txCategory = CATEGORY_OPTIONS[0]
+        txWalletId = ""
+        showTxDialog = true
+    }
+
+    fun openEdit(row: TxRow) {
+        editingId = row.id
+        editingTimestamp = row.timestamp
+        txDesc = row.description
+        txAmount = row.amount.toString()
+        txCategory = row.category
+        txWalletId = row.walletId ?: ""
+        showTxDialog = true
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    SectionTitle("Giro de Caixa")
+                    Text("Entradas e saídas associadas a carteiras.", color = TextMutedColor, fontSize = 12.sp)
+                }
+                PrimaryButton(
+                    text = if (tab == "expenses") "Novo Gasto" else "Novo Ganho",
+                    onClick = { openNew() }
+                )
+            }
+        }
+
+        item {
+            FinancasCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Minhas Carteiras", color = TextPrimaryColor, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            PrimaryButton(
+                                text = "Transferir",
+                                onClick = {
+                                    transferFrom = null; transferTo = null; transferAmount = ""; transferError = null
+                                    showTransfer = true
+                                },
+                                color = InfoBlue
+                            )
+                            PrimaryButton(text = "Adicionar", onClick = {
+                                walletName = ""; walletBalance = ""; showWalletDialog = true
+                            })
+                        }
+                    }
+                    if (wallets.isEmpty()) {
+                        Text("Nenhuma carteira configurada.", color = TextMutedColor, fontSize = 12.sp)
+                    } else {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            wallets.forEach { wallet ->
+                                Column(
+                                    modifier = Modifier
+                                        .width(170.dp)
+                                        .background(SurfaceVariantDark, RoundedCornerShape(12.dp))
+                                        .padding(12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            wallet.name,
+                                            color = TextPrimaryColor,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                        IconButton(
+                                            onClick = { deleteWallet = wallet },
+                                            modifier = Modifier.width(28.dp)
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Apagar carteira", tint = TextMutedColor)
+                                        }
+                                    }
+                                    Text(money(wallet.currentBalance), color = InfoBlue, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Spacer(Modifier.height(8.dp))
+                                    PrimaryButton(
+                                        text = "Depositar",
+                                        onClick = { depositWallet = wallet; depositAmount = "" },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = SuccessGreen
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            TabRow(
+                selectedTabIndex = if (tab == "expenses") 0 else 1,
+                containerColor = SurfaceDark,
+                contentColor = PrimaryPurple
+            ) {
+                Tab(
+                    selected = tab == "expenses",
+                    onClick = { tab = "expenses" },
+                    text = { Text("Saídas (Gastos)", color = if (tab == "expenses") ExpensePink else TextMutedColor, fontWeight = FontWeight.Bold) }
+                )
+                Tab(
+                    selected = tab == "incomes",
+                    onClick = { tab = "incomes" },
+                    text = { Text("Entradas (Ganhos)", color = if (tab == "incomes") SuccessGreen else TextMutedColor, fontWeight = FontWeight.Bold) }
+                )
+            }
+        }
+
+        if (rows.isEmpty()) {
+            item { EmptyState("Nenhum registo encontrado.") }
+        }
+
+        items(rows, key = { it.id }) { row ->
+            val walletName = row.walletId?.let { id -> wallets.find { it.id == id }?.name } ?: "-"
+            FinancasCard(Modifier.fillMaxWidth(), padding = 12) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(row.description, color = TextPrimaryColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text("${row.category} · $walletName", color = TextMutedColor, fontSize = 11.sp)
+                        Text(formatDate(row.timestamp, true), color = TextMutedColor, fontSize = 11.sp)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            (if (tab == "expenses") "− " else "+ ") + money(row.amount),
+                            color = if (tab == "expenses") ExpensePink else SuccessGreen,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Row {
+                            IconButton(onClick = { openEdit(row) }, modifier = Modifier.width(34.dp)) {
+                                Icon(Icons.Default.Edit, contentDescription = "Editar", tint = TextMutedColor)
+                            }
+                            IconButton(onClick = { deleteTx = row }, modifier = Modifier.width(34.dp)) {
+                                Icon(Icons.Default.Delete, contentDescription = "Apagar", tint = TextMutedColor)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showTxDialog) {
+        FormDialog(
+            title = if (editingId == null) {
+                if (tab == "expenses") "Novo Gasto" else "Novo Ganho"
+            } else {
+                if (tab == "expenses") "Editar Gasto" else "Editar Ganho"
+            },
+            onDismiss = { showTxDialog = false },
+            confirmLabel = "Guardar",
+            confirmEnabled = txDesc.isNotBlank() && (txAmount.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0,
+            onConfirm = {
+                val amount = txAmount.replace(',', '.').toDoubleOrNull() ?: 0.0
+                scope.launch {
+                    if (editingId == null) {
+                        if (tab == "expenses") {
+                            Commands.recordExpense(txDesc.trim(), amount, txCategory, uid, txWalletId.ifEmpty { null })
+                        } else {
+                            Commands.recordIncome(txDesc.trim(), amount, txCategory, uid, txWalletId.ifEmpty { null })
+                        }
+                    } else {
+                        if (tab == "expenses") {
+                            Commands.updateExpense(editingId!!, txDesc.trim(), amount, txCategory, editingTimestamp, uid, txWalletId.ifEmpty { null })
+                        } else {
+                            Commands.updateIncome(editingId!!, txDesc.trim(), amount, txCategory, editingTimestamp, uid, txWalletId.ifEmpty { null })
+                        }
+                    }
+                    showTxDialog = false
+                }
+            }
+        ) {
+            LabeledField("Descrição", txDesc, { txDesc = it })
+            LabeledField("Valor (MT)", txAmount, { txAmount = it }, keyboardType = KeyboardType.Decimal)
+            DropdownField("Categoria", CATEGORY_OPTIONS, txCategory, { it }, { txCategory = it })
+            val walletOptions: List<Wallet?> = listOf<Wallet?>(null) + wallets
+            val selectedWallet = wallets.find { it.id == txWalletId }
+            DropdownField(
+                label = "Carteira",
+                options = walletOptions,
+                selected = selectedWallet,
+                optionLabel = { it?.name ?: "Nenhuma / Sem carteira" },
+                onSelect = { txWalletId = it?.id ?: "" }
+            )
+        }
+    }
+
+    if (showWalletDialog) {
+        FormDialog(
+            title = "Nova Carteira",
+            onDismiss = { showWalletDialog = false },
+            confirmEnabled = walletName.isNotBlank(),
+            onConfirm = {
+                val balance = walletBalance.replace(',', '.').toDoubleOrNull() ?: 0.0
+                scope.launch {
+                    Commands.createWallet(walletName.trim(), balance, uid)
+                    showWalletDialog = false
+                }
+            }
+        ) {
+            LabeledField("Nome da Carteira", walletName, { walletName = it })
+            LabeledField("Saldo Inicial (MT)", walletBalance, { walletBalance = it }, keyboardType = KeyboardType.Decimal)
+        }
+    }
+
+    depositWallet?.let { wallet ->
+        FormDialog(
+            title = "Carregar Carteira",
+            onDismiss = { depositWallet = null },
+            confirmEnabled = (depositAmount.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0,
+            onConfirm = {
+                val amount = depositAmount.replace(',', '.').toDoubleOrNull() ?: 0.0
+                scope.launch {
+                    Commands.recordIncome(
+                        description = "Depósito em ${wallet.name}",
+                        amount = amount,
+                        category = "Outros",
+                        profileId = uid,
+                        walletId = wallet.id
+                    )
+                    depositWallet = null
+                }
+            }
+        ) {
+            Text("Carteira: ${wallet.name}", color = TextMutedColor, fontSize = 12.sp)
+            LabeledField("Valor a Depositar (MT)", depositAmount, { depositAmount = it }, keyboardType = KeyboardType.Decimal)
+        }
+    }
+
+    if (showTransfer) {
+        FormDialog(
+            title = "Transferência entre Carteiras",
+            onDismiss = { showTransfer = false },
+            confirmLabel = "Transferir",
+            confirmEnabled = transferFrom != null && transferTo != null && (transferAmount.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0,
+            onConfirm = {
+                val amount = transferAmount.replace(',', '.').toDoubleOrNull() ?: 0.0
+                val from = transferFrom
+                val to = transferTo
+                when {
+                    from == null || to == null -> transferError = "Selecione as carteiras."
+                    from.id == to.id -> transferError = "Não é possível transferir para a mesma carteira."
+                    amount <= 0.0 -> transferError = "O valor deve ser maior que zero."
+                    from.currentBalance < amount -> transferError = "Saldo insuficiente na carteira de origem."
+                    else -> {
+                        transferError = null
+                        scope.launch {
+                            Commands.transferBetweenWallets(from.id, to.id, from.name, to.name, amount, uid)
+                            showTransfer = false
+                        }
+                    }
+                }
+            }
+        ) {
+            DropdownField(
+                label = "Carteira de Origem",
+                options = wallets,
+                selected = transferFrom,
+                optionLabel = { "${it.name} (${money(it.currentBalance)})" },
+                onSelect = { transferFrom = it }
+            )
+            DropdownField(
+                label = "Carteira de Destino",
+                options = wallets,
+                selected = transferTo,
+                optionLabel = { "${it.name} (${money(it.currentBalance)})" },
+                onSelect = { transferTo = it }
+            )
+            LabeledField("Valor a Transferir (MT)", transferAmount, { transferAmount = it }, keyboardType = KeyboardType.Decimal)
+            transferError?.let { Text(it, color = ErrorRed, fontSize = 12.sp) }
+        }
+    }
+
+    deleteTx?.let { row ->
+        ConfirmDialog(
+            title = "Confirmar Remoção",
+            text = "Remover \"${row.description}\"? O saldo associado da carteira será recalculado automaticamente.",
+            confirmLabel = "Remover",
+            onConfirm = {
+                scope.launch {
+                    if (tab == "expenses") Commands.deleteExpense(row.id) else Commands.deleteIncome(row.id)
+                    deleteTx = null
+                }
+            },
+            onDismiss = { deleteTx = null }
+        )
+    }
+
+    deleteWallet?.let { wallet ->
+        ConfirmDialog(
+            title = "Apagar Carteira",
+            text = "Apagar a carteira \"${wallet.name}\"? As transações existentes não serão apagadas.",
+            confirmLabel = "Apagar",
+            onConfirm = {
+                scope.launch {
+                    Commands.deleteWallet(wallet.id)
+                    deleteWallet = null
+                }
+            },
+            onDismiss = { deleteWallet = null }
+        )
+    }
+}

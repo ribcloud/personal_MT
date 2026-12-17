@@ -1,0 +1,233 @@
+package mz.ribcloud.financasmt
+
+import mz.ribcloud.financasmt.data.ops.DataOp
+import mz.ribcloud.financasmt.data.ops.OPS_SCHEMA_VERSION
+import mz.ribcloud.financasmt.data.ops.buildSnapshotMergeOp
+import mz.ribcloud.financasmt.data.ops.jsonObjectOf
+import mz.ribcloud.financasmt.data.ops.project
+import mz.ribcloud.financasmt.data.ops.sortOps
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OpsProjectionTest {
+    private var counter = 0
+
+    private fun op(
+        deviceId: String,
+        lamport: Long,
+        type: String,
+        payload: JSONObject,
+        opId: String? = null
+    ): DataOp {
+        counter += 1
+        return DataOp(
+            opId = opId ?: "$deviceId-op-$counter",
+            deviceId = deviceId,
+            lamport = lamport,
+            clientTs = 1_700_000_000_000L + counter,
+            schemaVersion = OPS_SCHEMA_VERSION,
+            type = type,
+            payload = payload,
+            source = "web"
+        )
+    }
+
+    private fun wallet(id: String, name: String, balance: Double) = jsonObjectOf(
+        "id" to id, "name" to name, "currentBalance" to balance, "profileId" to "user-1",
+        "isDeleted" to false, "updatedAt" to 1L, "source" to "web"
+    )
+
+    private fun expense(id: String, amount: Double, walletId: String?, extra: JSONObject = JSONObject()) = jsonObjectOf(
+        "id" to id, "description" to extra.optString("description", "Gasto $id"), "amount" to amount,
+        "category" to extra.optString("category", "Alimentação"), "timestamp" to 1_700_000_000_000L,
+        "profileId" to "user-1", "walletId" to walletId, "isDeleted" to false, "updatedAt" to 1L, "source" to "web"
+    )
+
+    private fun income(id: String, amount: Double, walletId: String?, extra: JSONObject = JSONObject()) = jsonObjectOf(
+        "id" to id, "description" to extra.optString("description", "Ganho $id"), "amount" to amount,
+        "category" to extra.optString("category", "Salário"), "timestamp" to 1_700_000_000_000L,
+        "profileId" to "user-1", "walletId" to walletId, "isDeleted" to false, "updatedAt" to 1L, "source" to "web"
+    )
+
+    private fun baseline(collections: Map<String, Any?>, deviceId: String = "seed", opId: String = "baseline") =
+        buildSnapshotMergeOp(opId, deviceId, 1_600_000_000_000L, collections, 0L, "web")
+
+    @Test
+    fun twoOfflineDevicesOnSameWalletNeverOverwriteEachOther() {
+        val ops = listOf(
+            baseline(mapOf("wallets" to listOf(wallet("w1", "Conta", 1000.0)))),
+            op("device-a", 1, "expense.create", jsonObjectOf("entity" to expense("a-exp", 100.0, "w1"))),
+            op("device-b", 1, "income.create", jsonObjectOf("entity" to income("b-inc", 200.0, "w1")))
+        )
+        for (order in listOf(ops, ops.reversed(), ops.shuffled())) {
+            val state = project(order)
+            assertEquals(1100.0, state.wallets.first().currentBalance, 0.001)
+            assertTrue(state.expenses.any { it.id == "a-exp" })
+            assertTrue(state.incomes.any { it.id == "b-inc" })
+        }
+    }
+
+    @Test
+    fun projectionIsOrderIndependentAndDedupesRetries() {
+        val ops = listOf(
+            baseline(mapOf("wallets" to listOf(wallet("w1", "Carteira", 1000.0), wallet("w2", "Poupança", 0.0)))),
+            op("dev-a", 1, "expense.create", jsonObjectOf("entity" to expense("e1", 100.0, "w1"))),
+            op("dev-b", 1, "income.create", jsonObjectOf("entity" to income("i1", 250.0, "w1"))),
+            op(
+                "dev-b", 2, "transfer", jsonObjectOf(
+                    "expense" to expense("t-out", 50.0, "w1", jsonObjectOf("category" to "Transferência", "isTransfer" to true)),
+                    "income" to income("t-in", 50.0, "w2", jsonObjectOf("category" to "Transferência", "isTransfer" to true))
+                )
+            )
+        )
+        val reference = project(ops)
+        assertEquals(reference, project(ops + ops[1] + ops[3]))
+        assertEquals(reference, project(ops.shuffled()))
+        assertEquals(1100.0, reference.wallets.first { it.id == "w1" }.currentBalance, 0.001)
+        assertEquals(50.0, reference.wallets.first { it.id == "w2" }.currentBalance, 0.001)
+    }
+
+    @Test
+    fun concurrentEditsConvergeToTheSameWinnerAndBalance() {
+        val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Conta", 1000.0))))
+        val create = op("device-a", 1, "expense.create", jsonObjectOf("entity" to expense("e1", 100.0, "w1")))
+        val editA = op("device-a", 2, "expense.update", jsonObjectOf("id" to "e1", "patch" to jsonObjectOf("amount" to 150.0)))
+        val editB = op("device-b", 2, "expense.update", jsonObjectOf("id" to "e1", "patch" to jsonObjectOf("amount" to 200.0)))
+        val ops = listOf(base, create, editA, editB)
+        for (order in listOf(ops, listOf(base, create, editB, editA), ops.shuffled())) {
+            val state = project(order)
+            // Empate de lamport -> device-b ganha.
+            assertEquals(200.0, state.expenses.first { it.id == "e1" }.amount, 0.001)
+            assertEquals(800.0, state.wallets.first().currentBalance, 0.001)
+        }
+    }
+
+    @Test
+    fun deletesRevertWalletOnceAndRetriesAreIdempotent() {
+        val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Conta", 1000.0))))
+        val create = op("device-a", 1, "expense.create", jsonObjectOf("entity" to expense("e1", 150.0, "w1")))
+        val remove = op("device-a", 2, "expense.delete", jsonObjectOf("id" to "e1"), "delete-e1")
+        val lateDelete = op("device-b", 3, "expense.delete", jsonObjectOf("id" to "e1"))
+
+        val state = project(listOf(base, create, remove, remove))
+        assertEquals(1000.0, state.wallets.first().currentBalance, 0.001)
+        assertTrue(state.expenses.none { it.id == "e1" })
+
+        val state2 = project(listOf(base, create, remove, lateDelete))
+        assertEquals(1000.0, state2.wallets.first().currentBalance, 0.001)
+    }
+
+    @Test
+    fun transferCreatesMirrorsAndAdjustsWallets() {
+        val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Origem", 500.0), wallet("w2", "Destino", 100.0))))
+        val transfer = op(
+            "device-a", 1, "transfer", jsonObjectOf(
+                "expense" to expense("t-out", 120.0, "w1", jsonObjectOf("category" to "Transferência", "isTransfer" to true)),
+                "income" to income("t-in", 120.0, "w2", jsonObjectOf("category" to "Transferência", "isTransfer" to true))
+            )
+        )
+        val state = project(listOf(base, transfer))
+        assertEquals(380.0, state.wallets.first { it.id == "w1" }.currentBalance, 0.001)
+        assertEquals(220.0, state.wallets.first { it.id == "w2" }.currentBalance, 0.001)
+        assertTrue(state.expenses.first { it.id == "t-out" }.isTransfer)
+        assertTrue(state.incomes.first { it.id == "t-in" }.isTransfer)
+    }
+
+    @Test
+    fun debtAmortizationAndGoalDepositUpdateEverything() {
+        val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Conta", 500.0))))
+        val debt = op(
+            "device-a", 1, "debt.create", jsonObjectOf(
+                "debt" to jsonObjectOf(
+                    "id" to "d1", "title" to "Empréstimo", "totalAmount" to 1000.0, "paidAmount" to 0.0,
+                    "dueDateMillis" to 1_800_000_000_000L, "isCompleted" to false, "profileId" to "user-1",
+                    "isDeleted" to false, "updatedAt" to 1L
+                )
+            )
+        )
+        val amortize = op(
+            "device-a", 2, "debt.amortize", jsonObjectOf(
+                "debtId" to "d1", "title" to "Empréstimo", "amount" to 200.0, "walletId" to "w1",
+                "expenseId" to "exp-1", "profileId" to "user-1", "timestamp" to 1_700_000_000_100L
+            )
+        )
+        val goal = op(
+            "device-a", 3, "goal.create", jsonObjectOf(
+                "goal" to jsonObjectOf(
+                    "id" to "g1", "title" to "Fundo", "targetAmount" to 1000.0, "currentAmount" to 100.0,
+                    "deadlineMillis" to 1_800_000_000_000L, "profileId" to "user-1", "isDeleted" to false, "updatedAt" to 1L
+                )
+            )
+        )
+        val deposit = op(
+            "device-a", 4, "goal.deposit", jsonObjectOf(
+                "goalId" to "g1", "title" to "Fundo", "amount" to 150.0, "walletId" to "w1",
+                "expenseId" to "exp-2", "profileId" to "user-1", "timestamp" to 1_700_000_000_200L
+            )
+        )
+        val state = project(listOf(base, debt, amortize, goal, deposit))
+        assertEquals(200.0, state.debts.first().paidAmount, 0.001)
+        assertFalse(state.debts.first().isCompleted)
+        assertEquals(250.0, state.goals.first().currentAmount, 0.001)
+        assertEquals(150.0, state.wallets.first().currentBalance, 0.001)
+        assertEquals("Amortização de Dívida: Empréstimo", state.expenses.first { it.id == "exp-1" }.description)
+        assertEquals("Depósito para Objetivo: Fundo", state.expenses.first { it.id == "exp-2" }.description)
+    }
+
+    @Test
+    fun baselineKeepsLegacyBalancesAndResetClearsState() {
+        val seed = baseline(
+            mapOf(
+                "wallets" to listOf(wallet("w1", "Conta", 900.0)),
+                "expenses" to listOf(expense("old-exp", 100.0, "w1"))
+            )
+        )
+        val state = project(listOf(seed))
+        assertEquals(900.0, state.wallets.first().currentBalance, 0.001)
+        assertEquals(1, state.expenses.size)
+
+        val next = op("device-a", 1, "expense.create", jsonObjectOf("entity" to expense("new-exp", 25.0, "w1")))
+        assertEquals(875.0, project(listOf(seed, next)).wallets.first().currentBalance, 0.001)
+
+        val reset = op("device-b", 2, "system.reset", JSONObject())
+        val after = op("device-b", 3, "wallet.create", jsonObjectOf("wallet" to wallet("w-new", "Nova", 50.0)))
+        val afterExpense = op("device-b", 4, "expense.create", jsonObjectOf("entity" to expense("e-new", 5.0, "w-new")))
+        val resetState = project(listOf(seed, next, reset, after, afterExpense))
+        assertEquals(1, resetState.wallets.size)
+        assertEquals("w-new", resetState.wallets.first().id)
+        assertEquals(45.0, resetState.wallets.first().currentBalance, 0.001)
+        assertEquals(1, resetState.expenses.size)
+        assertEquals("e-new", resetState.expenses.first().id)
+    }
+
+    @Test
+    fun opSerializationRoundTripsThroughRoomAndFirebaseShapes() {
+        val op = op(
+            "device-a", 5, "expense.update",
+            jsonObjectOf("id" to "e1", "patch" to jsonObjectOf("amount" to 42.5, "walletId" to null))
+        )
+        val fromRoom = DataOp.fromJsonString(op.toJsonString())
+        assertEquals(op.opId, fromRoom?.opId)
+        assertEquals("expense.update", fromRoom?.type)
+        assertEquals(5L, fromRoom?.lamport)
+        assertEquals(42.5, fromRoom!!.payload.getJSONObject("patch").getDouble("amount"), 0.001)
+
+        val fromFirebase = DataOp.fromFirebaseValue(op.toFirebaseMap())
+        assertEquals(op.opId, fromFirebase?.opId)
+        assertEquals(op.type, fromFirebase?.type)
+        assertEquals(5L, fromFirebase?.lamport)
+        assertEquals(42.5, fromFirebase!!.payload.getJSONObject("patch").getDouble("amount"), 0.001)
+        assertEquals(op.deviceId, fromFirebase.deviceId)
+    }
+
+    @Test
+    fun sortOpsOrdersByLamportDeviceAndOpId() {
+        val a = op("b-device", 1, "wallet.delete", jsonObjectOf("id" to "x"), "z")
+        val b = op("a-device", 1, "wallet.delete", jsonObjectOf("id" to "x"), "y")
+        val c = op("a-device", 0, "wallet.delete", jsonObjectOf("id" to "x"), "w")
+        assertEquals(listOf("w", "y", "z"), sortOps(listOf(a, b, c, a)).map { it.opId })
+    }
+}

@@ -1,0 +1,360 @@
+package mz.ribcloud.financasmt.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.KeyboardOptions
+import mz.ribcloud.financasmt.data.sync.SyncStatus
+import mz.ribcloud.financasmt.ui.theme.Background
+import mz.ribcloud.financasmt.ui.theme.BorderSubtle
+import mz.ribcloud.financasmt.ui.theme.ErrorRed
+import mz.ribcloud.financasmt.ui.theme.InfoBlue
+import mz.ribcloud.financasmt.ui.theme.PrimaryPurple
+import mz.ribcloud.financasmt.ui.theme.SuccessGreen
+import mz.ribcloud.financasmt.ui.theme.SurfaceDark
+import mz.ribcloud.financasmt.ui.theme.SurfaceVariantDark
+import mz.ribcloud.financasmt.ui.theme.TextMutedColor
+import mz.ribcloud.financasmt.ui.theme.TextPrimaryColor
+import mz.ribcloud.financasmt.ui.theme.WarningYellow
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+val CATEGORY_OPTIONS = listOf(
+    "Alimentação", "Casa", "Lazer", "Família", "Trabalho",
+    "Salário", "Saúde", "Combustível", "Transporte", "Outros"
+)
+
+private val ptLocale = Locale("pt", "PT")
+
+fun money(value: Double): String {
+    val format = NumberFormat.getNumberInstance(ptLocale)
+    format.minimumFractionDigits = 2
+    format.maximumFractionDigits = 2
+    return "MT " + format.format(value)
+}
+
+fun formatDate(millis: Long, withTime: Boolean = false): String {
+    if (millis <= 0L) return "-"
+    val pattern = if (withTime) "dd/MM/yyyy HH:mm" else "dd/MM/yyyy"
+    return SimpleDateFormat(pattern, ptLocale).format(Date(millis))
+}
+
+@Composable
+fun FinancasCard(
+    modifier: Modifier = Modifier,
+    padding: Int = 16,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .background(SurfaceDark, RoundedCornerShape(16.dp))
+            .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
+            .padding(padding.dp)
+    ) {
+        content()
+    }
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier,
+        color = TextPrimaryColor,
+        fontSize = 22.sp,
+        fontWeight = FontWeight.Bold
+    )
+}
+
+@Composable
+fun LabeledField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    singleLine: Boolean = true
+) {
+    Column(modifier = modifier) {
+        Text(label, color = TextMutedColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(4.dp))
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = singleLine,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = PrimaryPurple,
+                unfocusedBorderColor = BorderSubtle,
+                focusedContainerColor = SurfaceVariantDark,
+                unfocusedContainerColor = SurfaceVariantDark,
+                cursorColor = PrimaryPurple,
+                focusedTextColor = TextPrimaryColor,
+                unfocusedTextColor = TextPrimaryColor
+            )
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun <T> DropdownField(
+    label: String,
+    options: List<T>,
+    selected: T?,
+    optionLabel: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "Selecionar"
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(modifier = modifier) {
+        Text(label, color = TextMutedColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(4.dp))
+        ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
+            OutlinedTextField(
+                value = selected?.let(optionLabel) ?: "",
+                onValueChange = {},
+                readOnly = true,
+                placeholder = { Text(placeholder, color = TextMutedColor) },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = PrimaryPurple,
+                    unfocusedBorderColor = BorderSubtle,
+                    focusedContainerColor = SurfaceVariantDark,
+                    unfocusedContainerColor = SurfaceVariantDark,
+                    focusedTextColor = TextPrimaryColor,
+                    unfocusedTextColor = TextPrimaryColor
+                )
+            )
+            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(optionLabel(option), color = TextPrimaryColor) },
+                        onClick = {
+                            onSelect(option)
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    color: Color = PrimaryPurple
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White)
+    ) {
+        Text(text, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun GhostButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = TextMutedColor
+) {
+    TextButton(onClick = onClick, modifier = modifier) {
+        Text(text, color = color, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun ProgressBar(progress: Float, color: Color, modifier: Modifier = Modifier) {
+    val clamped = progress.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(8.dp)
+            .background(SurfaceVariantDark, RoundedCornerShape(8.dp))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(clamped)
+                .height(8.dp)
+                .background(color, RoundedCornerShape(8.dp))
+        )
+    }
+}
+
+@Composable
+fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirmLabel: String = "Confirmar",
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceDark,
+        titleContentColor = TextPrimaryColor,
+        textContentColor = TextMutedColor,
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = { Text(text) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(confirmLabel, color = ErrorRed, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar", color = TextMutedColor)
+            }
+        }
+    )
+}
+
+@Composable
+fun FormDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    confirmLabel: String = "Guardar",
+    confirmEnabled: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceDark,
+        titleContentColor = TextPrimaryColor,
+        textContentColor = TextPrimaryColor,
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = confirmEnabled) {
+                Text(confirmLabel, color = if (confirmEnabled) PrimaryPurple else TextMutedColor, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar", color = TextMutedColor)
+            }
+        }
+    )
+}
+
+@Composable
+fun SyncBadge(status: SyncStatus, modifier: Modifier = Modifier) {
+    val (text, color) = when {
+        !status.online -> {
+            val suffix = if (status.pending > 0) " · ${status.pending} por enviar" else ""
+            "Offline$suffix" to WarningYellow
+        }
+        status.pending > 0 || status.syncing -> {
+            val suffix = if (status.pending > 0) " · ${status.pending}" else "…"
+            "A sincronizar$suffix" to InfoBlue
+        }
+        else -> "Sincronizado" to SuccessGreen
+    }
+    Row(
+        modifier = modifier
+            .background(color.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
+            .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .background(color, RoundedCornerShape(8.dp))
+        )
+        Spacer(Modifier.size(6.dp))
+        Text(text, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun MenuRow(title: String, subtitle: String? = null, onClick: () -> Unit, trailing: String? = null) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextPrimaryColor, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            if (subtitle != null) {
+                Text(subtitle, color = TextMutedColor, fontSize = 12.sp)
+            }
+        }
+        if (trailing != null) {
+            Text(trailing, color = TextMutedColor, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+fun EmptyState(text: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
+            .background(Background.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = TextMutedColor, fontSize = 13.sp)
+    }
+}

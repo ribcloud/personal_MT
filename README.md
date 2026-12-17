@@ -31,6 +31,12 @@ Dados antigos de uma conta partilhada continuam nessa conta. A página **Minha C
 - Exportação do histórico antigo por titular (quando existem perfis legados).
 - Criação de conta, recuperação de palavra-passe, verificação de e-mail e alteração do nome de exibição.
 
+## Android
+
+App nativa em `android/` (Kotlin + Compose + Room + Firebase Auth/RTDB) com o mesmo
+modelo de operações offline-first, atualização in-app via GitHub Releases e build
+assinado no GitHub Actions. Ver `docs/ANDROID.md` e `docs/SYNC.md`.
+
 ## Stack
 
 | Camada | Tecnologia |
