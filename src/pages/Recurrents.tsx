@@ -119,12 +119,27 @@ export default function Recurrents() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h1 className="text-2xl font-display font-bold text-text-primary">Transações Recorrentes</h1>
-        <Button onClick={() => setIsModalOpen(true)}>
-          <Plus className="w-5 h-5 mr-2" />
-          Adicionar
-        </Button>
+        <div className="flex items-center gap-3">
+          <select
+            value={profileFilter}
+            onChange={(e) => setProfileFilter(e.target.value)}
+            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-primary"
+            aria-label="Filtrar recorrências por perfil"
+          >
+            <option value="all">Todas as recorrências visíveis</option>
+            {filterProfiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}{p.id === profile?.id ? ' (eu)' : ''}
+              </option>
+            ))}
+          </select>
+          <Button onClick={() => setIsModalOpen(true)}>
+            <Plus className="w-5 h-5 mr-2" />
+            Adicionar
+          </Button>
+        </div>
       </div>
 
       <Card className="overflow-hidden">
@@ -141,14 +156,14 @@ export default function Recurrents() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
-              {recurrents.length === 0 ? (
+              {visibleRecurrents.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-8 text-center text-text-muted">
                     Nenhum registo recorrente encontrado.
                   </td>
                 </tr>
               ) : (
-                recurrents.map((t) => (
+                visibleRecurrents.map((t) => (
                   <tr key={t.id} className="hover:bg-surface-variant/30 transition-colors">
                     <td className="px-6 py-4">
                       {t.isExpense ? (
@@ -161,7 +176,12 @@ export default function Recurrents() {
                         </div>
                       )}
                     </td>
-                    <td className="px-6 py-4 text-text-primary font-medium">{t.description}</td>
+                    <td className="px-6 py-4 text-text-primary font-medium">
+                      {t.description}
+                      <div className="text-xs text-text-muted font-normal">
+                        {profileMap[t.profileId || '']?.name || 'Sem perfil'}
+                      </div>
+                    </td>
                     <td className="px-6 py-4 text-text-muted">
                       <span className="bg-surface-variant px-2.5 py-1 rounded-md text-xs border border-border-subtle">
                         {t.category}
