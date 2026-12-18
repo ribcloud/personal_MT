@@ -146,22 +146,22 @@ Fluxo:
 - **Reset (só admin):** op `system.reset` em `configOps` + limpeza local das
   ops anteriores; perfis e credenciais mantêm-se.
 
-## 6. Checklist de paridade Android (após aprovação web)
+## 6. Checklist de paridade Android (implementado na v1.1.0)
 
-- [ ] Login por username → e-mail sintético; bootstrap inicial só quando
+- [x] Login por username → e-mail sintético; bootstrap inicial só quando
       `system/family` não existe.
-- [ ] Resolução de sessão por `userIndex` + `members` + `profiles` + `visibility`;
+- [x] Resolução de sessão por `userIndex` + `members` + `profiles` + `visibility`;
       sign-out e erro de acesso para perfis inativos/apagados.
-- [ ] Scope Room `${familyId}::${profileId}` e caminhos RTDB
+- [x] Scope Room `${familyId}::${profileId}` e caminhos RTDB
       `families/principal/configOps` e `ops/{actorProfileId}`; `actorProfileId`
       e `actorRole` em todas as ops.
-- [ ] Projeção com origens de transações: autoria + janela de 1h + bloqueio de
+- [x] Projeção com origens de transações: autoria + janela de 1h + bloqueio de
       transferências para membros + exceção admin para transferências.
-- [ ] Ecrã de administração: criar/renomear/desativar/apagar/reemitir perfis,
+- [x] Ecrã de administração: criar/renomear/desativar/apagar/reemitir perfis,
       visibilidade por perfil, backup/import/reset.
-- [ ] Carteiras só editáveis pelo admin; Transações com atribuição de perfil,
+- [x] Carteiras só editáveis pelo admin; Transações com atribuição de perfil,
       filtro de perfis visíveis e botões editar/apagar condicionados.
-- [ ] Dashboard com filtro por perfil visível.
-- [ ] Aviso/checklist de segurança visível na Conta.
-- [ ] Atualização in-app: release v1.1.0 por cima de v1.0.1 sem perder sessão
+- [x] Dashboard com filtro por perfil visível.
+- [x] Aviso/checklist de segurança visível na Conta.
+- [x] Atualização in-app: release v1.1.0 por cima de v1.0.1 sem perder sessão
       nem dados locais.

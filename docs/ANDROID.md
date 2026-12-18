@@ -1,18 +1,20 @@
 # Android — Finanças MT
 
 App nativa em Kotlin + Jetpack Compose (tema Cosmic Dark), offline-first, com o
-mesmo log de operações da web (`docs/SYNC.md`).
+mesmo modelo familiar e log de operações da web (`docs/SYNC.md`).
 
 - **Pacote:** `mz.ribcloud.financasmt`
 - **minSdk:** 26 (Android 8.0) · **targetSdk/compileSdk:** 35
 - **Código:** `android/app/src/main/java/mz/ribcloud/financasmt/`
-  - `data/ops/Ops.kt` + `Json.kt` — projeção determinística (port de `src/lib/ops.ts`)
-  - `data/local/AppDatabase.kt` — Room (`ops` + `meta`) como fonte de verdade/outbox
-  - `data/sync/SyncManager.kt` — sync write-once em `users/{uid}/ops/{opId}` + migração
-  - `data/repo/Commands.kt` — comandos que emitem ops (mesmos tipos/payloads da web)
+  - `data/family/FamilyModels.kt` — perfis, visibilidade, username sintético e regra de edição (autoria + 1h; admin só em transferências)
+  - `data/auth/AuthRepository.kt` — login por username, bootstrap inicial, criação/reemissão de credenciais (app secundária), perfis e visibilidade
+  - `data/ops/Ops.kt` + `Json.kt` — projeção determinística com origens de transação (port de `src/lib/ops.ts`)
+  - `data/local/AppDatabase.kt` — Room (`ops` + `meta`, scope `${familyId}::${profileId}`) como fonte de verdade/outbox
+  - `data/sync/SyncManager.kt` — sync write-once em `families/principal/{configOps,ops/{actorProfileId}}/{opId}`, listeners filtrados pela visibilidade
+  - `data/repo/Commands.kt` — comandos que emitem ops (mesmos tipos/payloads da web), verificação de mutabilidade e backup/reset
   - `update/UpdateRepository.kt` — verificação, download, SHA-256 e instalação do APK
-  - `ui/screens/*` — Login, Dashboard, Transações/Carteiras, Dívidas, Metas, Orçamentos, Recorrentes, Conta
-- **Testes de projeção:** `android/app/src/test/java/mz/ribcloud/financasmt/OpsProjectionTest.kt`
+  - `ui/screens/*` — Login (username/bootstrap), Dashboard (filtro por perfil), Transações/Carteiras (atribuição + regras de edição), Dívidas, Metas, Orçamentos, Recorrentes, Conta (perfis/visibilidade/backup/checklist)
+- **Testes:** `OpsProjectionTest.kt` (projeção, autoria/janela de 1h, transferências admin) e `FamilyModelsTest.kt` (usernames, visibilidade, mutabilidade).
 
 ## Atualização in-app (fora da Play Store)
 

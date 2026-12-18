@@ -281,7 +281,9 @@ fun AccountScreen(viewModel: AppViewModel) {
     } else {
         visibilitySummary(ROLE_MEMBER, profile?.id.orEmpty(), session.visibility, profiles)
     }
-    val visibleProfiles = profiles.filter { it.id == profile?.id || session.allowedActorProfileIds.contains(it.id) }
+    val visibleProfiles = profiles.filter {
+        (it.id == profile?.id || session.allowedActorProfileIds.contains(it.id)) && !it.deleted
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -291,36 +293,33 @@ fun AccountScreen(viewModel: AppViewModel) {
 
         item {
             FinancasCard(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(PrimaryPurple),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(profileInitials(profile?.name ?: "U"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(PrimaryPurple),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(profileInitials(profile?.name ?: "U"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(profile?.name ?: "—", color = TextPrimaryColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("@${profile?.username ?: ""} · ${session.familyName}", color = TextMutedColor, fontSize = 12.sp)
+                            Text(
+                                if (isAdmin) "Administrador" else "Membro",
+                                color = if (isAdmin) PrimaryPurple else SuccessGreen,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(profile?.name ?: "—", color = TextPrimaryColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text("@${profile?.username ?: ""} · ${session.familyName}", color = TextMutedColor, fontSize = 12.sp)
-                        Text(
-                            if (isAdmin) "Administrador" else "Membro",
-                            color = if (isAdmin) PrimaryPurple else SuccessGreen,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Text("Visibilidade do seu perfil", color = TextMutedColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Text(ownVisibilityText, color = TextPrimaryColor, fontSize = 13.sp)
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("Visibilidade do seu perfil", color = TextMutedColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(ownVisibilityText, color = TextPrimaryColor, fontSize = 13.sp)
+                    Spacer(Modifier.height(2.dp))
                     visibleProfiles.take(4).forEach { p ->
                         Text(
                             p.name + if (p.isAdmin) " (admin)" else "",
@@ -394,37 +393,40 @@ fun AccountScreen(viewModel: AppViewModel) {
                                         fontSize = 11.sp
                                     )
                                 }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    if (!item.deleted) {
-                                        SmallAction("Renomear") {
-                                            renameTarget = item; renameValue = item.name; dialogError = null
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (!item.deleted) {
+                                            SmallAction("Renomear") {
+                                                renameTarget = item; renameValue = item.name; dialogError = null
+                                            }
+                                        }
+                                        if (!isOwn && !item.isAdmin && !item.deleted) {
+                                            SmallAction("Credenciais") {
+                                                reissueTarget = item; reissueName = item.name; reissueUsername = ""; reissuePassword = ""; reissueConfirm = ""
+                                                dialogError = null
+                                            }
+                                            SmallAction("Visibilidade") {
+                                                visibilityTarget = item
+                                                visMode = vis.mode
+                                                visSelected = vis.profileIds.filterValues { it }.keys
+                                                dialogError = null
+                                            }
                                         }
                                     }
                                     if (!isOwn && !item.isAdmin && !item.deleted) {
-                                        SmallAction("Credenciais") {
-                                            reissueTarget = item; reissueName = item.name; reissueUsername = ""; reissuePassword = ""; reissueConfirm = ""
-                                            dialogError = null
-                                        }
-                                        SmallAction(if (item.active) "Desativar" else "Reativar") {
-                                            if (item.active) {
-                                                toggleTarget = item to false
-                                            } else {
-                                                busy = true
-                                                viewModel.setProfileActive(item.id, true) { err ->
-                                                    busy = false
-                                                    if (err != null) error = err else { error = null; message = "Perfil \"${item.name}\" reativado." }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            SmallAction(if (item.active) "Desativar" else "Reativar") {
+                                                if (item.active) {
+                                                    toggleTarget = item to false
+                                                } else {
+                                                    busy = true
+                                                    viewModel.setProfileActive(item.id, true) { err ->
+                                                        busy = false
+                                                        if (err != null) error = err else { error = null; message = "Perfil \"${item.name}\" reativado." }
+                                                    }
                                                 }
                                             }
-                                        }
-                                        SmallAction("Apagar") { deleteTarget = item }
-                                        SmallAction("Visibilidade") {
-                                            visibilityTarget = item
-                                            visMode = vis.mode
-                                            visSelected = vis.profileIds.filterValues { it }.keys
-                                            dialogError = null
+                                            SmallAction("Apagar") { deleteTarget = item }
                                         }
                                     }
                                 }
