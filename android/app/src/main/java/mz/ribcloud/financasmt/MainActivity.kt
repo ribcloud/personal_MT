@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -79,13 +80,29 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             FinancasTheme {
-                val user by viewModel.user.collectAsStateWithLifecycle()
-                if (user == null) {
-                    LoginScreen(viewModel)
-                } else {
-                    MainApp(viewModel)
+                val session by viewModel.session.collectAsStateWithLifecycle()
+                when {
+                    !session.authResolved -> LoadingScreen("A carregar...")
+                    session.sessionReady && session.profile != null && session.firebaseUser != null ->
+                        MainApp(viewModel)
+                    session.firebaseUser != null -> LoadingScreen("A carregar a sua conta...")
+                    else -> LoginScreen(viewModel)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LoadingScreen(message: String) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = androidx.compose.ui.Alignment.Center
+    ) {
+        Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+            CircularProgressIndicator(color = PrimaryPurple)
+            Spacer(Modifier.height(12.dp))
+            Text(message, color = TextMutedColor, fontSize = 13.sp)
         }
     }
 }

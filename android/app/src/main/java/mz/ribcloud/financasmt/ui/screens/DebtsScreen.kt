@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import mz.ribcloud.financasmt.data.model.Debt
 import mz.ribcloud.financasmt.data.model.Wallet
+import mz.ribcloud.financasmt.data.family.profileLabel
 import mz.ribcloud.financasmt.data.repo.Commands
 import mz.ribcloud.financasmt.ui.AppViewModel
 import mz.ribcloud.financasmt.ui.components.ConfirmDialog
@@ -43,6 +44,7 @@ import mz.ribcloud.financasmt.ui.components.FinancasCard
 import mz.ribcloud.financasmt.ui.components.FormDialog
 import mz.ribcloud.financasmt.ui.components.LabeledField
 import mz.ribcloud.financasmt.ui.components.PrimaryButton
+import mz.ribcloud.financasmt.ui.components.ProfileFilter
 import mz.ribcloud.financasmt.ui.components.ProgressBar
 import mz.ribcloud.financasmt.ui.components.SectionTitle
 import mz.ribcloud.financasmt.ui.components.formatDate
@@ -74,11 +76,12 @@ private fun dateInput(millis: Long): String =
 @Composable
 fun DebtsScreen(viewModel: AppViewModel) {
     val projection by viewModel.projection.collectAsStateWithLifecycle()
-    val user by viewModel.user.collectAsStateWithLifecycle()
+    val session by viewModel.session.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val uid = user?.uid
-    val debts = projection.debts
+    val uid = session.profile?.id
     val wallets = projection.wallets
+    var profileFilter by remember { mutableStateOf("all") }
+    val debts = if (profileFilter == "all") projection.debts else projection.debts.filter { it.profileId == profileFilter }
 
     var showDialog by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<String?>(null) }
@@ -133,6 +136,16 @@ fun DebtsScreen(viewModel: AppViewModel) {
             }
         }
 
+        item {
+            ProfileFilter(
+                profiles = session.profiles,
+                allowedActorProfileIds = session.allowedActorProfileIds,
+                selected = profileFilter,
+                onSelect = { profileFilter = it },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
         if (debts.isEmpty()) {
             item { EmptyState("Não existem dívidas registadas.") }
         }
@@ -149,7 +162,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
                             )
-                            Text("Vencimento: ${formatDate(debt.dueDateMillis)}", color = TextMutedColor, fontSize = 11.sp)
+                            Text("Vencimento: ${formatDate(debt.dueDateMillis)} · ${profileLabel(session.profiles, debt.profileId)}", color = TextMutedColor, fontSize = 11.sp)
                         }
                         IconButton(onClick = {
                             scope.launch { Commands.setDebtCompleted(debt.id, !debt.isCompleted) }

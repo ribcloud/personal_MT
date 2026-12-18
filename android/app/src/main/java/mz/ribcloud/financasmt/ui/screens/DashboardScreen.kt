@@ -16,7 +16,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +31,7 @@ import androidx.navigation.NavHostController
 import mz.ribcloud.financasmt.ui.AppViewModel
 import mz.ribcloud.financasmt.ui.components.FinancasCard
 import mz.ribcloud.financasmt.ui.components.PrimaryButton
+import mz.ribcloud.financasmt.ui.components.ProfileFilter
 import mz.ribcloud.financasmt.ui.components.SyncBadge
 import mz.ribcloud.financasmt.ui.components.formatDate
 import mz.ribcloud.financasmt.ui.components.money
@@ -47,22 +50,30 @@ import java.util.Locale
 fun DashboardScreen(viewModel: AppViewModel, navController: NavHostController) {
     val projection by viewModel.projection.collectAsStateWithLifecycle()
     val status by viewModel.syncStatus.collectAsStateWithLifecycle()
-    val user by viewModel.user.collectAsStateWithLifecycle()
+    val session by viewModel.session.collectAsStateWithLifecycle()
+    var profileFilter by remember { mutableStateOf("all") }
 
-    val totalIncome = projection.incomes
+    val expenses = if (profileFilter == "all") projection.expenses else projection.expenses.filter { it.profileId == profileFilter }
+    val incomes = if (profileFilter == "all") projection.incomes else projection.incomes.filter { it.profileId == profileFilter }
+    val debts = if (profileFilter == "all") projection.debts else projection.debts.filter { it.profileId == profileFilter }
+    val goals = if (profileFilter == "all") projection.goals else projection.goals.filter { it.profileId == profileFilter }
+    val budgets = if (profileFilter == "all") projection.budgets else projection.budgets.filter { it.profileId == profileFilter }
+    val recurrents = if (profileFilter == "all") projection.recurrents else projection.recurrents.filter { it.profileId == profileFilter }
+
+    val totalIncome = incomes
         .filter { !it.isTransfer && it.category != "Transferência" }
         .sumOf { it.amount }
-    val totalExpense = projection.expenses
+    val totalExpense = expenses
         .filter { !it.isTransfer && it.category != "Transferência" }
         .sumOf { it.amount }
     val balance = totalIncome - totalExpense
-    val totalDebt = projection.debts.filter { !it.isCompleted }.sumOf { it.totalAmount - it.paidAmount }
+    val totalDebt = debts.filter { !it.isCompleted }.sumOf { it.totalAmount - it.paidAmount }
 
-    val displayName = user?.displayName?.trim()?.ifEmpty { null }
-        ?: user?.email?.substringBefore('@')
+    val displayName = session.profile?.name
+        ?: session.firebaseUser?.displayName?.trim()?.ifEmpty { null }
         ?: "Utilizador"
 
-    val monthly = remember(projection.incomes, projection.expenses) {
+    val monthly = remember(projection.incomes, projection.expenses, profileFilter) {
         val months = ArrayList<Pair<String, Pair<Double, Double>>>()
         val labelFormat = SimpleDateFormat("MMM", Locale("pt", "PT"))
         val cal = Calendar.getInstance()
@@ -76,11 +87,11 @@ fun DashboardScreen(viewModel: AppViewModel, navController: NavHostController) {
                 set(Calendar.MILLISECOND, 0)
             }
             val end = (start.clone() as Calendar).apply { add(Calendar.MONTH, 1) }
-            val inc = projection.incomes.filter {
+            val inc = incomes.filter {
                 !it.isTransfer && it.category != "Transferência" &&
                     it.timestamp >= start.timeInMillis && it.timestamp < end.timeInMillis
             }.sumOf { it.amount }
-            val exp = projection.expenses.filter {
+            val exp = expenses.filter {
                 !it.isTransfer && it.category != "Transferência" &&
                     it.timestamp >= start.timeInMillis && it.timestamp < end.timeInMillis
             }.sumOf { it.amount }
@@ -93,10 +104,10 @@ fun DashboardScreen(viewModel: AppViewModel, navController: NavHostController) {
         maxOf(1.0, monthly.maxOfOrNull { maxOf(it.second.first, it.second.second) } ?: 1.0)
     }
 
-    val recent = remember(projection.expenses, projection.incomes) {
+    val recent = remember(projection.expenses, projection.incomes, profileFilter) {
         val items = ArrayList<Triple<String, Double, Long>>()
-        projection.expenses.forEach { items.add(Triple("− ${it.description}", -it.amount, it.timestamp)) }
-        projection.incomes.forEach { items.add(Triple("+ ${it.description}", it.amount, it.timestamp)) }
+        expenses.forEach { items.add(Triple("− ${it.description}", -it.amount, it.timestamp)) }
+        incomes.forEach { items.add(Triple("+ ${it.description}", it.amount, it.timestamp)) }
         items.sortedByDescending { it.third }.take(5)
     }
 
@@ -116,6 +127,16 @@ fun DashboardScreen(viewModel: AppViewModel, navController: NavHostController) {
                 }
                 SyncBadge(status)
             }
+        }
+
+        item {
+            ProfileFilter(
+                profiles = session.profiles,
+                allowedActorProfileIds = session.allowedActorProfileIds,
+                selected = profileFilter,
+                onSelect = { profileFilter = it },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         item {
@@ -227,9 +248,9 @@ fun DashboardScreen(viewModel: AppViewModel, navController: NavHostController) {
         item {
             FinancasCard(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    MiniStat("Orçamentos", projection.budgets.size.toString())
-                    MiniStat("Recorrentes", projection.recurrents.size.toString())
-                    MiniStat("Metas", projection.goals.size.toString())
+                    MiniStat("Orçamentos", budgets.size.toString())
+                    MiniStat("Recorrentes", recurrents.size.toString())
+                    MiniStat("Metas", goals.size.toString())
                     MiniStat("Carteiras", projection.wallets.size.toString())
                 }
             }

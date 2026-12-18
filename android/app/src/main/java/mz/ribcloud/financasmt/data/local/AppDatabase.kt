@@ -46,7 +46,7 @@ interface MetaDao {
     suspend fun put(entity: MetaEntity)
 }
 
-@Database(entities = [OpEntity::class, MetaEntity::class], version = 1, exportSchema = false)
+@Database(entities = [OpEntity::class, MetaEntity::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun opDao(): OpDao
     abstract fun metaDao(): MetaDao

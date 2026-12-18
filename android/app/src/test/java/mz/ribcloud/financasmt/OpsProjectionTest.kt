@@ -20,7 +20,9 @@ class OpsProjectionTest {
         lamport: Long,
         type: String,
         payload: JSONObject,
-        opId: String? = null
+        opId: String? = null,
+        actorProfileId: String? = "user-1",
+        actorRole: String? = "member"
     ): DataOp {
         counter += 1
         return DataOp(
@@ -31,7 +33,9 @@ class OpsProjectionTest {
             schemaVersion = OPS_SCHEMA_VERSION,
             type = type,
             payload = payload,
-            source = "web"
+            source = "web",
+            actorProfileId = actorProfileId,
+            actorRole = actorRole
         )
     }
 
@@ -244,5 +248,89 @@ class OpsProjectionTest {
         val b = op("a-device", 1, "wallet.delete", jsonObjectOf("id" to "x"), "y")
         val c = op("a-device", 0, "wallet.delete", jsonObjectOf("id" to "x"), "w")
         assertEquals(listOf("w", "y", "z"), sortOps(listOf(a, b, c, a)).map { it.opId })
+    }
+
+    @Test
+    fun onlyAuthorCanEditOrDeleteNormalTransactions() {
+        val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Conta", 1000.0))))
+        val create = op("device-a", 1, "expense.create", jsonObjectOf("entity" to expense("e1", 100.0, "w1")))
+        val foreignEdit = op("device-b", 2, "expense.update", jsonObjectOf("id" to "e1", "patch" to jsonObjectOf("amount" to 900.0)), null, "user-2")
+        val foreignDelete = op("device-b", 3, "expense.delete", jsonObjectOf("id" to "e1"), null, "user-2")
+        val state = project(listOf(base, create, foreignEdit, foreignDelete))
+        assertEquals(100.0, state.expenses.first { it.id == "e1" }.amount, 0.001)
+        assertEquals(900.0, state.wallets.first().currentBalance, 0.001)
+    }
+
+    @Test
+    fun editsAndDeletesExpireAfterOneHour() {
+        val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Conta", 1000.0))))
+        val create = op("device-a", 1, "expense.create", jsonObjectOf("entity" to expense("e1", 100.0, "w1")))
+        val inWindow = op("device-a", 2, "expense.update", jsonObjectOf("id" to "e1", "patch" to jsonObjectOf("amount" to 120.0))).copy(
+            clientTs = create.clientTs + 60L * 60L * 1000L
+        )
+        val afterWindow = op("device-a", 3, "expense.update", jsonObjectOf("id" to "e1", "patch" to jsonObjectOf("amount" to 500.0))).copy(
+            clientTs = create.clientTs + 60L * 60L * 1000L + 1
+        )
+        val lateDelete = op("device-a", 4, "expense.delete", jsonObjectOf("id" to "e1")).copy(
+            clientTs = create.clientTs + 2L * 60L * 60L * 1000L
+        )
+        val state = project(listOf(base, create, inWindow, afterWindow, lateDelete))
+        val item = state.expenses.first { it.id == "e1" }
+        assertEquals(120.0, item.amount, 0.001)
+        assertFalse(item.isDeleted)
+        assertEquals(880.0, state.wallets.first().currentBalance, 0.001)
+    }
+
+    @Test
+    fun membersCannotEditTransfersButAdminCan() {
+        val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Origem", 500.0), wallet("w2", "Destino", 100.0))))
+        val transfer = op(
+            "device-m", 1, "transfer", jsonObjectOf(
+                "expense" to expense("t-out", 120.0, "w1", jsonObjectOf("category" to "Transferência", "isTransfer" to true)),
+                "income" to income("t-in", 120.0, "w2", jsonObjectOf("category" to "Transferência", "isTransfer" to true))
+            )
+        )
+        val lateTs = transfer.clientTs + 5L * 60L * 60L * 1000L
+        val memberEdit = op("device-m", 2, "expense.update", jsonObjectOf("id" to "t-out", "patch" to jsonObjectOf("amount" to 10.0)))
+        val memberState = project(listOf(base, transfer, memberEdit))
+        assertEquals(120.0, memberState.expenses.first { it.id == "t-out" }.amount, 0.001)
+
+        val adminEdit = op("device-admin", 3, "expense.update", jsonObjectOf("id" to "t-out", "patch" to jsonObjectOf("amount" to 200.0)), null, "admin-profile", "admin").copy(clientTs = lateTs)
+        val adminDelete = op("device-admin", 4, "income.delete", jsonObjectOf("id" to "t-in"), null, "admin-profile", "admin").copy(clientTs = lateTs + 1)
+        val adminState = project(listOf(base, transfer, adminEdit, adminDelete))
+        assertEquals(200.0, adminState.expenses.first { it.id == "t-out" }.amount, 0.001)
+        assertTrue(adminState.incomes.none { it.id == "t-in" })
+        assertEquals(300.0, adminState.wallets.first { it.id == "w1" }.currentBalance, 0.001)
+        assertEquals(100.0, adminState.wallets.first { it.id == "w2" }.currentBalance, 0.001)
+    }
+
+    @Test
+    fun attributionIsForcedAndEditsCannotChangeOwnerOrTransferFlag() {
+        val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Conta", 1000.0))))
+        val create = op(
+            "device-b", 1, "expense.create",
+            jsonObjectOf("entity" to expense("e1", 100.0, "w1", jsonObjectOf("profileId" to "forged-profile"))),
+            null, "user-2"
+        )
+        val edit = op(
+            "device-b", 2, "expense.update",
+            jsonObjectOf(
+                "id" to "e1",
+                "patch" to jsonObjectOf(
+                    "amount" to 50.0,
+                    "profileId" to "forged-profile-2",
+                    "isTransfer" to true,
+                    "isDeleted" to true
+                )
+            ),
+            null, "user-2"
+        )
+        val state = project(listOf(base, create, edit))
+        val item = state.expenses.first { it.id == "e1" }
+        assertEquals("user-2", item.profileId)
+        assertEquals(50.0, item.amount, 0.001)
+        assertFalse(item.isTransfer)
+        assertFalse(item.isDeleted)
+        assertEquals(950.0, state.wallets.first().currentBalance, 0.001)
     }
 }

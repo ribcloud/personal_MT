@@ -1,9 +1,9 @@
 package mz.ribcloud.financasmt.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
@@ -33,17 +32,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import mz.ribcloud.financasmt.data.model.Expense
-import mz.ribcloud.financasmt.data.model.Income
+import mz.ribcloud.financasmt.data.family.ROLE_ADMIN
+import mz.ribcloud.financasmt.data.family.checkTransactionMutable
+import mz.ribcloud.financasmt.data.family.profileLabel
 import mz.ribcloud.financasmt.data.model.Wallet
 import mz.ribcloud.financasmt.data.repo.Commands
+import mz.ribcloud.financasmt.data.sync.SyncManager
 import mz.ribcloud.financasmt.ui.AppViewModel
 import mz.ribcloud.financasmt.ui.components.CATEGORY_OPTIONS
 import mz.ribcloud.financasmt.ui.components.ConfirmDialog
@@ -53,11 +54,10 @@ import mz.ribcloud.financasmt.ui.components.FinancasCard
 import mz.ribcloud.financasmt.ui.components.FormDialog
 import mz.ribcloud.financasmt.ui.components.LabeledField
 import mz.ribcloud.financasmt.ui.components.PrimaryButton
+import mz.ribcloud.financasmt.ui.components.ProfileFilter
 import mz.ribcloud.financasmt.ui.components.SectionTitle
 import mz.ribcloud.financasmt.ui.components.formatDate
 import mz.ribcloud.financasmt.ui.components.money
-import mz.ribcloud.financasmt.ui.theme.BorderSubtle
-import mz.ribcloud.financasmt.ui.theme.ErrorRed
 import mz.ribcloud.financasmt.ui.theme.ExpensePink
 import mz.ribcloud.financasmt.ui.theme.InfoBlue
 import mz.ribcloud.financasmt.ui.theme.PrimaryPurple
@@ -74,28 +74,50 @@ private data class TxRow(
     val category: String,
     val timestamp: Long,
     val walletId: String?,
-    val isTransfer: Boolean
+    val isTransfer: Boolean,
+    val profileId: String?
 )
 
 @Composable
 fun TransactionsScreen(viewModel: AppViewModel) {
     val projection by viewModel.projection.collectAsStateWithLifecycle()
-    val user by viewModel.user.collectAsStateWithLifecycle()
+    val session by viewModel.session.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val uid = user?.uid
+    val context = LocalContext.current
+    val profileId = session.profile?.id
+    val isAdmin = session.isAdmin || SyncManager.currentRole() == ROLE_ADMIN
+    val profiles = session.profiles
+
+    fun toast(message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+
+    fun runCommand(onSuccess: () -> Unit = {}, block: suspend () -> Unit) {
+        scope.launch {
+            try {
+                block()
+                onSuccess()
+            } catch (e: Exception) {
+                toast(e.message ?: "Não foi possível concluir a operação.")
+            }
+        }
+    }
 
     var tab by remember { mutableStateOf("expenses") }
+    var profileFilter by remember { mutableStateOf("all") }
     val wallets = projection.wallets
-    val rows: List<TxRow> = remember(projection.expenses, projection.incomes, tab) {
-        if (tab == "expenses") {
+    val rows: List<TxRow> = remember(projection.expenses, projection.incomes, tab, profileFilter) {
+        val source = if (tab == "expenses") {
             projection.expenses.map {
-                TxRow(it.id, it.description, it.amount, it.category, it.timestamp, it.walletId, it.isTransfer)
+                TxRow(it.id, it.description, it.amount, it.category, it.timestamp, it.walletId, it.isTransfer, it.profileId)
             }
         } else {
             projection.incomes.map {
-                TxRow(it.id, it.description, it.amount, it.category, it.timestamp, it.walletId, it.isTransfer)
+                TxRow(it.id, it.description, it.amount, it.category, it.timestamp, it.walletId, it.isTransfer, it.profileId)
             }
-        }.sortedByDescending { it.timestamp }
+        }
+        source.filter { profileFilter == "all" || it.profileId == profileFilter }
+            .sortedByDescending { it.timestamp }
     }
 
     var showTxDialog by remember { mutableStateOf(false) }
@@ -122,6 +144,13 @@ fun TransactionsScreen(viewModel: AppViewModel) {
     var deleteTx by remember { mutableStateOf<TxRow?>(null) }
     var deleteWallet by remember { mutableStateOf<Wallet?>(null) }
 
+    fun mutabilityOf(row: TxRow): Boolean {
+        val kind = if (tab == "expenses") "expense" else "income"
+        val origin = SyncManager.getTransactionOrigin(kind, row.id)
+        val role = SyncManager.currentRole() ?: if (session.isAdmin) ROLE_ADMIN else "member"
+        return checkTransactionMutable(profileId, origin, System.currentTimeMillis(), role).allowed
+    }
+
     fun openNew() {
         editingId = null
         editingTimestamp = System.currentTimeMillis()
@@ -133,6 +162,14 @@ fun TransactionsScreen(viewModel: AppViewModel) {
     }
 
     fun openEdit(row: TxRow) {
+        val kind = if (tab == "expenses") "expense" else "income"
+        val origin = SyncManager.getTransactionOrigin(kind, row.id)
+        val role = SyncManager.currentRole() ?: if (session.isAdmin) ROLE_ADMIN else "member"
+        val check = checkTransactionMutable(profileId, origin, System.currentTimeMillis(), role)
+        if (!check.allowed) {
+            toast(check.reason ?: "Não é possível editar esta transação.")
+            return
+        }
         editingId = row.id
         editingTimestamp = row.timestamp
         txDesc = row.description
@@ -164,6 +201,28 @@ fun TransactionsScreen(viewModel: AppViewModel) {
         }
 
         item {
+            ProfileFilter(
+                profiles = profiles,
+                allowedActorProfileIds = session.allowedActorProfileIds,
+                selected = profileFilter,
+                onSelect = { profileFilter = it },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        item {
+            Text(
+                if (isAdmin) {
+                    "Administrador: pode editar/apagar transferências. Nas restantes transações aplica-se a autoria e o prazo de 1 hora."
+                } else {
+                    "Só pode editar/apagar as suas transações durante 1 hora. Transferências só podem ser alteradas pelo administrador."
+                },
+                color = TextMutedColor,
+                fontSize = 11.sp
+            )
+        }
+
+        item {
             FinancasCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -181,13 +240,20 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                                 },
                                 color = InfoBlue
                             )
-                            PrimaryButton(text = "Adicionar", onClick = {
-                                walletName = ""; walletBalance = ""; showWalletDialog = true
-                            })
+                            if (isAdmin) {
+                                PrimaryButton(text = "Adicionar", onClick = {
+                                    walletName = ""; walletBalance = ""; showWalletDialog = true
+                                })
+                            }
                         }
                     }
                     if (wallets.isEmpty()) {
-                        Text("Nenhuma carteira configurada.", color = TextMutedColor, fontSize = 12.sp)
+                        Text(
+                            if (isAdmin) "Nenhuma carteira configurada. Crie uma carteira para rastrear os saldos da família."
+                            else "O administrador ainda não criou carteiras.",
+                            color = TextMutedColor,
+                            fontSize = 12.sp
+                        )
                     } else {
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -212,11 +278,13 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
                                         )
-                                        IconButton(
-                                            onClick = { deleteWallet = wallet },
-                                            modifier = Modifier.width(28.dp)
-                                        ) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Apagar carteira", tint = TextMutedColor)
+                                        if (isAdmin) {
+                                            IconButton(
+                                                onClick = { deleteWallet = wallet },
+                                                modifier = Modifier.width(28.dp)
+                                            ) {
+                                                Icon(Icons.Default.Delete, contentDescription = "Apagar carteira", tint = TextMutedColor)
+                                            }
                                         }
                                     }
                                     Text(money(wallet.currentBalance), color = InfoBlue, fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -260,12 +328,17 @@ fun TransactionsScreen(viewModel: AppViewModel) {
 
         items(rows, key = { it.id }) { row ->
             val walletName = row.walletId?.let { id -> wallets.find { it.id == id }?.name } ?: "-"
+            val canMutate = mutabilityOf(row)
+            val owner = profileLabel(profiles, row.profileId) + if (row.profileId == profileId) " (eu)" else ""
             FinancasCard(Modifier.fillMaxWidth(), padding = 12) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(row.description, color = TextPrimaryColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         Text("${row.category} · $walletName", color = TextMutedColor, fontSize = 11.sp)
-                        Text(formatDate(row.timestamp, true), color = TextMutedColor, fontSize = 11.sp)
+                        Text("$owner · ${formatDate(row.timestamp, true)}", color = TextMutedColor, fontSize = 11.sp)
+                        if (row.isTransfer) {
+                            Text("Transferência", color = InfoBlue, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
@@ -275,11 +348,37 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                             fontSize = 14.sp
                         )
                         Row {
-                            IconButton(onClick = { openEdit(row) }, modifier = Modifier.width(34.dp)) {
-                                Icon(Icons.Default.Edit, contentDescription = "Editar", tint = TextMutedColor)
+                            IconButton(
+                                onClick = { openEdit(row) },
+                                enabled = canMutate,
+                                modifier = Modifier.width(34.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Edit,
+                                    contentDescription = "Editar",
+                                    tint = if (canMutate) TextMutedColor else TextMutedColor.copy(alpha = 0.3f)
+                                )
                             }
-                            IconButton(onClick = { deleteTx = row }, modifier = Modifier.width(34.dp)) {
-                                Icon(Icons.Default.Delete, contentDescription = "Apagar", tint = TextMutedColor)
+                            IconButton(
+                                onClick = {
+                                    if (!canMutate) {
+                                        val kind = if (tab == "expenses") "expense" else "income"
+                                        val origin = SyncManager.getTransactionOrigin(kind, row.id)
+                                        val role = SyncManager.currentRole() ?: if (session.isAdmin) ROLE_ADMIN else "member"
+                                        val check = checkTransactionMutable(profileId, origin, System.currentTimeMillis(), role)
+                                        toast(check.reason ?: "Não é possível apagar esta transação.")
+                                    } else {
+                                        deleteTx = row
+                                    }
+                                },
+                                enabled = canMutate,
+                                modifier = Modifier.width(34.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = "Apagar",
+                                    tint = if (canMutate) TextMutedColor else TextMutedColor.copy(alpha = 0.3f)
+                                )
                             }
                         }
                     }
@@ -300,21 +399,20 @@ fun TransactionsScreen(viewModel: AppViewModel) {
             confirmEnabled = txDesc.isNotBlank() && (txAmount.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0,
             onConfirm = {
                 val amount = txAmount.replace(',', '.').toDoubleOrNull() ?: 0.0
-                scope.launch {
+                runCommand(onSuccess = { showTxDialog = false }) {
                     if (editingId == null) {
                         if (tab == "expenses") {
-                            Commands.recordExpense(txDesc.trim(), amount, txCategory, uid, txWalletId.ifEmpty { null })
+                            Commands.recordExpense(txDesc.trim(), amount, txCategory, profileId, txWalletId.ifEmpty { null })
                         } else {
-                            Commands.recordIncome(txDesc.trim(), amount, txCategory, uid, txWalletId.ifEmpty { null })
+                            Commands.recordIncome(txDesc.trim(), amount, txCategory, profileId, txWalletId.ifEmpty { null })
                         }
                     } else {
                         if (tab == "expenses") {
-                            Commands.updateExpense(editingId!!, txDesc.trim(), amount, txCategory, editingTimestamp, uid, txWalletId.ifEmpty { null })
+                            Commands.updateExpense(editingId!!, txDesc.trim(), amount, txCategory, editingTimestamp, profileId, txWalletId.ifEmpty { null })
                         } else {
-                            Commands.updateIncome(editingId!!, txDesc.trim(), amount, txCategory, editingTimestamp, uid, txWalletId.ifEmpty { null })
+                            Commands.updateIncome(editingId!!, txDesc.trim(), amount, txCategory, editingTimestamp, profileId, txWalletId.ifEmpty { null })
                         }
                     }
-                    showTxDialog = false
                 }
             }
         ) {
@@ -333,16 +431,15 @@ fun TransactionsScreen(viewModel: AppViewModel) {
         }
     }
 
-    if (showWalletDialog) {
+    if (showWalletDialog && isAdmin) {
         FormDialog(
             title = "Nova Carteira",
             onDismiss = { showWalletDialog = false },
             confirmEnabled = walletName.isNotBlank(),
             onConfirm = {
                 val balance = walletBalance.replace(',', '.').toDoubleOrNull() ?: 0.0
-                scope.launch {
-                    Commands.createWallet(walletName.trim(), balance, uid)
-                    showWalletDialog = false
+                runCommand(onSuccess = { showWalletDialog = false }) {
+                    Commands.createWallet(walletName.trim(), balance, profileId)
                 }
             }
         ) {
@@ -358,15 +455,14 @@ fun TransactionsScreen(viewModel: AppViewModel) {
             confirmEnabled = (depositAmount.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0,
             onConfirm = {
                 val amount = depositAmount.replace(',', '.').toDoubleOrNull() ?: 0.0
-                scope.launch {
+                runCommand(onSuccess = { depositWallet = null }) {
                     Commands.recordIncome(
                         description = "Depósito em ${wallet.name}",
                         amount = amount,
                         category = "Outros",
-                        profileId = uid,
+                        profileId = profileId,
                         walletId = wallet.id
                     )
-                    depositWallet = null
                 }
             }
         ) {
@@ -392,9 +488,8 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                     from.currentBalance < amount -> transferError = "Saldo insuficiente na carteira de origem."
                     else -> {
                         transferError = null
-                        scope.launch {
-                            Commands.transferBetweenWallets(from.id, to.id, from.name, to.name, amount, uid)
-                            showTransfer = false
+                        runCommand(onSuccess = { showTransfer = false }) {
+                            Commands.transferBetweenWallets(from.id, to.id, from.name, to.name, amount, profileId)
                         }
                     }
                 }
@@ -415,7 +510,7 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                 onSelect = { transferTo = it }
             )
             LabeledField("Valor a Transferir (MT)", transferAmount, { transferAmount = it }, keyboardType = KeyboardType.Decimal)
-            transferError?.let { Text(it, color = ErrorRed, fontSize = 12.sp) }
+            transferError?.let { Text(it, color = mz.ribcloud.financasmt.ui.theme.ErrorRed, fontSize = 12.sp) }
         }
     }
 
@@ -425,9 +520,8 @@ fun TransactionsScreen(viewModel: AppViewModel) {
             text = "Remover \"${row.description}\"? O saldo associado da carteira será recalculado automaticamente.",
             confirmLabel = "Remover",
             onConfirm = {
-                scope.launch {
+                runCommand(onSuccess = { deleteTx = null }) {
                     if (tab == "expenses") Commands.deleteExpense(row.id) else Commands.deleteIncome(row.id)
-                    deleteTx = null
                 }
             },
             onDismiss = { deleteTx = null }
@@ -440,9 +534,8 @@ fun TransactionsScreen(viewModel: AppViewModel) {
             text = "Apagar a carteira \"${wallet.name}\"? As transações existentes não serão apagadas.",
             confirmLabel = "Apagar",
             onConfirm = {
-                scope.launch {
+                runCommand(onSuccess = { deleteWallet = null }) {
                     Commands.deleteWallet(wallet.id)
-                    deleteWallet = null
                 }
             },
             onDismiss = { deleteWallet = null }

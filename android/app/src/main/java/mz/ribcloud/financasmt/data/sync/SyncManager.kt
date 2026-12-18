@@ -5,7 +5,6 @@ import android.util.Log
 import com.google.firebase.database.ChildEventListener
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
-import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
 import kotlinx.coroutines.CoroutineScope
@@ -18,18 +17,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import mz.ribcloud.financasmt.data.family.ROLE_ADMIN
+import mz.ribcloud.financasmt.data.family.TransactionOriginInfo
+import mz.ribcloud.financasmt.data.family.isConfigOpType
+import mz.ribcloud.financasmt.data.family.isMemberOpType
 import mz.ribcloud.financasmt.data.local.AppDatabase
 import mz.ribcloud.financasmt.data.local.MetaEntity
 import mz.ribcloud.financasmt.data.local.OpEntity
-import mz.ribcloud.financasmt.data.ops.DATA_COLLECTIONS
 import mz.ribcloud.financasmt.data.ops.DataOp
 import mz.ribcloud.financasmt.data.ops.OPS_SCHEMA_VERSION
 import mz.ribcloud.financasmt.data.ops.ProjectionState
 import mz.ribcloud.financasmt.data.ops.SOURCE_ANDROID
-import mz.ribcloud.financasmt.data.ops.buildSnapshotMergeOp
 import mz.ribcloud.financasmt.data.ops.compareOps
 import mz.ribcloud.financasmt.data.ops.project
-import mz.ribcloud.financasmt.data.ops.toList
+import mz.ribcloud.financasmt.data.ops.transactionOriginFromOps
 import org.json.JSONObject
 import java.util.UUID
 
@@ -41,9 +42,17 @@ data class SyncStatus(
     val deviceId: String? = null
 )
 
+data class SyncSession(
+    val uid: String,
+    val familyId: String,
+    val profileId: String,
+    val role: String,
+    val allowedActorProfileIds: List<String> = emptyList()
+)
+
 /**
  * Offline-first sync runtime: Room outbox + append-only RTDB transport
- * (users/{uid}/ops/{opId}), com projeção determinística igual à web.
+ * families/{familyId}/{configOps,ops/{actorProfileId}}/{opId}.
  */
 object SyncManager {
     private const val TAG = "SyncManager"
@@ -60,9 +69,10 @@ object SyncManager {
 
     private data class OpEntry(val op: DataOp, var synced: Boolean)
 
-    @Volatile private var currentUid: String? = null
-    @Volatile private var loadingUid: String? = null
+    @Volatile private var session: SyncSession? = null
+    @Volatile private var loadingScope: String? = null
     @Volatile private var loaded = false
+    private var scopeKey: String = ""
     private var deviceId: String = ""
     private var lamport: Long = 0L
     private val ops = LinkedHashMap<String, OpEntry>()
@@ -70,12 +80,12 @@ object SyncManager {
     @Volatile private var online = false
     @Volatile private var syncing = false
     private var lastSyncAt: Long? = null
-    @Volatile private var migrated = false
-    @Volatile private var migrationRunning = false
     @Volatile private var flushRunning = false
 
-    private var attachedUid: String? = null
-    private var opsListener: ChildEventListener? = null
+    private var attachedScope: String? = null
+    private var attachedFamilyId: String? = null
+    private var configListener: ChildEventListener? = null
+    private val actorListeners = LinkedHashMap<String, ChildEventListener>()
     private var connectedListener: ValueEventListener? = null
     private var recomputeJob: Job? = null
 
@@ -84,28 +94,76 @@ object SyncManager {
         db = AppDatabase.get(appContext)
     }
 
-    fun start(uid: String) {
-        if (currentUid == uid && (loaded || loadingUid == uid)) return
-        stopInternal()
-        currentUid = uid
-        loadingUid = uid
-        loaded = false
-        scope.launch { loadUser(uid) }
+    private fun scopeFor(s: SyncSession): String = "${s.familyId}::${s.profileId}"
+
+    private fun sameSession(a: SyncSession?, b: SyncSession?): Boolean =
+        a != null && b != null && a.uid == b.uid && a.familyId == b.familyId && a.profileId == b.profileId
+
+    private fun allowedActors(s: SyncSession): List<String> =
+        (listOf(s.profileId) + s.allowedActorProfileIds)
+            .filter { it.isNotBlank() }
+            .distinct()
+
+    private fun isOpAllowed(s: SyncSession, op: DataOp): Boolean {
+        if (isConfigOpType(op.type)) return true
+        val actor = op.actorProfileId ?: return false
+        return actor == s.profileId || s.allowedActorProfileIds.contains(actor)
     }
 
-    fun stop() {
+    fun currentProfileId(): String? = session?.profileId
+    fun currentRole(): String? = session?.role
+    fun currentSession(): SyncSession? = session
+
+    fun setSession(
+        uid: String,
+        familyId: String,
+        profileId: String,
+        role: String,
+        allowedActorProfileIds: List<String>
+    ) {
+        val next = SyncSession(
+            uid = uid,
+            familyId = familyId,
+            profileId = profileId,
+            role = role,
+            allowedActorProfileIds = allowedActorProfileIds.filter { it.isNotBlank() }.distinct()
+        )
+        val prev = session
+        if (prev != null &&
+            prev.uid == next.uid &&
+            prev.familyId == next.familyId &&
+            prev.profileId == next.profileId
+        ) {
+            val changed = prev.allowedActorProfileIds.toSet() != next.allowedActorProfileIds.toSet() ||
+                prev.role != next.role
+            session = next
+            if (changed && loaded) {
+                scope.launch {
+                    applySessionChange(next)
+                    if (online) flush(next)
+                }
+            }
+            return
+        }
         stopInternal()
-        currentUid = null
+        session = next
+        loadingScope = scopeFor(next)
+        scope.launch { loadSession(next) }
+    }
+
+    fun clearSession() {
+        session = null
+        stopInternal()
     }
 
     private fun stopInternal() {
         detachFirebase()
-        loadingUid = null
+        loadingScope = null
         loaded = false
-        migrated = false
-        migrationRunning = false
+        scopeKey = ""
         online = false
         syncing = false
+        flushRunning = false
         lastSyncAt = null
         synchronized(ops) { ops.clear() }
         recomputeJob?.cancel()
@@ -115,70 +173,144 @@ object SyncManager {
     }
 
     private fun detachFirebase() {
-        val uid = attachedUid ?: return
         val database = FirebaseDatabase.getInstance()
+        val familyId = attachedFamilyId
         try {
             connectedListener?.let { database.getReference(".info/connected").removeEventListener(it) }
-            opsListener?.let {
-                database.getReference("users").child(uid).child("ops").removeEventListener(it)
+            if (familyId != null) {
+                configListener?.let {
+                    database.getReference("families").child(familyId).child("configOps").removeEventListener(it)
+                }
+                for ((actor, listener) in actorListeners) {
+                    database.getReference("families").child(familyId).child("ops").child(actor)
+                        .removeEventListener(listener)
+                }
             }
         } catch (e: Exception) {
             Log.w(TAG, "detach listeners: ${e.message}")
         }
         connectedListener = null
-        opsListener = null
-        attachedUid = null
+        configListener = null
+        actorListeners.clear()
+        attachedScope = null
+        attachedFamilyId = null
     }
 
-    private suspend fun loadUser(uid: String) {
+    private suspend fun loadSession(s: SyncSession) {
+        val scopeName = scopeFor(s)
         try {
             if (!::db.isInitialized) db = AppDatabase.get(appContext)
-            var devId = db.metaDao().get("$uid::deviceId")
+            var devId = db.metaDao().get("$scopeName::deviceId")
             if (devId.isNullOrEmpty()) {
                 devId = UUID.randomUUID().toString()
-                db.metaDao().put(MetaEntity("$uid::deviceId", devId))
+                db.metaDao().put(MetaEntity("$scopeName::deviceId", devId))
             }
             deviceId = devId
-            lamport = db.metaDao().get("$uid::lamport")?.toLongOrNull() ?: 0L
-            migrated = db.metaDao().get("$uid::migrated") == "1"
+            var maxLamport = db.metaDao().get("$scopeName::lamport")?.toLongOrNull() ?: 0L
 
-            val stored = db.opDao().getOps(uid)
-            synchronized(ops) {
-                ops.clear()
-                for (row in stored) {
-                    val op = DataOp.fromJsonString(row.opJson) ?: continue
-                    ops[op.opId] = OpEntry(op, row.synced)
-                    if (op.lamport > lamport) lamport = op.lamport
+            val stored = db.opDao().getOps(scopeName)
+            val dropIds = ArrayList<String>()
+            val map = LinkedHashMap<String, OpEntry>()
+            for (row in stored) {
+                val op = DataOp.fromJsonString(row.opJson) ?: continue
+                if (!isOpAllowed(s, op)) {
+                    dropIds.add(op.opId)
+                    continue
+                }
+                map[op.opId] = OpEntry(op, row.synced)
+                if (op.lamport > maxLamport) maxLamport = op.lamport
+            }
+
+            val latestReset = findLatestReset(map.values.map { it.op })
+            if (latestReset != null) {
+                val pruned = map.entries
+                    .filter { it.key != latestReset.opId && compareOps(it.value.op, latestReset) < 0 }
+                    .map { it.key }
+                for (id in pruned) {
+                    map.remove(id)
+                    dropIds.add(id)
                 }
             }
-            recomputeNow()
+
+            if (!sameSession(session, s)) return
+            synchronized(ops) {
+                ops.clear()
+                ops.putAll(map)
+            }
+            lamport = maxLamport
+            scopeKey = scopeName
+            try {
+                db.metaDao().put(MetaEntity("$scopeName::lamport", lamport.toString()))
+                for (id in dropIds) db.opDao().delete(scopeName, id)
+            } catch (_: Exception) {
+            }
             loaded = true
-            if (currentUid == uid) {
-                attachFirebase(uid)
+            recomputeNow()
+            val active = session ?: return
+            if (active.familyId == s.familyId && active.profileId == s.profileId) {
+                attachFirebase(active)
+                if (active != s) applySessionChange(active)
             }
         } catch (e: Exception) {
             Log.w(TAG, "Falha ao carregar dados locais: ${e.message}")
         } finally {
-            if (loadingUid == uid) loadingUid = null
+            if (loadingScope == scopeName) loadingScope = null
         }
     }
 
-    private fun attachFirebase(uid: String) {
+    private suspend fun applySessionChange(s: SyncSession) {
+        if (!sameSession(session, s) || !loaded) return
+        val removeIds = ArrayList<String>()
+        synchronized(ops) {
+            val iterator = ops.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (!isOpAllowed(s, entry.value.op)) {
+                    removeIds.add(entry.key)
+                    iterator.remove()
+                }
+            }
+        }
+        if (removeIds.isNotEmpty()) {
+            try {
+                for (id in removeIds) db.opDao().delete(scopeKey, id)
+            } catch (_: Exception) {
+            }
+            recomputeNow()
+        }
+        if (attachedScope != scopeKey) return
+        val allowed = allowedActors(s)
+        val database = FirebaseDatabase.getInstance()
+        val familyId = s.familyId
+        val toRemove = actorListeners.keys.filter { !allowed.contains(it) }
+        for (actor in toRemove) {
+            actorListeners.remove(actor)?.let { listener ->
+                try {
+                    database.getReference("families").child(familyId).child("ops").child(actor)
+                        .removeEventListener(listener)
+                } catch (_: Exception) {
+                }
+            }
+        }
+        for (actor in allowed) attachActorListener(s, actor)
+    }
+
+    private fun attachFirebase(s: SyncSession) {
         detachFirebase()
-        attachedUid = uid
+        val scopeName = scopeFor(s)
+        attachedScope = scopeName
+        attachedFamilyId = s.familyId
         val database = FirebaseDatabase.getInstance()
 
         val connection = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 val nowOnline = snapshot.getValue(Boolean::class.java) == true
-                val wasOnline = online
                 online = nowOnline
                 emitStatus()
-                if (nowOnline && currentUid == uid) {
-                    scope.launch {
-                        if (!migrated || !wasOnline) ensureRemoteMigration(uid)
-                        flush(uid)
-                    }
+                if (nowOnline) {
+                    val active = session ?: return
+                    if (active.familyId != s.familyId || active.profileId != s.profileId) return
+                    scope.launch { flush(active) }
                 }
             }
 
@@ -189,44 +321,112 @@ object SyncManager {
         database.getReference(".info/connected").addValueEventListener(connection)
         connectedListener = connection
 
-        val child = object : ChildEventListener {
+        val config = object : ChildEventListener {
             override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
                 val op = DataOp.fromFirebaseValue(snapshot.value) ?: return
-                scope.launch {
-                    var isNew = false
-                    synchronized(ops) {
-                        if (!ops.containsKey(op.opId)) {
-                            ops[op.opId] = OpEntry(op, true)
-                            if (op.lamport > lamport) lamport = op.lamport
-                            isNew = true
-                        }
-                    }
-                    if (isNew && currentUid == uid) {
-                        if (op.lamport >= lamport) {
-                            try {
-                                db.metaDao().put(MetaEntity("$uid::lamport", lamport.toString()))
-                            } catch (_: Exception) {
-                            }
-                        }
-                        try {
-                            db.opDao().upsert(OpEntity(op.opId, uid, op.toJsonString(), true))
-                        } catch (e: Exception) {
-                            Log.w(TAG, "persist remote op: ${e.message}")
-                        }
-                        scheduleRecompute()
-                    }
-                }
+                val active = session ?: return
+                if (active.familyId != s.familyId || active.profileId != s.profileId) return
+                handleRemoteOp(active, op, null)
             }
 
             override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {}
             override fun onChildRemoved(snapshot: DataSnapshot) {}
             override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) {}
             override fun onCancelled(error: DatabaseError) {
-                Log.w(TAG, "ops listener: ${error.message}")
+                Log.w(TAG, "configOps listener: ${error.message}")
             }
         }
-        database.getReference("users").child(uid).child("ops").addChildEventListener(child)
-        opsListener = child
+        database.getReference("families").child(s.familyId).child("configOps")
+            .addChildEventListener(config)
+        configListener = config
+
+        for (actor in allowedActors(s)) attachActorListener(s, actor)
+    }
+
+    private fun attachActorListener(s: SyncSession, actor: String) {
+        if (actorListeners.containsKey(actor)) return
+        val database = FirebaseDatabase.getInstance()
+        val listener = object : ChildEventListener {
+            override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
+                val op = DataOp.fromFirebaseValue(snapshot.value) ?: return
+                val active = session ?: return
+                if (active.familyId != s.familyId || active.profileId != s.profileId) return
+                handleRemoteOp(active, op, actor)
+            }
+
+            override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {}
+            override fun onChildRemoved(snapshot: DataSnapshot) {}
+            override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) {}
+            override fun onCancelled(error: DatabaseError) {
+                Log.w(TAG, "ops listener ($actor): ${error.message}")
+            }
+        }
+        try {
+            database.getReference("families").child(s.familyId).child("ops").child(actor)
+                .addChildEventListener(listener)
+            actorListeners[actor] = listener
+        } catch (e: Exception) {
+            Log.w(TAG, "attach ops listener ($actor): ${e.message}")
+        }
+    }
+
+    private fun findLatestReset(opList: Collection<DataOp>): DataOp? {
+        var latest: DataOp? = null
+        for (op in opList) {
+            if (op.type != "system.reset") continue
+            val current = latest
+            if (current == null || compareOps(op, current) > 0) latest = op
+        }
+        return latest
+    }
+
+    private fun handleRemoteOp(s: SyncSession, raw: DataOp, actorFromPath: String?) {
+        val op = if (actorFromPath != null && raw.actorProfileId.isNullOrBlank()) {
+            raw.copy(actorProfileId = actorFromPath)
+        } else {
+            raw
+        }
+        val scopeName = scopeFor(s)
+        val pruned = ArrayList<String>()
+        var isNew = false
+        var lamportIncreased = false
+        synchronized(ops) {
+            if (ops.containsKey(op.opId)) return
+            val latestReset = findLatestReset(ops.values.map { it.op })
+            if (latestReset != null && compareOps(op, latestReset) < 0) return
+            ops[op.opId] = OpEntry(op, true)
+            isNew = true
+            if (op.lamport > lamport) {
+                lamport = op.lamport
+                lamportIncreased = true
+            }
+            if (op.type == "system.reset") {
+                val iterator = ops.entries.iterator()
+                while (iterator.hasNext()) {
+                    val entry = iterator.next()
+                    if (entry.key != op.opId && compareOps(entry.value.op, op) < 0) {
+                        pruned.add(entry.key)
+                        iterator.remove()
+                    }
+                }
+            }
+        }
+        if (!isNew) return
+        scope.launch {
+            try {
+                if (!sameSession(session, s)) return@launch
+                if (lamportIncreased) {
+                    db.metaDao().put(MetaEntity("$scopeName::lamport", lamport.toString()))
+                }
+                for (id in pruned) db.opDao().delete(scopeName, id)
+                if (sameSession(session, s) && isOpAllowed(s, op)) {
+                    db.opDao().upsert(OpEntity(op.opId, scopeName, op.toJsonString(), true))
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "persist remote op: ${e.message}")
+            }
+        }
+        scheduleRecompute()
     }
 
     private fun scheduleRecompute() {
@@ -255,21 +455,37 @@ object SyncManager {
     }
 
     suspend fun appendOp(type: String, payload: JSONObject, lamportOverride: Long? = null): DataOp {
-        val uid = currentUid ?: throw IllegalStateException("Sem sessão ativa")
+        val s = session ?: throw Exception("Sessão não iniciada. Inicie sessão novamente.")
+        val scopeName = scopeFor(s)
         var waited = 0
-        while (!loaded && loadingUid != null && waited < 5000) {
+        while (!loaded && loadingScope != null && waited < 5000) {
             delay(20)
             waited += 20
         }
+        if (!sameSession(session, s)) throw Exception("Sessão não iniciada. Inicie sessão novamente.")
+
+        val config = isConfigOpType(type)
+        if (config && s.role != ROLE_ADMIN) {
+            throw Exception("Apenas o administrador pode gerir carteiras ou repor dados.")
+        }
+        if (!config && !isMemberOpType(type)) {
+            throw Exception("Operação não suportada.")
+        }
+
         val opLamport: Long = if (lamportOverride != null) {
             lamportOverride
         } else {
             lamport += 1
             try {
-                db.metaDao().put(MetaEntity("$uid::lamport", lamport.toString()))
+                db.metaDao().put(MetaEntity("$scopeName::lamport", lamport.toString()))
             } catch (_: Exception) {
             }
             lamport
+        }
+        val opPayload = if (type == "system.reset" && payload.length() == 0) {
+            JSONObject().put("resetAt", System.currentTimeMillis())
+        } else {
+            payload
         }
         val op = DataOp(
             opId = UUID.randomUUID().toString(),
@@ -278,42 +494,52 @@ object SyncManager {
             clientTs = System.currentTimeMillis(),
             schemaVersion = OPS_SCHEMA_VERSION,
             type = type,
-            payload = payload,
-            source = SOURCE_ANDROID
+            payload = opPayload,
+            source = SOURCE_ANDROID,
+            actorProfileId = s.profileId,
+            actorRole = s.role
         )
         synchronized(ops) { ops[op.opId] = OpEntry(op, false) }
         try {
-            db.opDao().upsert(OpEntity(op.opId, uid, op.toJsonString(), false))
+            db.opDao().upsert(OpEntity(op.opId, scopeName, op.toJsonString(), false))
         } catch (e: Exception) {
             Log.w(TAG, "persist local op: ${e.message}")
         }
         recomputeNow()
-        scope.launch { flush(uid) }
+        scope.launch { flush(s) }
         return op
     }
 
-    private suspend fun flush(uid: String) {
-        if (flushRunning || !online || currentUid != uid) return
+    private suspend fun flush(s: SyncSession) {
+        if (flushRunning || !online || !sameSession(session, s) || !loaded) return
         flushRunning = true
         syncing = true
         emitStatus()
         try {
-            while (online && currentUid == uid) {
+            while (online && sameSession(session, s) && loaded) {
                 val pending = synchronized(ops) {
-                    ops.values.filter { !it.synced }.map { it.op }.sortedWith(::compareOps)
+                    ops.values.filter { !it.synced && isOpAllowed(s, it.op) }.map { it.op }.sortedWith(::compareOps)
                 }
                 if (pending.isEmpty()) break
                 var failed = false
                 for (op in pending) {
-                    if (!online || currentUid != uid) break
-                    val opRef = FirebaseDatabase.getInstance()
-                        .getReference("users").child(uid).child("ops").child(op.opId)
+                    if (!online || !sameSession(session, s)) break
+                    if (isConfigOpType(op.type) && s.role != ROLE_ADMIN) continue
+                    val database = FirebaseDatabase.getInstance()
+                    val ref = if (isConfigOpType(op.type)) {
+                        database.getReference("families").child(s.familyId)
+                            .child("configOps").child(op.opId)
+                    } else {
+                        val actor = op.actorProfileId?.takeIf { it.isNotBlank() } ?: s.profileId
+                        database.getReference("families").child(s.familyId)
+                            .child("ops").child(actor).child(op.opId)
+                    }
                     val ok = try {
-                        opRef.setValue(op.toFirebaseMap()).await()
+                        ref.setValue(op.toFirebaseMap()).await()
                         true
                     } catch (e: Exception) {
                         val exists = try {
-                            opRef.get().await().exists()
+                            ref.get().await().exists()
                         } catch (_: Exception) {
                             false
                         }
@@ -328,7 +554,7 @@ object SyncManager {
                     }
                     synchronized(ops) { ops[op.opId]?.synced = true }
                     try {
-                        db.opDao().upsert(OpEntity(op.opId, uid, op.toJsonString(), true))
+                        db.opDao().upsert(OpEntity(op.opId, scopeKey, op.toJsonString(), true))
                     } catch (_: Exception) {
                     }
                     emitStatus()
@@ -343,95 +569,29 @@ object SyncManager {
         }
     }
 
-    private suspend fun ensureRemoteMigration(uid: String) {
-        if (migrated || migrationRunning || currentUid != uid) return
-        migrationRunning = true
-        try {
-            val database = FirebaseDatabase.getInstance()
-            val userRef = database.getReference("users").child(uid)
-            val marker = userRef.child("meta").child("opsMigratedAt").get().await()
-            if (marker.exists()) {
-                migrated = true
-                db.metaDao().put(MetaEntity("$uid::migrated", "1"))
-                return
-            }
-
-            val collections = LinkedHashMap<String, Any?>()
-            for (collection in DATA_COLLECTIONS) {
-                try {
-                    val snapshot = userRef.child(collection).get().await()
-                    val list = toList(snapshot.value)
-                    if (list.isNotEmpty()) collections[collection] = list
-                } catch (e: Exception) {
-                    Log.w(TAG, "legacy $collection: ${e.message}")
-                }
-            }
-
-            val hasLegacy = collections.isNotEmpty()
-            val localEmpty = synchronized(ops) { ops.isEmpty() }
-            if (hasLegacy && localEmpty) {
-                val remoteOps = try {
-                    userRef.child("ops").get().await()
-                } catch (_: Exception) {
-                    null
-                }
-                if (remoteOps != null && !remoteOps.exists()) {
-                    val op = buildSnapshotMergeOp(
-                        opId = UUID.randomUUID().toString(),
-                        deviceId = deviceId.ifEmpty { "android-device" },
-                        clientTs = System.currentTimeMillis(),
-                        collections = collections,
-                        lamport = 0L,
-                        source = SOURCE_ANDROID
-                    )
-                    synchronized(ops) { ops[op.opId] = OpEntry(op, false) }
-                    try {
-                        db.opDao().upsert(OpEntity(op.opId, uid, op.toJsonString(), false))
-                    } catch (_: Exception) {
-                    }
-                    recomputeNow()
-                }
-            }
-
-            userRef.child("meta").child("opsMigratedAt").setValue(System.currentTimeMillis()).await()
-            migrated = true
-            db.metaDao().put(MetaEntity("$uid::migrated", "1"))
-            flush(uid)
-        } catch (e: Exception) {
-            Log.w(TAG, "Migração adiada: ${e.message}")
-        } finally {
-            migrationRunning = false
-        }
+    fun getTransactionOrigin(kind: String, entityId: String): TransactionOriginInfo? {
+        val snapshot = synchronized(ops) { ops.values.map { it.op } }
+        return transactionOriginFromOps(snapshot, kind, entityId)
     }
 
     suspend fun resetAccount() {
-        val uid = currentUid ?: return
-        val resetOp = appendOp("system.reset", JSONObject())
+        val s = session ?: throw Exception("Sessão não iniciada.")
+        if (s.role != ROLE_ADMIN) {
+            throw Exception("Apenas o administrador pode apagar os dados da família.")
+        }
+        val resetOp = appendOp("system.reset", JSONObject().put("resetAt", System.currentTimeMillis()))
         synchronized(ops) {
             val removeIds = ops.keys.filter { it != resetOp.opId }
             for (id in removeIds) ops.remove(id)
         }
         try {
-            val stored = db.opDao().getOps(uid)
+            val stored = db.opDao().getOps(scopeKey)
             for (row in stored) {
-                if (row.opId != resetOp.opId) db.opDao().delete(uid, row.opId)
+                if (row.opId != resetOp.opId) db.opDao().delete(scopeKey, row.opId)
             }
         } catch (_: Exception) {
         }
         recomputeNow()
-        try {
-            val userRef = FirebaseDatabase.getInstance().getReference("users").child(uid)
-            for (collection in DATA_COLLECTIONS) {
-                userRef.child(collection).removeValue().await()
-            }
-            userRef.child("profiles").removeValue().await()
-            userRef.child("remote_commands").removeValue().await()
-            userRef.child("meta").child("opsMigratedAt").setValue(System.currentTimeMillis()).await()
-            migrated = true
-            db.metaDao().put(MetaEntity("$uid::migrated", "1"))
-        } catch (e: Exception) {
-            Log.w(TAG, "reset remoto: ${e.message}")
-        }
-        flush(uid)
+        flush(s)
     }
 }

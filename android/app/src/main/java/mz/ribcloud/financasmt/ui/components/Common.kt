@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardOptions
+import mz.ribcloud.financasmt.data.family.FamilyProfile
 import mz.ribcloud.financasmt.data.sync.SyncStatus
 import mz.ribcloud.financasmt.ui.theme.Background
 import mz.ribcloud.financasmt.ui.theme.BorderSubtle
@@ -184,6 +185,37 @@ fun <T> DropdownField(
             }
         }
     }
+}
+
+@Composable
+fun ProfileFilter(
+    profiles: List<FamilyProfile>,
+    allowedActorProfileIds: List<String>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val options = listOf("all") + profiles.filter { allowedActorProfileIds.contains(it.id) }.map { it.id }
+    DropdownField(
+        label = "Perfil",
+        options = options,
+        selected = selected,
+        optionLabel = { id ->
+            if (id == "all") "Todos os perfis visíveis" else {
+                val p = profiles.find { it.id == id }
+                val base = p?.name ?: "Perfil removido"
+                val suffix = when {
+                    p == null -> ""
+                    p.deleted -> " (apagado)"
+                    !p.active -> " (desativado)"
+                    else -> ""
+                }
+                base + suffix
+            }
+        },
+        onSelect = onSelect,
+        modifier = modifier
+    )
 }
 
 @Composable

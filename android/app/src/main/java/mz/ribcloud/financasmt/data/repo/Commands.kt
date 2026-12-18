@@ -1,10 +1,21 @@
 package mz.ribcloud.financasmt.data.repo
 
+import mz.ribcloud.financasmt.data.family.ROLE_MEMBER
+import mz.ribcloud.financasmt.data.family.checkTransactionMutable
+import mz.ribcloud.financasmt.data.ops.DATA_COLLECTIONS
 import mz.ribcloud.financasmt.data.ops.DataOp
 import mz.ribcloud.financasmt.data.ops.SOURCE_ANDROID
 import mz.ribcloud.financasmt.data.ops.jsonObjectOf
+import mz.ribcloud.financasmt.data.ops.nstr
+import mz.ribcloud.financasmt.data.ops.toJsonObject
+import mz.ribcloud.financasmt.data.ops.toList
 import mz.ribcloud.financasmt.data.sync.SyncManager
+import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 /**
@@ -15,6 +26,20 @@ object Commands {
     private fun now() = System.currentTimeMillis()
     private fun newId() = UUID.randomUUID().toString()
 
+    private fun sessionProfileId(): String =
+        SyncManager.currentProfileId() ?: throw Exception("Sessão não iniciada. Inicie sessão novamente.")
+
+    private suspend fun assertCanMutateTransaction(kind: String, id: String) {
+        val profileId = SyncManager.currentProfileId()
+            ?: throw Exception("Sessão não iniciada. Inicie sessão novamente.")
+        val role = SyncManager.currentRole() ?: ROLE_MEMBER
+        val origin = SyncManager.getTransactionOrigin(kind, id)
+        val check = checkTransactionMutable(profileId, origin, System.currentTimeMillis(), role)
+        if (!check.allowed) {
+            throw Exception(check.reason ?: "Não é possível alterar esta transação.")
+        }
+    }
+
     // --- Carteiras ---
 
     suspend fun createWallet(name: String, currentBalance: Double, profileId: String?) {
@@ -22,7 +47,7 @@ object Commands {
             "id" to newId(),
             "name" to name,
             "currentBalance" to currentBalance,
-            "profileId" to profileId,
+            "profileId" to sessionProfileId(),
             "isDeleted" to false,
             "updatedAt" to now(),
             "source" to SOURCE_ANDROID
@@ -50,7 +75,7 @@ object Commands {
             "amount" to amount,
             "category" to category,
             "timestamp" to timestamp,
-            "profileId" to profileId,
+            "profileId" to sessionProfileId(),
             "walletId" to walletId,
             "isDeleted" to false,
             "updatedAt" to timestamp,
@@ -73,7 +98,7 @@ object Commands {
             "amount" to amount,
             "category" to category,
             "timestamp" to timestamp,
-            "profileId" to profileId,
+            "profileId" to sessionProfileId(),
             "walletId" to walletId,
             "isDeleted" to false,
             "updatedAt" to timestamp,
@@ -87,14 +112,12 @@ object Commands {
         amount: Double,
         category: String,
         timestamp: Long,
-        profileId: String?,
         walletId: String?
     ): JSONObject = jsonObjectOf(
         "description" to description,
         "amount" to amount,
         "category" to category,
         "timestamp" to timestamp,
-        "profileId" to profileId,
         "walletId" to walletId
     )
 
@@ -107,9 +130,13 @@ object Commands {
         profileId: String?,
         walletId: String?
     ) {
+        assertCanMutateTransaction("expense", id)
         SyncManager.appendOp(
             "expense.update",
-            jsonObjectOf("id" to id, "patch" to transactionPatch(description, amount, category, timestamp, profileId, walletId))
+            jsonObjectOf(
+                "id" to id,
+                "patch" to transactionPatch(description, amount, category, timestamp, walletId)
+            )
         )
     }
 
@@ -122,17 +149,23 @@ object Commands {
         profileId: String?,
         walletId: String?
     ) {
+        assertCanMutateTransaction("income", id)
         SyncManager.appendOp(
             "income.update",
-            jsonObjectOf("id" to id, "patch" to transactionPatch(description, amount, category, timestamp, profileId, walletId))
+            jsonObjectOf(
+                "id" to id,
+                "patch" to transactionPatch(description, amount, category, timestamp, walletId)
+            )
         )
     }
 
     suspend fun deleteExpense(id: String) {
+        assertCanMutateTransaction("expense", id)
         SyncManager.appendOp("expense.delete", jsonObjectOf("id" to id))
     }
 
     suspend fun deleteIncome(id: String) {
+        assertCanMutateTransaction("income", id)
         SyncManager.appendOp("income.delete", jsonObjectOf("id" to id))
     }
 
@@ -145,13 +178,14 @@ object Commands {
         profileId: String?,
         timestamp: Long = now()
     ): DataOp {
+        val owner = sessionProfileId()
         val expense = jsonObjectOf(
             "id" to newId(),
             "description" to "Transf. saída para $toWalletName",
             "amount" to amount,
             "category" to "Transferência",
             "timestamp" to timestamp,
-            "profileId" to profileId,
+            "profileId" to owner,
             "walletId" to fromWalletId,
             "isDeleted" to false,
             "updatedAt" to timestamp,
@@ -164,7 +198,7 @@ object Commands {
             "amount" to amount,
             "category" to "Transferência",
             "timestamp" to timestamp,
-            "profileId" to profileId,
+            "profileId" to owner,
             "walletId" to toWalletId,
             "isDeleted" to false,
             "updatedAt" to timestamp,
@@ -190,7 +224,7 @@ object Commands {
             "paidAmount" to paidAmount,
             "dueDateMillis" to dueDateMillis,
             "isCompleted" to (paidAmount >= totalAmount),
-            "profileId" to profileId,
+            "profileId" to sessionProfileId(),
             "isDeleted" to false,
             "updatedAt" to now(),
             "source" to SOURCE_ANDROID
@@ -212,8 +246,7 @@ object Commands {
             "totalAmount" to totalAmount,
             "paidAmount" to paidAmount,
             "dueDateMillis" to dueDateMillis,
-            "isCompleted" to isCompleted,
-            "profileId" to profileId
+            "isCompleted" to isCompleted
         )
         SyncManager.appendOp("debt.update", jsonObjectOf("id" to id, "patch" to patch))
     }
@@ -242,7 +275,7 @@ object Commands {
                 "amount" to amount,
                 "walletId" to walletId,
                 "expenseId" to newId(),
-                "profileId" to profileId,
+                "profileId" to sessionProfileId(),
                 "timestamp" to timestamp
             )
         )
@@ -263,7 +296,7 @@ object Commands {
             "targetAmount" to targetAmount,
             "currentAmount" to currentAmount,
             "deadlineMillis" to deadlineMillis,
-            "profileId" to profileId,
+            "profileId" to sessionProfileId(),
             "isDeleted" to false,
             "updatedAt" to now(),
             "source" to SOURCE_ANDROID
@@ -283,8 +316,7 @@ object Commands {
             "title" to title,
             "targetAmount" to targetAmount,
             "currentAmount" to currentAmount,
-            "deadlineMillis" to deadlineMillis,
-            "profileId" to profileId
+            "deadlineMillis" to deadlineMillis
         )
         SyncManager.appendOp("goal.update", jsonObjectOf("id" to id, "patch" to patch))
     }
@@ -309,7 +341,7 @@ object Commands {
                 "amount" to amount,
                 "walletId" to walletId,
                 "expenseId" to newId(),
-                "profileId" to profileId,
+                "profileId" to sessionProfileId(),
                 "timestamp" to timestamp
             )
         )
@@ -332,7 +364,7 @@ object Commands {
             "category" to category,
             "isExpense" to isExpense,
             "recurrenceType" to recurrenceType,
-            "profileId" to profileId,
+            "profileId" to sessionProfileId(),
             "isDeleted" to false,
             "updatedAt" to now(),
             "source" to SOURCE_ANDROID
@@ -354,8 +386,7 @@ object Commands {
             "amount" to amount,
             "category" to category,
             "isExpense" to isExpense,
-            "recurrenceType" to recurrenceType,
-            "profileId" to profileId
+            "recurrenceType" to recurrenceType
         )
         SyncManager.appendOp("recurring.update", jsonObjectOf("id" to id, "patch" to patch))
     }
@@ -371,7 +402,7 @@ object Commands {
             "id" to newId(),
             "category" to category,
             "limitAmount" to limitAmount,
-            "profileId" to profileId,
+            "profileId" to sessionProfileId(),
             "isDeleted" to false,
             "updatedAt" to now(),
             "source" to SOURCE_ANDROID
@@ -382,13 +413,119 @@ object Commands {
     suspend fun updateBudget(id: String, category: String, limitAmount: Double, profileId: String?) {
         val patch = jsonObjectOf(
             "category" to category,
-            "limitAmount" to limitAmount,
-            "profileId" to profileId
+            "limitAmount" to limitAmount
         )
         SyncManager.appendOp("budget.update", jsonObjectOf("id" to id, "patch" to patch))
     }
 
     suspend fun deleteBudget(id: String) {
         SyncManager.appendOp("budget.delete", jsonObjectOf("id" to id))
+    }
+
+    // --- Backup / reset (admin) ---
+
+    fun buildExportJson(): String {
+        val state = SyncManager.projection.value
+        val collections = JSONObject()
+        fun putList(key: String, items: List<JSONObject>) {
+            val array = JSONArray()
+            items.forEach { array.put(it) }
+            collections.put(key, array)
+        }
+        putList("expenses", state.expenses.map {
+            jsonObjectOf(
+                "id" to it.id, "description" to it.description, "amount" to it.amount,
+                "category" to it.category, "timestamp" to it.timestamp, "profileId" to it.profileId,
+                "walletId" to it.walletId, "isDeleted" to it.isDeleted,
+                "updatedAt" to it.updatedAt, "source" to it.source, "isTransfer" to it.isTransfer
+            )
+        })
+        putList("incomes", state.incomes.map {
+            jsonObjectOf(
+                "id" to it.id, "description" to it.description, "amount" to it.amount,
+                "category" to it.category, "timestamp" to it.timestamp, "profileId" to it.profileId,
+                "walletId" to it.walletId, "isDeleted" to it.isDeleted,
+                "updatedAt" to it.updatedAt, "source" to it.source, "isTransfer" to it.isTransfer
+            )
+        })
+        putList("wallets", state.wallets.map {
+            jsonObjectOf(
+                "id" to it.id, "name" to it.name, "currentBalance" to it.currentBalance,
+                "profileId" to it.profileId, "isDeleted" to it.isDeleted,
+                "updatedAt" to it.updatedAt, "source" to it.source
+            )
+        })
+        putList("debts", state.debts.map {
+            jsonObjectOf(
+                "id" to it.id, "title" to it.title, "totalAmount" to it.totalAmount,
+                "paidAmount" to it.paidAmount, "dueDateMillis" to it.dueDateMillis,
+                "isCompleted" to it.isCompleted, "profileId" to it.profileId,
+                "isDeleted" to it.isDeleted, "updatedAt" to it.updatedAt, "source" to it.source
+            )
+        })
+        putList("goals", state.goals.map {
+            jsonObjectOf(
+                "id" to it.id, "title" to it.title, "targetAmount" to it.targetAmount,
+                "currentAmount" to it.currentAmount, "deadlineMillis" to it.deadlineMillis,
+                "profileId" to it.profileId, "isDeleted" to it.isDeleted,
+                "updatedAt" to it.updatedAt, "source" to it.source
+            )
+        })
+        putList("recurrents", state.recurrents.map {
+            jsonObjectOf(
+                "id" to it.id, "description" to it.description, "amount" to it.amount,
+                "category" to it.category, "isExpense" to it.isExpense,
+                "recurrenceType" to it.recurrenceType, "profileId" to it.profileId,
+                "isDeleted" to it.isDeleted, "updatedAt" to it.updatedAt, "source" to it.source
+            )
+        })
+        putList("budgets", state.budgets.map {
+            jsonObjectOf(
+                "id" to it.id, "category" to it.category, "limitAmount" to it.limitAmount,
+                "profileId" to it.profileId, "isDeleted" to it.isDeleted,
+                "updatedAt" to it.updatedAt, "source" to it.source
+            )
+        })
+        val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+        format.timeZone = TimeZone.getTimeZone("UTC")
+        return JSONObject()
+            .put("version", 2)
+            .put("exportedAt", format.format(Date()))
+            .put("collections", collections)
+            .toString(2)
+    }
+
+    suspend fun importBackup(raw: String): Int {
+        val root = try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            throw Exception("Ficheiro de importação inválido.")
+        }
+        val source = root.optJSONObject("collections") ?: root
+        val owner = sessionProfileId()
+        val collections = JSONObject()
+        var imported = 0
+        for (collection in DATA_COLLECTIONS) {
+            val items = toList(source.opt(collection))
+            if (items.isEmpty()) continue
+            val mapped = JSONArray()
+            for (item in items) {
+                val obj = toJsonObject(item) ?: continue
+                val id = obj.nstr("id")
+                if (id.isNullOrBlank()) continue
+                val copy = obj.copyJson()
+                copy.put("profileId", owner)
+                mapped.put(copy)
+                imported += 1
+            }
+            if (mapped.length() > 0) collections.put(collection, mapped)
+        }
+        if (imported == 0) return 0
+        SyncManager.appendOp("snapshot.merge", jsonObjectOf("collections" to collections))
+        return imported
+    }
+
+    suspend fun resetAllData() {
+        SyncManager.resetAccount()
     }
 }

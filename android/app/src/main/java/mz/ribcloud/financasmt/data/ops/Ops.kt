@@ -1,5 +1,8 @@
 package mz.ribcloud.financasmt.data.ops
 
+import mz.ribcloud.financasmt.data.family.ROLE_ADMIN
+import mz.ribcloud.financasmt.data.family.TRANSACTION_EDIT_WINDOW_MS
+import mz.ribcloud.financasmt.data.family.TransactionOriginInfo
 import mz.ribcloud.financasmt.data.model.CategoryBudget
 import mz.ribcloud.financasmt.data.model.Debt
 import mz.ribcloud.financasmt.data.model.Expense
@@ -43,7 +46,9 @@ data class DataOp(
     val schemaVersion: Int = OPS_SCHEMA_VERSION,
     val type: String,
     val payload: JSONObject = JSONObject(),
-    val source: String = SOURCE_ANDROID
+    val source: String = SOURCE_ANDROID,
+    val actorProfileId: String? = null,
+    val actorRole: String? = null
 ) {
     fun toJsonString(): String {
         val obj = JSONObject()
@@ -55,6 +60,8 @@ data class DataOp(
         obj.put("type", type)
         obj.put("payload", payload)
         obj.put("source", source)
+        if (!actorProfileId.isNullOrBlank()) obj.put("actorProfileId", actorProfileId)
+        if (!actorRole.isNullOrBlank()) obj.put("actorRole", actorRole)
         return obj.toString()
     }
 
@@ -67,6 +74,8 @@ data class DataOp(
         map["schemaVersion"] = schemaVersion
         map["type"] = type
         map["source"] = source
+        if (!actorProfileId.isNullOrBlank()) map["actorProfileId"] = actorProfileId
+        if (!actorRole.isNullOrBlank()) map["actorRole"] = actorRole
         val plain = jsonToPlain(payload)
         if (plain is Map<*, *> && plain.isNotEmpty()) map["payload"] = plain
         return map
@@ -91,8 +100,13 @@ data class DataOp(
                 val clientTs = (value["clientTs"] as? Number)?.toLong() ?: 0L
                 val schemaVersion = (value["schemaVersion"] as? Number)?.toInt() ?: OPS_SCHEMA_VERSION
                 val source = value["source"] as? String ?: SOURCE_ANDROID
+                val actorProfileId = value["actorProfileId"] as? String
+                val actorRole = value["actorRole"] as? String
                 val payload = plainToJson(value["payload"]) as? JSONObject ?: JSONObject()
-                DataOp(opId, deviceId, lamport, clientTs, schemaVersion, type, payload, source)
+                DataOp(
+                    opId, deviceId, lamport, clientTs, schemaVersion, type, payload, source,
+                    actorProfileId, actorRole
+                )
             } catch (_: Exception) {
                 null
             }
@@ -107,7 +121,10 @@ data class DataOp(
             val schemaVersion = obj.lng("schemaVersion", OPS_SCHEMA_VERSION.toLong()).toInt()
             val source = obj.nstr("source") ?: SOURCE_ANDROID
             val payload = obj.optJSONObject("payload") ?: JSONObject()
-            return DataOp(opId, deviceId, lamport, clientTs, schemaVersion, type, payload, source)
+            return DataOp(
+                opId, deviceId, lamport, clientTs, schemaVersion, type, payload, source,
+                obj.nstr("actorProfileId"), obj.nstr("actorRole")
+            )
         }
     }
 }
@@ -154,6 +171,24 @@ private class EntityMaps {
     }
 }
 
+private data class TxOrigin(
+    val actorProfileId: String?,
+    val createdTs: Long,
+    val isTransfer: Boolean
+)
+
+private class TxOrigins {
+    val expenses = HashMap<String, TxOrigin>()
+    val incomes = HashMap<String, TxOrigin>()
+
+    fun map(kind: String): HashMap<String, TxOrigin> =
+        if (kind == "expense") expenses else incomes
+
+    fun clearAll() {
+        expenses.clear(); incomes.clear()
+    }
+}
+
 private fun normalizeEntity(raw: Any?, op: DataOp): JSONObject? {
     val source = toJsonObject(raw) ?: return null
     val id = source.nstr("id")
@@ -166,6 +201,15 @@ private fun normalizeEntity(raw: Any?, op: DataOp): JSONObject? {
     entity.put("updatedAt", updatedAt)
     if (!entity.has("source") || entity.isNull("source")) entity.put("source", op.source)
     return entity
+}
+
+private fun withActorProfile(raw: Any?, op: DataOp): Any? {
+    val obj = toJsonObject(raw) ?: return raw
+    val actor = op.actorProfileId
+    if (actor.isNullOrBlank()) return obj
+    val copy = obj.copyJson()
+    copy.put("profileId", actor)
+    return copy
 }
 
 private fun adjustWallet(maps: EntityMaps, walletId: Any?, delta: Double) {
@@ -185,28 +229,61 @@ private fun txDelta(entity: JSONObject, kind: String): Double {
     return if (kind == "expense") -amount else amount
 }
 
-private fun createTx(maps: EntityMaps, kind: String, raw: Any?, op: DataOp) {
+private fun recordOrigin(
+    origins: TxOrigins,
+    kind: String,
+    id: String,
+    op: DataOp,
+    isTransfer: Boolean
+) {
+    if (id.isEmpty()) return
+    origins.map(kind)[id] = TxOrigin(op.actorProfileId, op.clientTs, isTransfer)
+}
+
+private fun canMutateTx(origins: TxOrigins, kind: String, id: String, op: DataOp): Boolean {
+    val origin = origins.map(kind)[id] ?: return false
+    if (origin.isTransfer) return op.actorRole == ROLE_ADMIN
+    if (op.actorProfileId.isNullOrBlank() || origin.actorProfileId != op.actorProfileId) return false
+    return op.clientTs - origin.createdTs <= TRANSACTION_EDIT_WINDOW_MS
+}
+
+private fun createTx(
+    maps: EntityMaps,
+    origins: TxOrigins,
+    kind: String,
+    raw: Any?,
+    op: DataOp
+) {
     val collection = if (kind == "expense") "expenses" else "incomes"
     val entity = normalizeEntity(raw, op) ?: return
     val id = entity.str("id")
     val previous = maps[collection][id]
     if (previous != null) adjustWallet(maps, previous.nstr("walletId"), -txDelta(previous, kind))
     maps[collection][id] = entity
+    recordOrigin(origins, kind, id, op, entity.bool("isTransfer"))
     adjustWallet(maps, entity.nstr("walletId"), txDelta(entity, kind))
 }
 
-private fun updateTx(maps: EntityMaps, kind: String, payload: JSONObject, op: DataOp) {
+private fun updateTx(
+    maps: EntityMaps,
+    origins: TxOrigins,
+    kind: String,
+    payload: JSONObject,
+    op: DataOp
+) {
     val collection = if (kind == "expense") "expenses" else "incomes"
     val id = payload.nstr("id") ?: return
     val old = maps[collection][id] ?: return
+    if (!canMutateTx(origins, kind, id, op)) return
     val patch = payload.optJSONObject("patch") ?: JSONObject()
+    val allowedKeys = listOf("description", "amount", "category", "timestamp", "walletId")
     val merged = old.copyJson()
-    val keys = patch.keys()
-    while (keys.hasNext()) {
-        val key = keys.next()
-        merged.put(key, patch.opt(key))
+    for (key in allowedKeys) {
+        if (patch.has(key)) merged.put(key, patch.opt(key))
     }
     merged.put("id", id)
+    merged.put("profileId", old.opt("profileId") ?: JSONObject.NULL)
+    merged.put("isDeleted", old.bool("isDeleted"))
     merged.put("updatedAt", op.clientTs)
     merged.put("source", op.source)
     val next = normalizeEntity(merged, op) ?: return
@@ -228,20 +305,33 @@ private fun updateEntity(maps: EntityMaps, collection: String, payload: JSONObje
     val keys = patch.keys()
     while (keys.hasNext()) {
         val key = keys.next()
+        if (key == "id" || key == "profileId" || key == "isDeleted" || key == "isTransfer") continue
         merged.put(key, patch.opt(key))
     }
     merged.put("id", id)
+    merged.put("profileId", old.opt("profileId") ?: JSONObject.NULL)
+    merged.put("isDeleted", old.bool("isDeleted"))
     merged.put("updatedAt", op.clientTs)
     merged.put("source", op.source)
     val next = normalizeEntity(merged, op) ?: return
     maps[collection][id] = next
 }
 
-private fun softDelete(maps: EntityMaps, collection: String, payload: JSONObject, op: DataOp, kind: String? = null) {
+private fun softDelete(
+    maps: EntityMaps,
+    origins: TxOrigins,
+    collection: String,
+    payload: JSONObject,
+    op: DataOp,
+    kind: String? = null
+) {
     val id = payload.nstr("id") ?: return
     val old = maps[collection][id] ?: return
-    if (kind != null && !old.bool("isDeleted")) {
-        adjustWallet(maps, old.nstr("walletId"), -txDelta(old, kind))
+    if (kind != null) {
+        if (!canMutateTx(origins, kind, id, op)) return
+        if (!old.bool("isDeleted")) {
+            adjustWallet(maps, old.nstr("walletId"), -txDelta(old, kind))
+        }
     }
     val updated = old.copyJson()
     updated.put("isDeleted", true)
@@ -250,7 +340,40 @@ private fun softDelete(maps: EntityMaps, collection: String, payload: JSONObject
     maps[collection][id] = updated
 }
 
-private fun applyOp(maps: EntityMaps, op: DataOp) {
+fun matchTransactionOriginOp(op: DataOp, kind: String, entityId: String): Boolean {
+    val payload = op.payload
+    return if (kind == "expense") {
+        when (op.type) {
+            "expense.create" -> payload.optJSONObject("entity")?.nstr("id") == entityId
+            "transfer" -> payload.optJSONObject("expense")?.nstr("id") == entityId
+            "debt.amortize", "goal.deposit" -> payload.nstr("expenseId") == entityId
+            else -> false
+        }
+    } else {
+        when (op.type) {
+            "income.create" -> payload.optJSONObject("entity")?.nstr("id") == entityId
+            "transfer" -> payload.optJSONObject("income")?.nstr("id") == entityId
+            else -> false
+        }
+    }
+}
+
+fun transactionOriginFromOps(
+    ops: List<DataOp>,
+    kind: String,
+    entityId: String
+): TransactionOriginInfo? {
+    val matches = ops.filter { matchTransactionOriginOp(it, kind, entityId) }
+    if (matches.isEmpty()) return null
+    val first = sortOps(matches).first()
+    return TransactionOriginInfo(
+        type = first.type,
+        actorProfileId = first.actorProfileId,
+        clientTs = first.clientTs
+    )
+}
+
+private fun applyOp(maps: EntityMaps, origins: TxOrigins, op: DataOp) {
     val payload = op.payload
     when (op.type) {
         "snapshot.merge" -> {
@@ -259,41 +382,52 @@ private fun applyOp(maps: EntityMaps, op: DataOp) {
                 for (raw in toList(collections.opt(collection))) {
                     val entity = normalizeEntity(raw, op) ?: continue
                     maps[collection][entity.str("id")] = entity
+                    if (collection == "expenses" || collection == "incomes") {
+                        val kind = if (collection == "expenses") "expense" else "income"
+                        val id = entity.str("id")
+                        origins.map(kind).remove(id)
+                        if (!op.actorProfileId.isNullOrBlank()) {
+                            recordOrigin(origins, kind, id, op, entity.bool("isTransfer"))
+                        }
+                    }
                 }
             }
         }
-        "system.reset" -> maps.clearAll()
-        "wallet.create" -> createEntity(maps, "wallets", payload.opt("wallet"), op)
-        "wallet.delete" -> softDelete(maps, "wallets", payload, op)
-        "expense.create" -> createTx(maps, "expense", payload.opt("entity"), op)
-        "income.create" -> createTx(maps, "income", payload.opt("entity"), op)
-        "expense.update" -> updateTx(maps, "expense", payload, op)
-        "income.update" -> updateTx(maps, "income", payload, op)
-        "expense.delete" -> softDelete(maps, "expenses", payload, op, "expense")
-        "income.delete" -> softDelete(maps, "incomes", payload, op, "income")
-        "transfer" -> {
-            createTx(maps, "expense", payload.opt("expense"), op)
-            createTx(maps, "income", payload.opt("income"), op)
+        "system.reset" -> {
+            maps.clearAll()
+            origins.clearAll()
         }
-        "debt.create" -> createEntity(maps, "debts", payload.opt("debt"), op)
+        "wallet.create" -> createEntity(maps, "wallets", payload.opt("wallet"), op)
+        "wallet.delete" -> softDelete(maps, origins, "wallets", payload, op)
+        "expense.create" -> createTx(maps, origins, "expense", withActorProfile(payload.opt("entity"), op), op)
+        "income.create" -> createTx(maps, origins, "income", withActorProfile(payload.opt("entity"), op), op)
+        "expense.update" -> updateTx(maps, origins, "expense", payload, op)
+        "income.update" -> updateTx(maps, origins, "income", payload, op)
+        "expense.delete" -> softDelete(maps, origins, "expenses", payload, op, "expense")
+        "income.delete" -> softDelete(maps, origins, "incomes", payload, op, "income")
+        "transfer" -> {
+            createTx(maps, origins, "expense", withActorProfile(payload.opt("expense"), op), op)
+            createTx(maps, origins, "income", withActorProfile(payload.opt("income"), op), op)
+        }
+        "debt.create" -> createEntity(maps, "debts", withActorProfile(payload.opt("debt"), op), op)
         "debt.update" -> updateEntity(maps, "debts", payload, op)
-        "debt.delete" -> softDelete(maps, "debts", payload, op)
-        "debt.amortize" -> applyAmortize(maps, payload, op)
-        "goal.create" -> createEntity(maps, "goals", payload.opt("goal"), op)
+        "debt.delete" -> softDelete(maps, origins, "debts", payload, op)
+        "debt.amortize" -> applyAmortize(maps, origins, payload, op)
+        "goal.create" -> createEntity(maps, "goals", withActorProfile(payload.opt("goal"), op), op)
         "goal.update" -> updateEntity(maps, "goals", payload, op)
-        "goal.delete" -> softDelete(maps, "goals", payload, op)
-        "goal.deposit" -> applyGoalDeposit(maps, payload, op)
-        "recurring.create" -> createEntity(maps, "recurrents", payload.opt("recurring"), op)
+        "goal.delete" -> softDelete(maps, origins, "goals", payload, op)
+        "goal.deposit" -> applyGoalDeposit(maps, origins, payload, op)
+        "recurring.create" -> createEntity(maps, "recurrents", withActorProfile(payload.opt("recurring"), op), op)
         "recurring.update" -> updateEntity(maps, "recurrents", payload, op)
-        "recurring.delete" -> softDelete(maps, "recurrents", payload, op)
-        "budget.create" -> createEntity(maps, "budgets", payload.opt("budget"), op)
+        "recurring.delete" -> softDelete(maps, origins, "recurrents", payload, op)
+        "budget.create" -> createEntity(maps, "budgets", withActorProfile(payload.opt("budget"), op), op)
         "budget.update" -> updateEntity(maps, "budgets", payload, op)
-        "budget.delete" -> softDelete(maps, "budgets", payload, op)
+        "budget.delete" -> softDelete(maps, origins, "budgets", payload, op)
         else -> Unit
     }
 }
 
-private fun applyAmortize(maps: EntityMaps, payload: JSONObject, op: DataOp) {
+private fun applyAmortize(maps: EntityMaps, origins: TxOrigins, payload: JSONObject, op: DataOp) {
     val amount = payload.dbl("amount")
     val debtId = payload.nstr("debtId") ?: ""
     if (amount <= 0.0 || debtId.isEmpty()) return
@@ -320,17 +454,17 @@ private fun applyAmortize(maps: EntityMaps, payload: JSONObject, op: DataOp) {
             "amount" to amount,
             "category" to "Outros",
             "timestamp" to timestamp,
-            "profileId" to payload.nstr("profileId"),
+            "profileId" to (op.actorProfileId ?: payload.nstr("profileId")),
             "walletId" to walletId,
             "isDeleted" to false,
             "updatedAt" to op.clientTs,
             "source" to op.source
         )
-        createTx(maps, "expense", expense, op)
+        createTx(maps, origins, "expense", expense, op)
     }
 }
 
-private fun applyGoalDeposit(maps: EntityMaps, payload: JSONObject, op: DataOp) {
+private fun applyGoalDeposit(maps: EntityMaps, origins: TxOrigins, payload: JSONObject, op: DataOp) {
     val amount = payload.dbl("amount")
     val goalId = payload.nstr("goalId") ?: ""
     if (amount <= 0.0 || goalId.isEmpty()) return
@@ -354,19 +488,20 @@ private fun applyGoalDeposit(maps: EntityMaps, payload: JSONObject, op: DataOp) 
             "amount" to amount,
             "category" to "Outros",
             "timestamp" to timestamp,
-            "profileId" to payload.nstr("profileId"),
+            "profileId" to (op.actorProfileId ?: payload.nstr("profileId")),
             "walletId" to walletId,
             "isDeleted" to false,
             "updatedAt" to op.clientTs,
             "source" to op.source
         )
-        createTx(maps, "expense", expense, op)
+        createTx(maps, origins, "expense", expense, op)
     }
 }
 
 fun project(ops: List<DataOp>): ProjectionState {
     val maps = EntityMaps()
-    for (op in sortOps(ops)) applyOp(maps, op)
+    val origins = TxOrigins()
+    for (op in sortOps(ops)) applyOp(maps, origins, op)
     return ProjectionState(
         expenses = maps.expenses.values.filter { !it.bool("isDeleted") }.sortedBy { it.str("id") }.map { it.toExpense() },
         incomes = maps.incomes.values.filter { !it.bool("isDeleted") }.sortedBy { it.str("id") }.map { it.toIncome() },

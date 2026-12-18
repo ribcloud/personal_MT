@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import mz.ribcloud.financasmt.data.model.Goal
 import mz.ribcloud.financasmt.data.model.Wallet
+import mz.ribcloud.financasmt.data.family.profileLabel
 import mz.ribcloud.financasmt.data.repo.Commands
 import mz.ribcloud.financasmt.ui.AppViewModel
 import mz.ribcloud.financasmt.ui.components.ConfirmDialog
@@ -38,6 +39,7 @@ import mz.ribcloud.financasmt.ui.components.FinancasCard
 import mz.ribcloud.financasmt.ui.components.FormDialog
 import mz.ribcloud.financasmt.ui.components.LabeledField
 import mz.ribcloud.financasmt.ui.components.PrimaryButton
+import mz.ribcloud.financasmt.ui.components.ProfileFilter
 import mz.ribcloud.financasmt.ui.components.ProgressBar
 import mz.ribcloud.financasmt.ui.components.SectionTitle
 import mz.ribcloud.financasmt.ui.components.formatDate
@@ -67,11 +69,12 @@ private fun goalDateInput(millis: Long): String =
 @Composable
 fun GoalsScreen(viewModel: AppViewModel) {
     val projection by viewModel.projection.collectAsStateWithLifecycle()
-    val user by viewModel.user.collectAsStateWithLifecycle()
+    val session by viewModel.session.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val uid = user?.uid
-    val goals = projection.goals
+    val uid = session.profile?.id
     val wallets = projection.wallets
+    var profileFilter by remember { mutableStateOf("all") }
+    val goals = if (profileFilter == "all") projection.goals else projection.goals.filter { it.profileId == profileFilter }
 
     var showDialog by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<String?>(null) }
@@ -123,6 +126,16 @@ fun GoalsScreen(viewModel: AppViewModel) {
             }
         }
 
+        item {
+            ProfileFilter(
+                profiles = session.profiles,
+                allowedActorProfileIds = session.allowedActorProfileIds,
+                selected = profileFilter,
+                onSelect = { profileFilter = it },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
         if (goals.isEmpty()) {
             item { EmptyState("Sem metas definidas.") }
         }
@@ -135,7 +148,7 @@ fun GoalsScreen(viewModel: AppViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(goal.title, color = TextPrimaryColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text("Data alvo: ${formatDate(goal.deadlineMillis)}", color = TextMutedColor, fontSize = 11.sp)
+                            Text("Data alvo: ${formatDate(goal.deadlineMillis)} · ${profileLabel(session.profiles, goal.profileId)}", color = TextMutedColor, fontSize = 11.sp)
                         }
                         IconButton(onClick = { openEdit(goal) }) {
                             Icon(Icons.Default.Edit, contentDescription = "Editar", tint = TextMutedColor)

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import mz.ribcloud.financasmt.data.model.RecurringTransaction
+import mz.ribcloud.financasmt.data.family.profileLabel
 import mz.ribcloud.financasmt.data.repo.Commands
 import mz.ribcloud.financasmt.ui.AppViewModel
 import mz.ribcloud.financasmt.ui.components.CATEGORY_OPTIONS
@@ -44,6 +45,7 @@ import mz.ribcloud.financasmt.ui.components.FinancasCard
 import mz.ribcloud.financasmt.ui.components.FormDialog
 import mz.ribcloud.financasmt.ui.components.LabeledField
 import mz.ribcloud.financasmt.ui.components.PrimaryButton
+import mz.ribcloud.financasmt.ui.components.ProfileFilter
 import mz.ribcloud.financasmt.ui.components.SectionTitle
 import mz.ribcloud.financasmt.ui.components.money
 import mz.ribcloud.financasmt.ui.theme.ExpensePink
@@ -57,11 +59,12 @@ private val RECURRENCE_TYPES = listOf("Semanal", "Mensal", "Anual")
 @Composable
 fun RecurrentsScreen(viewModel: AppViewModel) {
     val projection by viewModel.projection.collectAsStateWithLifecycle()
-    val user by viewModel.user.collectAsStateWithLifecycle()
+    val session by viewModel.session.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val uid = user?.uid
-    val recurrents = projection.recurrents
+    val uid = session.profile?.id
+    var profileFilter by remember { mutableStateOf("all") }
+    val recurrents = if (profileFilter == "all") projection.recurrents else projection.recurrents.filter { it.profileId == profileFilter }
 
     var showDialog by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<String?>(null) }
@@ -110,6 +113,16 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
             }
         }
 
+        item {
+            ProfileFilter(
+                profiles = session.profiles,
+                allowedActorProfileIds = session.allowedActorProfileIds,
+                selected = profileFilter,
+                onSelect = { profileFilter = it },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
         if (recurrents.isEmpty()) {
             item { EmptyState("Nenhum registo recorrente encontrado.") }
         }
@@ -120,7 +133,7 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
                     Column(Modifier.weight(1f)) {
                         Text(item.description, color = TextPrimaryColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         Text(
-                            "${if (item.isExpense) "Despesa" else "Receita"} · ${item.category} · ${item.recurrenceType}",
+                            "${if (item.isExpense) "Despesa" else "Receita"} · ${item.category} · ${item.recurrenceType} · ${profileLabel(session.profiles, item.profileId)}",
                             color = TextMutedColor,
                             fontSize = 11.sp
                         )

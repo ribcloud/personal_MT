@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import mz.ribcloud.financasmt.data.model.CategoryBudget
 import mz.ribcloud.financasmt.data.model.Expense
+import mz.ribcloud.financasmt.data.family.profileLabel
 import mz.ribcloud.financasmt.data.repo.Commands
 import mz.ribcloud.financasmt.ui.AppViewModel
 import mz.ribcloud.financasmt.ui.components.CATEGORY_OPTIONS
@@ -39,6 +40,7 @@ import mz.ribcloud.financasmt.ui.components.FinancasCard
 import mz.ribcloud.financasmt.ui.components.FormDialog
 import mz.ribcloud.financasmt.ui.components.LabeledField
 import mz.ribcloud.financasmt.ui.components.PrimaryButton
+import mz.ribcloud.financasmt.ui.components.ProfileFilter
 import mz.ribcloud.financasmt.ui.components.ProgressBar
 import mz.ribcloud.financasmt.ui.components.SectionTitle
 import mz.ribcloud.financasmt.ui.components.money
@@ -63,11 +65,12 @@ private fun currentMonthExpenses(expenses: List<Expense>, category: String): Dou
 @Composable
 fun BudgetsScreen(viewModel: AppViewModel) {
     val projection by viewModel.projection.collectAsStateWithLifecycle()
-    val user by viewModel.user.collectAsStateWithLifecycle()
+    val session by viewModel.session.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val uid = user?.uid
-    val budgets = projection.budgets
+    val uid = session.profile?.id
     val expenses = projection.expenses
+    var profileFilter by remember { mutableStateOf("all") }
+    val budgets = if (profileFilter == "all") projection.budgets else projection.budgets.filter { it.profileId == profileFilter }
 
     var showDialog by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<String?>(null) }
@@ -107,6 +110,16 @@ fun BudgetsScreen(viewModel: AppViewModel) {
             }
         }
 
+        item {
+            ProfileFilter(
+                profiles = session.profiles,
+                allowedActorProfileIds = session.allowedActorProfileIds,
+                selected = profileFilter,
+                onSelect = { profileFilter = it },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
         if (budgets.isEmpty()) {
             item { EmptyState("Sem orçamentos definidos.") }
         }
@@ -118,7 +131,10 @@ fun BudgetsScreen(viewModel: AppViewModel) {
             FinancasCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(budget.category, color = TextPrimaryColor, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            Text(budget.category, color = TextPrimaryColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(profileLabel(session.profiles, budget.profileId), color = TextMutedColor, fontSize = 11.sp)
+                        }
                         IconButton(onClick = { openEdit(budget) }) {
                             Icon(Icons.Default.Edit, contentDescription = "Editar", tint = TextMutedColor)
                         }
