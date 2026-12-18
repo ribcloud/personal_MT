@@ -462,7 +462,7 @@ class AuthRepository(private val context: Context) {
         } catch (_: Exception) {
         }
         try {
-            app.delete().await()
+            app.delete()
         } catch (_: Exception) {
         }
     }
