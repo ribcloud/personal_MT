@@ -15,7 +15,9 @@ function op(
   lamport: number,
   type: OpType,
   payload: Record<string, any>,
-  opId?: string
+  opId?: string,
+  actorProfileId: string | null = 'user-1',
+  actorRole: 'admin' | 'member' = 'member'
 ): DataOp {
   counter += 1;
   return {
@@ -27,6 +29,8 @@ function op(
     type,
     payload,
     source: 'web',
+    actorProfileId,
+    actorRole,
   };
 }
 
@@ -385,4 +389,238 @@ test('unknown op types are ignored without breaking the projection', () => {
     future,
   ]);
   assert.equal(state.wallets[0].currentBalance, 100);
+});
+
+test('only the authoring profile can edit or delete a transaction with a projection origin', () => {
+  const base = baseline({ wallets: [wallet('w1', 'Conta', 1000)] });
+  const create = op('device-a', 1, 'expense.create', { entity: expense('e1', 100, 'w1') });
+  const foreignEdit = op(
+    'device-b',
+    2,
+    'expense.update',
+    { id: 'e1', patch: { amount: 900 } },
+    undefined,
+    'user-2'
+  );
+  const foreignDelete = op(
+    'device-b',
+    3,
+    'expense.delete',
+    { id: 'e1' },
+    undefined,
+    'user-2'
+  );
+  const state = project([base, create, foreignEdit, foreignDelete]);
+  assert.equal(state.expenses.find((item) => item.id === 'e1')?.amount, 100);
+  assert.equal(state.expenses.find((item) => item.id === 'e1')?.isDeleted, false);
+  assert.equal(state.wallets[0].currentBalance, 900);
+});
+
+test('transaction edits and deletes expire after the 1 hour window', () => {
+  const base = baseline({ wallets: [wallet('w1', 'Conta', 1000)] });
+  const create = op('device-a', 1, 'expense.create', { entity: expense('e1', 100, 'w1') });
+  const inWindow = {
+    ...op('device-a', 2, 'expense.update', { id: 'e1', patch: { amount: 120 } }),
+    clientTs: create.clientTs + 60 * 60 * 1000,
+  };
+  const afterWindow = {
+    ...op('device-a', 3, 'expense.update', { id: 'e1', patch: { amount: 500 } }),
+    clientTs: create.clientTs + 60 * 60 * 1000 + 1,
+  };
+  const lateDelete = {
+    ...op('device-a', 4, 'expense.delete', { id: 'e1' }),
+    clientTs: create.clientTs + 2 * 60 * 60 * 1000,
+  };
+  const state = project([base, create, inWindow, afterWindow, lateDelete]);
+  const item = state.expenses.find((entry) => entry.id === 'e1');
+  assert.equal(item?.amount, 120);
+  assert.equal(item?.isDeleted, false);
+  assert.equal(state.wallets[0].currentBalance, 880);
+});
+
+test('transfers cannot be edited or deleted by members, even their author within the window', () => {
+  const base = baseline({
+    wallets: [wallet('w1', 'Origem', 500), wallet('w2', 'Destino', 100)],
+  });
+  const transfer = op('device-a', 1, 'transfer', {
+    expense: expense('t-out', 120, 'w1', {
+      category: 'Transferência',
+      isTransfer: true,
+    }),
+    income: income('t-in', 120, 'w2', {
+      category: 'Transferência',
+      isTransfer: true,
+    }),
+  });
+  const edit = op('device-a', 2, 'expense.update', { id: 't-out', patch: { amount: 10 } });
+  const remove = op('device-a', 3, 'expense.delete', { id: 't-out' });
+  const removeIncome = op('device-a', 4, 'income.delete', { id: 't-in' });
+  const state = project([base, transfer, edit, remove, removeIncome]);
+  assert.equal(state.expenses.find((item) => item.id === 't-out')?.amount, 120);
+  assert.equal(state.expenses.find((item) => item.id === 't-out')?.isDeleted, false);
+  assert.equal(state.incomes.find((item) => item.id === 't-in')?.isDeleted, false);
+  assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, 380);
+  assert.equal(state.wallets.find((w) => w.id === 'w2')?.currentBalance, 220);
+});
+
+test('snapshot.merge records editable origins only when actorProfileId is present', () => {
+  const seed = baseline({
+    wallets: [wallet('w1', 'Conta', 1000)],
+    expenses: [expense('legacy', 100, 'w1')],
+  });
+  const editLegacy = op('device-a', 1, 'expense.update', {
+    id: 'legacy',
+    patch: { amount: 400 },
+  });
+  const legacyState = project([seed, editLegacy]);
+  assert.equal(legacyState.expenses.find((item) => item.id === 'legacy')?.amount, 100);
+
+  const ownedSeed: DataOp = {
+    ...baseline(
+      { wallets: [wallet('w1', 'Conta', 1000)], expenses: [expense('imported', 100, 'w1')] },
+      'admin-device',
+      'owned-seed'
+    ),
+    clientTs: 1_700_000_000_000,
+    actorProfileId: 'admin-profile',
+  };
+  const foreignEdit = op(
+    'device-a',
+    1,
+    'expense.update',
+    { id: 'imported', patch: { amount: 400 } },
+    undefined,
+    'user-2'
+  );
+  const adminEdit = op(
+    'device-b',
+    2,
+    'expense.update',
+    { id: 'imported', patch: { amount: 250 } },
+    undefined,
+    'admin-profile'
+  );
+  const ownedState = project([ownedSeed, foreignEdit, adminEdit]);
+  assert.equal(ownedState.expenses.find((item) => item.id === 'imported')?.amount, 250);
+});
+
+test('only admin ops can edit or delete transfers, regardless of author or age', () => {
+  const base = baseline({
+    wallets: [wallet('w1', 'Origem', 500), wallet('w2', 'Destino', 100)],
+  });
+  const transfer = op('device-m', 1, 'transfer', {
+    expense: expense('t-out', 120, 'w1', {
+      category: 'Transferência',
+      isTransfer: true,
+    }),
+    income: income('t-in', 120, 'w2', {
+      category: 'Transferência',
+      isTransfer: true,
+    }),
+  });
+  const lateTs = transfer.clientTs + 5 * 60 * 60 * 1000;
+  const adminEdit: DataOp = {
+    ...op(
+      'device-admin',
+      2,
+      'expense.update',
+      { id: 't-out', patch: { amount: 200 } },
+      undefined,
+      'admin-profile',
+      'admin'
+    ),
+    clientTs: lateTs,
+  };
+  const adminDelete: DataOp = {
+    ...op(
+      'device-admin',
+      3,
+      'income.delete',
+      { id: 't-in' },
+      undefined,
+      'admin-profile',
+      'admin'
+    ),
+    clientTs: lateTs + 1,
+  };
+
+  const memberState = project([base, transfer, adminEdit, adminDelete].map((item) =>
+    item.opId === adminEdit.opId || item.opId === adminDelete.opId
+      ? { ...item, actorRole: 'member' as const }
+      : item
+  ));
+  assert.equal(memberState.expenses.find((e) => e.id === 't-out')?.amount, 120);
+  assert.equal(memberState.incomes.find((i) => i.id === 't-in')?.isDeleted, false);
+
+  const adminState = project([base, transfer, adminEdit, adminDelete]);
+  assert.equal(adminState.expenses.find((e) => e.id === 't-out')?.amount, 200);
+  assert.equal(adminState.incomes.find((i) => i.id === 't-in')?.isDeleted, true);
+  assert.equal(adminState.wallets.find((w) => w.id === 'w1')?.currentBalance, 300);
+  assert.equal(adminState.wallets.find((w) => w.id === 'w2')?.currentBalance, 100);
+});
+
+test('an admin op does not bypass ownership or the 1h window for normal transactions', () => {
+  const base = baseline({ wallets: [wallet('w1', 'Conta', 1000)] });
+  const create = op('device-a', 1, 'expense.create', { entity: expense('e1', 100, 'w1') });
+  const adminForeignEdit: DataOp = {
+    ...op(
+      'device-admin',
+      2,
+      'expense.update',
+      { id: 'e1', patch: { amount: 900 } },
+      undefined,
+      'admin-profile',
+      'admin'
+    ),
+    clientTs: create.clientTs + 10,
+  };
+  const adminOwnLateEdit: DataOp = {
+    ...op(
+      'device-admin',
+      3,
+      'expense.update',
+      { id: 'e1', patch: { amount: 900 } },
+      undefined,
+      'admin-profile',
+      'admin'
+    ),
+    clientTs: create.clientTs + 2 * 60 * 60 * 1000,
+  };
+  const state = project([base, create, adminForeignEdit, adminOwnLateEdit]);
+  assert.equal(state.expenses.find((e) => e.id === 'e1')?.amount, 100);
+});
+
+test('attribution is forced to the op actor and edit patches cannot change owner or transfer flag', () => {
+  const base = baseline({ wallets: [wallet('w1', 'Conta', 1000)] });
+  const create = op(
+    'device-b',
+    1,
+    'expense.create',
+    { entity: expense('e1', 100, 'w1', { profileId: 'forged-profile' }) },
+    undefined,
+    'user-2'
+  );
+  const edit = op(
+    'device-b',
+    2,
+    'expense.update',
+    {
+      id: 'e1',
+      patch: {
+        amount: 50,
+        profileId: 'forged-profile-2',
+        isTransfer: true,
+        isDeleted: true,
+      },
+    },
+    undefined,
+    'user-2'
+  );
+  const state = project([base, create, edit]);
+  const item = state.expenses.find((entry) => entry.id === 'e1');
+  assert.equal(item?.profileId, 'user-2');
+  assert.equal(item?.amount, 50);
+  assert.equal(item?.isTransfer, undefined);
+  assert.equal(item?.isDeleted, false);
+  assert.equal(state.wallets[0].currentBalance, 950);
 });

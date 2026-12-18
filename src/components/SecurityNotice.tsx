@@ -28,8 +28,8 @@ export function SecurityNotice() {
   const [open, setOpen] = useState(false);
 
   const findings = useMemo<SecurityFinding[]>(
-    () => getSecurityFindings({ emailVerified: currentUser?.emailVerified }),
-    [currentUser?.emailVerified]
+    () => getSecurityFindings(),
+    [currentUser?.uid]
   );
   const counts = countSevereFindings(findings);
 

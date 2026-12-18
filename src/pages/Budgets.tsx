@@ -19,7 +19,9 @@ const CATEGORY_OPTIONS = [
 ];
 
 export default function Budgets() {
-  const { currentUser, activeProfile } = useAuth();
+  const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
+  const [profileFilter, setProfileFilter] = useState('all');
+
   const [budgets, setBudgets] = useState<CategoryBudget[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   
@@ -28,6 +30,9 @@ export default function Budgets() {
   
   const [category, setCategory] = useState(CATEGORY_OPTIONS[0]);
   const [limitAmount, setLimitAmount] = useState('');
+  const profileMap = Object.fromEntries(profiles.map((p) => [p.id, p]));
+  const visibleBudgets = budgets.filter((b) => profileFilter === 'all' || b.profileId === profileFilter);
+  const filterProfiles = profiles.filter((p) => allowedActorProfileIds.includes(p.id));
 
   useEffect(() => {
     if (!currentUser) return;
@@ -92,16 +97,31 @@ export default function Budgets() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h1 className="text-2xl font-display font-bold text-text-primary">Orçamentos por Categoria</h1>
-        <Button onClick={() => setIsModalOpen(true)}>
-          <Plus className="w-5 h-5 mr-2" />
-          Novo Orçamento
-        </Button>
+        <div className="flex items-center gap-3">
+          <select
+            value={profileFilter}
+            onChange={(e) => setProfileFilter(e.target.value)}
+            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-primary"
+            aria-label="Filtrar orçamentos por perfil"
+          >
+            <option value="all">Todos os orçamentos visíveis</option>
+            {filterProfiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}{p.id === profile?.id ? ' (eu)' : ''}
+              </option>
+            ))}
+          </select>
+          <Button onClick={() => setIsModalOpen(true)}>
+            <Plus className="w-5 h-5 mr-2" />
+            Novo Orçamento
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {budgets.map((b) => {
+        {visibleBudgets.map((b) => {
           const currentSpent = getCurrentMonthExpenses(b.category);
           const progress = Math.min(100, Math.max(0, (currentSpent / b.limitAmount) * 100));
           const isOverLimit = currentSpent > b.limitAmount;
@@ -109,17 +129,18 @@ export default function Budgets() {
           return (
             <Card key={b.id} className={`p-6 border transition-all ${isOverLimit ? 'border-error shadow-[0_0_15px_rgba(239,68,68,0.1)]' : 'border-border-subtle hover:border-primary/50'}`}>
               <div className="flex justify-between items-start mb-4">
-                <h3 className="font-semibold text-lg text-text-primary">{b.category}</h3>
-                {activeProfile?.isAdmin && (
-                  <div className="flex gap-1.5">
-                    <button onClick={() => openEditModal(b)} className="p-1.5 text-text-muted hover:text-primary transition-colors">
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button onClick={() => handleDelete(b.id)} className="p-1.5 text-text-muted hover:text-error transition-colors">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                )}
+                <div>
+                  <h3 className="font-semibold text-lg text-text-primary">{b.category}</h3>
+                  <p className="text-xs text-text-muted">{profileMap[b.profileId || '']?.name || 'Sem perfil'}</p>
+                </div>
+                <div className="flex gap-1.5">
+                  <button onClick={() => openEditModal(b)} className="p-1.5 text-text-muted hover:text-primary transition-colors" title="Editar">
+                    <Edit2 className="w-4 h-4" />
+                  </button>
+                  <button onClick={() => handleDelete(b.id)} className="p-1.5 text-text-muted hover:text-error transition-colors" title="Apagar">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -146,7 +167,7 @@ export default function Budgets() {
           );
         })}
 
-        {budgets.length === 0 && (
+        {visibleBudgets.length === 0 && (
           <div className="col-span-full py-16 text-center">
             <PieChart className="w-16 h-16 text-text-muted mx-auto mb-4 opacity-50" />
             <h3 className="text-lg font-medium text-text-primary mb-1">Sem orçamentos definidos</h3>

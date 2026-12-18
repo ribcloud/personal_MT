@@ -5,7 +5,7 @@ import { getAuth } from "firebase/auth";
 // A configuração web do Firebase é pública por design. As variáveis de ambiente
 // permitem apontar para outro projeto; os valores abaixo mantêm o projeto atual
 // a funcionar enquanto a migração para .env é feita.
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyCtqrC6La8tkfxmFOqX-tsboyzECSh0_Zs",
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "personalfineceapp.firebaseapp.com",
   databaseURL:

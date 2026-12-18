@@ -2,63 +2,62 @@
   "rules": {
     ".read": false,
     ".write": false,
-    "users": {
+    "system": {
+      "family": {
+        ".read": true,
+        ".write": "auth != null && !data.exists()",
+        ".validate": "newData.hasChildren(['familyId', 'adminUid', 'createdAt']) && newData.child('familyId').val() === 'principal' && newData.child('adminUid').val() === auth.uid && newData.child('createdAt').isNumber()"
+      }
+    },
+    "userIndex": {
       "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
-        "ops": {
-          "$opId": {
-            ".write": "auth != null && auth.uid === $uid && !data.exists()",
-            "opId": {
-              ".validate": "newData.isString() && newData.val() === $opId"
-            },
-            "type": {
-              ".validate": "newData.isString() && newData.val().length <= 64"
-            },
-            "lamport": {
-              ".validate": "newData.isNumber() && newData.val() >= 0"
-            },
-            "clientTs": {
-              ".validate": "newData.isNumber()"
-            },
-            "deviceId": {
-              ".validate": "newData.isString() && newData.val().length <= 64"
-            },
-            "schemaVersion": {
-              ".validate": "newData.isNumber()"
-            }
-          }
-        },
+        ".read": "auth != null && (auth.uid === $uid || (auth != null && root.child('families/principal/members').child(auth.uid).child('role').val() === 'admin' && root.child('families/principal/members').child(auth.uid).child('active').val() === true))",
+        ".write": "auth != null && root.child('families/principal/members').child(auth.uid).child('role').val() === 'admin' && root.child('families/principal/members').child(auth.uid).child('active').val() === true",
+        ".validate": "newData.hasChildren(['familyId', 'profileId', 'role', 'active']) && newData.child('familyId').val() === 'principal' && newData.child('profileId').isString() && newData.child('active').isBoolean() && (newData.child('role').val() === 'admin' || newData.child('role').val() === 'member')"
+      }
+    },
+    "families": {
+      "principal": {
+        ".write": "auth != null && !data.exists() && root.child('system/family/adminUid').val() === auth.uid",
         "meta": {
-          "$key": {
-            ".write": "auth != null && auth.uid === $uid"
+          ".read": "auth != null && root.child('families/principal/members').child(auth.uid).child('active').val() === true",
+          ".write": "auth != null && root.child('families/principal/members').child(auth.uid).child('role').val() === 'admin' && root.child('families/principal/members').child(auth.uid).child('active').val() === true"
+        },
+        "members": {
+          ".read": "auth != null && root.child('families/principal/members').child(auth.uid).child('role').val() === 'admin' && root.child('families/principal/members').child(auth.uid).child('active').val() === true",
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && root.child('families/principal/members').child(auth.uid).child('role').val() === 'admin' && root.child('families/principal/members').child(auth.uid).child('active').val() === true"
           }
-        },
-        "expenses": {
-          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
-        },
-        "incomes": {
-          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
-        },
-        "wallets": {
-          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
-        },
-        "debts": {
-          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
-        },
-        "goals": {
-          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
-        },
-        "recurrents": {
-          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
-        },
-        "budgets": {
-          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
         },
         "profiles": {
-          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
+          ".read": "auth != null && root.child('families/principal/members').child(auth.uid).child('active').val() === true",
+          "$profileId": {
+            ".write": "auth != null && root.child('families/principal/members').child(auth.uid).child('role').val() === 'admin' && root.child('families/principal/members').child(auth.uid).child('active').val() === true"
+          }
         },
-        "remote_commands": {
-          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
+        "visibility": {
+          ".read": "auth != null && root.child('families/principal/members').child(auth.uid).child('role').val() === 'admin' && root.child('families/principal/members').child(auth.uid).child('active').val() === true",
+          "$profileId": {
+            ".read": "auth != null && root.child('families/principal/members').child(auth.uid).child('active').val() === true && (root.child('families/principal/members').child(auth.uid).child('role').val() === 'admin' || root.child('families/principal/members').child(auth.uid).child('profileId').val() === $profileId)",
+            ".write": "auth != null && root.child('families/principal/members').child(auth.uid).child('role').val() === 'admin' && root.child('families/principal/members').child(auth.uid).child('active').val() === true"
+          }
+        },
+        "configOps": {
+          ".read": "auth != null && root.child('families/principal/members').child(auth.uid).child('active').val() === true",
+          "$opId": {
+            ".write": "auth != null && root.child('families/principal/members').child(auth.uid).child('role').val() === 'admin' && root.child('families/principal/members').child(auth.uid).child('active').val() === true && !data.exists()",
+            ".validate": "newData.hasChildren(['opId', 'deviceId', 'lamport', 'clientTs', 'schemaVersion', 'type', 'payload', 'actorProfileId', 'actorRole']) && newData.child('opId').val() === $opId && newData.child('actorProfileId').val() === root.child('families/principal/members').child(auth.uid).child('profileId').val() && newData.child('actorRole').val() === root.child('families/principal/members').child(auth.uid).child('role').val() && newData.child('lamport').isNumber() && newData.child('clientTs').isNumber() && newData.child('schemaVersion').isNumber() && newData.child('deviceId').isString() && (newData.child('type').val() === 'wallet.create' || newData.child('type').val() === 'wallet.delete' || newData.child('type').val() === 'system.reset' || newData.child('type').val() === 'snapshot.merge')"
+          }
+        },
+        "ops": {
+          "$actorProfileId": {
+            ".read": "auth != null && root.child('families/principal/members').child(auth.uid).child('active').val() === true && (root.child('families/principal/members').child(auth.uid).child('role').val() === 'admin' || root.child('families/principal/members').child(auth.uid).child('profileId').val() === $actorProfileId || (root.child('families/principal/profiles').child($actorProfileId).child('deleted').val() !== true && (root.child('families/principal/visibility').child(root.child('families/principal/members').child(auth.uid).child('profileId').val()).child('mode').val() === 'all' || root.child('families/principal/visibility').child(root.child('families/principal/members').child(auth.uid).child('profileId').val()).child('profileIds').child($actorProfileId).val() === true)))",
+            "$opId": {
+              ".write": "auth != null && root.child('families/principal/members').child(auth.uid).child('active').val() === true && root.child('families/principal/members').child(auth.uid).child('profileId').val() === $actorProfileId && !data.exists()",
+              ".validate": "newData.hasChildren(['opId', 'deviceId', 'lamport', 'clientTs', 'schemaVersion', 'type', 'payload', 'actorProfileId', 'actorRole']) && newData.child('opId').val() === $opId && newData.child('actorProfileId').val() === $actorProfileId && newData.child('actorRole').val() === root.child('families/principal/members').child(auth.uid).child('role').val() && newData.child('lamport').isNumber() && newData.child('clientTs').isNumber() && newData.child('schemaVersion').isNumber() && newData.child('deviceId').isString() && (newData.child('type').val() === 'expense.create' || newData.child('type').val() === 'expense.update' || newData.child('type').val() === 'expense.delete' || newData.child('type').val() === 'income.create' || newData.child('type').val() === 'income.update' || newData.child('type').val() === 'income.delete' || newData.child('type').val() === 'transfer' || newData.child('type').val() === 'debt.create' || newData.child('type').val() === 'debt.update' || newData.child('type').val() === 'debt.delete' || newData.child('type').val() === 'debt.amortize' || newData.child('type').val() === 'goal.create' || newData.child('type').val() === 'goal.update' || newData.child('type').val() === 'goal.delete' || newData.child('type').val() === 'goal.deposit' || newData.child('type').val() === 'recurring.create' || newData.child('type').val() === 'recurring.update' || newData.child('type').val() === 'recurring.delete' || newData.child('type').val() === 'budget.create' || newData.child('type').val() === 'budget.update' || newData.child('type').val() === 'budget.delete')"
+            }
+          }
         }
       }
     }

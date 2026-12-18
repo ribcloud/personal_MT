@@ -1,19 +1,42 @@
 # Sync offline-first — contrato de operações (web + Android)
 
-Este documento é o contrato que a app Android (Kotlin/Compose) tem de implementar
-para convergir com a web. A implementação de referência está em `src/lib/ops.ts`
-e os vetores de teste em `tests/ops.test.ts`.
+Este documento é o contrato do modelo familiar offline-first. A implementação
+de referência está em `src/lib/ops.ts`, `src/lib/sync.ts` e
+`src/lib/family-utils.ts`; os vetores de teste estão em `tests/ops.test.ts` e
+`tests/family-utils.test.ts`.
 
-## 1. Modelo
+## 1. Modelo de família
 
-- **Fonte de verdade:** ops imutáveis em `users/{uid}/ops/{opId}`.
-- **Nunca** se escreve em coleções inteiras (`expenses`, `wallets`, ...). Esses
-  nós são legado só-de-leitura (migração) e não voltam a ser escritos.
-- **Regras RTDB:** cada op só pode ser criada uma vez (`!data.exists()`) e só
-  pelo dono (`auth.uid === $uid`). Regras em `database.rules.json`.
-- **Estado da UI** = projeção determinística de todas as ops (`project(ops)`).
-  Saldos (`currentBalance`), `paidAmount` e `currentAmount` não são campos
-  sincronizados; são derivados.
+- **Família única:** `families/principal`. O marcador público
+  `system/family = { familyId, adminUid, createdAt }` indica que a app já foi
+  configurada e bloqueia um segundo bootstrap.
+- **Perfis desacoplados do Firebase Auth:** `profiles/{profileId}` guarda
+  `name`, `username`, `role`, `active`, `deleted`; `members/{uid}` mapeia o uid
+  Firebase para `profileId`; `userIndex/{uid}` resolve o login e o estado ativo.
+- **Credenciais:** o administrador cria os utilizadores no Firebase Auth com
+  e-mail sintético `username@familia.financasmt.app` através de uma app
+  secundária temporária (sem perder a sessão de admin). Reemitir credenciais
+  cria um novo utilizador Firebase e reaponta o mesmo `profileId` para o novo
+  uid; o utilizador antigo fica sem `userIndex` e sem acesso.
+- **Visibilidade:** definida pelo administrador em `visibility/{profileId}`:
+  `{ mode: 'all' | 'restricted', profileIds: { [otherProfileId]: true } }`.
+  O admin vê todos os perfis; cada membro vê sempre os seus registos e os
+  perfis autorizados. As regras RTDB aplicam esta visibilidade na leitura de
+  `ops/{actorProfileId}`.
+
+## 2. Operações append-only
+
+- **Config/admin:** `families/principal/configOps/{opId}` — `wallet.create`,
+  `wallet.delete`, `system.reset`, `snapshot.merge`. Só o admin escreve.
+- **Membros:** `families/principal/ops/{actorProfileId}/{opId}` — restantes
+  tipos. O caminho tem de corresponder ao `actorProfileId` da sessão.
+- **Regras RTDB (`database.rules.json`):** escrita apenas com `!data.exists()`
+  (write-once), `actorProfileId`/`actorRole` validados contra
+  `members/{auth.uid}`, tipos permitidos por caminho, leitura filtrada por
+  visibilidade. O nó legado `users/{uid}` fica bloqueado.
+- **Estado da UI** = projeção determinística de todas as ops visíveis
+  (`project(ops)`). Saldos (`currentBalance`), `paidAmount` e `currentAmount`
+  nunca são sincronizados; são derivados.
 
 ### Op
 
@@ -26,47 +49,62 @@ e os vetores de teste em `tests/ops.test.ts`.
   "schemaVersion": 2,
   "type": "expense.create",
   "payload": {},
-  "source": "web"
+  "source": "web",
+  "actorProfileId": "uuid-do-perfil",
+  "actorRole": "admin"
 }
 ```
 
 Ordenação total: `lamport`, depois `deviceId`, depois `opId`. Ops duplicadas
-(retry com o mesmo `opId`) são aplicadas uma única vez.
+(retry com o mesmo `opId`) são aplicadas uma única vez. `actorRole` é validado
+pelas regras contra o papel real em `members/{auth.uid}/role`.
 
 ### Lamport
 
 O dispositivo guarda `lamport` local (persistido). Cada op nova usa
 `lamport = local + 1`; ao receber uma op remota, `local = max(local, op.lamport)`.
-A op de baseline usa `lamport = 0`.
+A op de baseline/import usa `lamport = 0` (ou o valor indicado).
 
-## 2. Tipos de operação e payload
+## 3. Tipos de operação e payload
 
 | type | payload | efeito na projeção |
 |---|---|---|
-| `snapshot.merge` | `{ collections: { expenses?: [], incomes?: [], wallets?: [], debts?: [], goals?: [], recurrents?: [], budgets?: [] } }` | Faz upsert das entidades por `id` **sem** recalcular saldos (baseline/import) |
-| `system.reset` | `{}` | Limpa todas as coleções; ops seguintes aplicam-se normalmente |
-| `wallet.create` | `{ wallet }` | Upsert da carteira |
-| `wallet.delete` | `{ id }` | `isDeleted = true` |
-| `expense.create` / `income.create` | `{ entity }` | Upsert da transação e ajuste da carteira: despesa `-amount`, receita `+amount` (se `walletId` e não apagada) |
-| `expense.update` / `income.update` | `{ id, patch }` | Reverte o efeito da entidade atual, aplica `{...atual, ...patch}`, aplica o novo efeito |
-| `expense.delete` / `income.delete` | `{ id }` | `isDeleted = true` e reverte o efeito na carteira |
-| `transfer` | `{ expense, income }` | Cria as duas transações espelho (categoria `Transferência`, `isTransfer: true`) e ajusta as duas carteiras |
-| `debt.create` / `debt.update` / `debt.delete` | `{ debt }` / `{ id, patch }` / `{ id }` | Upsert / patch / soft delete |
-| `debt.amortize` | `{ debtId, amount, walletId, expenseId, title, profileId, timestamp }` | `debt.paidAmount += amount`, `isCompleted = paid >= total`; se `walletId`: carteira `-amount` e cria despesa `"Amortização de Dívida: {title}"` (`Outros`) |
-| `goal.create` / `goal.update` / `goal.delete` | `{ goal }` / `{ id, patch }` / `{ id }` | Upsert / patch / soft delete |
-| `goal.deposit` | `{ goalId, amount, walletId, expenseId, title, profileId, timestamp }` | `goal.currentAmount = max(0, atual + amount)`; se `walletId`: carteira `-amount` e cria despesa `"Depósito para Objetivo: {title}"` (`Outros`) |
-| `recurring.create` / `recurring.update` / `recurring.delete` | `{ recurring }` / `{ id, patch }` / `{ id }` | Coleção `recurrents` |
-| `budget.create` / `budget.update` / `budget.delete` | `{ budget }` / `{ id, patch }` / `{ id }` | Coleção `budgets` |
+| `snapshot.merge` | `{ collections: { expenses?: [], incomes?: [], wallets?: [], debts?: [], goals?: [], recurrents?: [], budgets?: [] } }` | Upsert de entidades por `id` sem recalcular saldos; origens de transações só são registadas se a op tiver `actorProfileId` |
+| `system.reset` | `{ resetAt }` | Limpa todas as coleções e origens; ops anteriores ao reset são descartadas/pruned |
+| `wallet.create` | `{ wallet }` | Upsert da carteira (admin) |
+| `wallet.delete` | `{ id }` | `isDeleted = true` (admin) |
+| `expense.create` / `income.create` | `{ entity }` | Cria a transação (atribuída ao `actorProfileId` da op) e ajusta a carteira: despesa `-amount`, receita `+amount` |
+| `expense.update` / `income.update` | `{ id, patch }` | Só aplica se a origem existir, for do mesmo `actorProfileId`, não for transferência e `clientTs - origem.clientTs <= 1h`. Patch limita-se a `description/amount/category/timestamp/walletId` |
+| `expense.delete` / `income.delete` | `{ id }` | Mesmas condições de edição; `isDeleted = true` e reverte o efeito na carteira |
+| `transfer` | `{ expense, income }` | Cria as duas pernas espelho (`isTransfer: true`, categoria `Transferência`) atribuídas ao autor e ajusta as duas carteiras. Membros não podem editar/apagar; só ops com `actorRole: 'admin'` podem |
+| `debt.create` / `debt.update` / `debt.delete` | `{ debt }` / `{ id, patch }` / `{ id }` | Upsert / patch / soft delete (todos os membros) |
+| `debt.amortize` | `{ debtId, amount, walletId, expenseId, title, timestamp }` | `paidAmount += amount`; se `walletId`, carteira `-amount` e cria despesa `"Amortização de Dívida: {title}"` atribuída ao autor |
+| `goal.create` / `goal.update` / `goal.delete` | `{ goal }` / `{ id, patch }` / `{ id }` | Upsert / patch / soft delete (todos os membros) |
+| `goal.deposit` | `{ goalId, amount, walletId, expenseId, title, timestamp }` | `currentAmount += amount`; se `walletId`, carteira `-amount` e cria despesa `"Depósito para Objetivo: {title}"` atribuída ao autor |
+| `recurring.create` / `recurring.update` / `recurring.delete` | `{ recurring }` / `{ id, patch }` / `{ id }` | Coleção `recurrents` (todos os membros) |
+| `budget.create` / `budget.update` / `budget.delete` | `{ budget }` / `{ id, patch }` / `{ id }` | Coleção `budgets` (todos os membros) |
 
-`profileId` é `uid` da conta ou `null`.
+Regras de atribuição e edição:
+
+- Criações de transações, transferências, dívidas, objetivos, recorrências e
+  orçamentos ficam sempre com `profileId = op.actorProfileId` (o cliente não
+  escolhe o titular). Em `snapshot.merge`, as entidades mantêm o `profileId` do
+  ficheiro.
+- Updates não alteram `profileId`, `isTransfer` nem `isDeleted`.
+- Transações: o autor só edita/apaga dentro de 1 hora; transferências só podem
+  ser editadas/apagadas por ops de administrador (`actorRole === 'admin'`), sem
+  limite de tempo.
+- Como as regras RTDB não conseguem inspecionar o estado projetado de uma
+  entidade arbitrária, o limite de 1 hora e a autoria são garantidos na
+  projeção e na camada de API/UI; as regras garantem o caminho do ator,
+  `actorRole`, tipos permitidos, write-once e visibilidade.
 
 ### Regra de ouro para edições concorrentes
 
 O delta de uma edição é calculado contra a entidade **já projetada** no momento
-em que a op é aplicada, não contra os valores antigos capturados pelo dispositivo
-que editou. Assim, duas edições offline da mesma despesa convergem para a versão
-da op que fica por último na ordem total, e o saldo da carteira corresponde
-sempre a essa versão.
+em que a op é aplicada, não contra valores antigos capturados pelo dispositivo.
+Duas edições offline da mesma despesa convergem para a versão da op que fica
+por último na ordem total, e o saldo corresponde sempre a essa versão.
 
 ```text
 base: carteira 1000, despesa E = 100 (carteira 900)
@@ -75,53 +113,55 @@ B (lamport 2, deviceId maior): E.amount = 200
   projeção: reverte 150 (+150) e aplica 200 (-200) -> carteira 800
 ```
 
-## 3. Persistência local
+## 4. Persistência local e listeners
 
-- **Web:** IndexedDB (`financas-mt-local`, stores `ops` e `meta`; fallback
-  `localStorage`). Cada op tem `{ op, synced }`. O outbox são as ops com
-  `synced = false`.
-- **Android (a implementar):** Room com tabelas equivalentes (`ops`, `meta`) +
-  projeção em memória/StateFlow. O outbox é enviado por `WorkManager` e ao
-  recuperar ligação.
+- **Web:** IndexedDB `financas-mt-local` (stores `ops`/`meta`, fallback
+  `localStorage`), com scope durável `${familyId}::${profileId}`. Cada op tem
+  `{ op, synced }`; o outbox são as ops com `synced = false`.
+- **Android (a portar após aprovação web):** Room com tabelas equivalentes e
+  scope por família/perfil + projeção em StateFlow.
 
 Fluxo:
-1. Comando do utilizador → cria op local (`synced = false`) e persiste antes de
-   atualizar a UI (otimista).
-2. Se `online`, envia `set(users/{uid}/ops/{opId}, op)` por ordem de `lamport`;
-   sucesso → `synced = true`. Se a regra write-once recusar porque a op já existe
-   no servidor, também conta como sincronizada.
-3. `onChildAdded(users/{uid}/ops)` recebe ops de outros dispositivos; se o
-   `opId` já existir localmente, ignora; senão guarda com `synced = true`.
-4. Recalcular `project(ops)` e notificar a UI.
-
-## 4. Migração do legado (v1 → v2)
-
-- No primeiro arranque (online), se `users/{uid}/meta/opsMigratedAt` não existir:
-  ler as coleções legadas, criar **uma** op `snapshot.merge` com `lamport = 0` e
-  gravar `meta/opsMigratedAt`.
-- Se já existirem ops em `users/{uid}/ops`, não criar baseline (outro
-  dispositivo já migrou).
-- Offline, a web semeia um baseline a partir da cache legada em `localStorage`
-  (`financas_local_{uid}_{coleção}`); quando o servidor fica disponível, esse
-  baseline não sincronizado é substituído pelo snapshot remoto autoritativo.
-- `system.reset` limpa as coleções legadas e mantém `opsMigratedAt`, para que a
-  migração não volte a importar dados antigos.
+1. Sessão resolvida (`userIndex`, perfil ativo, `profiles`, `meta`,
+   `visibility`) → `setSyncSession({ uid, familyId, profileId, role,
+   allowedActorProfileIds })`. A UI só monta depois da sessão de sync estar
+   aplicada.
+2. Comando → op local (`synced = false`, `actorProfileId`, `actorRole`) e
+   persistência antes de atualizar a UI (otimista).
+3. Online → `set(families/.../path, op)` por ordem de `lamport`; sucesso →
+   `synced = true`. Se a regra write-once recusar porque a op já existe, conta
+   como sincronizada.
+4. Listeners `onChildAdded` em `configOps` e `ops/{actor}` para os atores
+   permitidos. Ao mudar a visibilidade, o runtime remove da memória/store as ops
+   de atores deixados de autorizar e liga/desliga listeners.
+5. `system.reset`: as ops anteriores ao reset são rejeitadas/pruned no ingest e
+   removidas do store local; o reset continua a ser uma op append-only.
 
 ## 5. Exportar / importar / reset
 
-- **Exportar:** projeção atual sem tombstones, `version: 2`, mesmas chaves de
-  coleção (compatível com backups v1).
-- **Importar:** uma op `snapshot.merge` com as entidades do ficheiro; ids iguais
-  ficam com os dados importados.
-- **Reset:** uma op `system.reset` + remoção dos nós legados; requer
-  reautenticação na UI.
+- **Exportar (qualquer membro):** projeção atual visível sem tombstones,
+  `version: 2`.
+- **Importar (só admin):** uma op `snapshot.merge` em `configOps`; ids iguais
+  ficam com os dados importados e `profileId` é reescrito para o perfil do admin.
+- **Reset (só admin):** op `system.reset` em `configOps` + limpeza local das
+  ops anteriores; perfis e credenciais mantêm-se.
 
-## 6. Checklist de paridade Android
+## 6. Checklist de paridade Android (após aprovação web)
 
-- [ ] Mesmos `type`/payloads e mesma projeção (portar `ops.ts` para Kotlin).
-- [ ] Ordenação `(lamport, deviceId, opId)` e dedupe por `opId`.
-- [ ] `lamport` e `deviceId` persistidos.
-- [ ] Outbox durável + envio por ordem + retry idempotente.
-- [ ] Escrita `set` apenas em `users/{uid}/ops/{opId}` (nunca coleções inteiras).
-- [ ] Testes com os mesmos cenários de `tests/ops.test.ts` (incluindo o
-      exemplo das duas edições concorrentes).
+- [ ] Login por username → e-mail sintético; bootstrap inicial só quando
+      `system/family` não existe.
+- [ ] Resolução de sessão por `userIndex` + `members` + `profiles` + `visibility`;
+      sign-out e erro de acesso para perfis inativos/apagados.
+- [ ] Scope Room `${familyId}::${profileId}` e caminhos RTDB
+      `families/principal/configOps` e `ops/{actorProfileId}`; `actorProfileId`
+      e `actorRole` em todas as ops.
+- [ ] Projeção com origens de transações: autoria + janela de 1h + bloqueio de
+      transferências para membros + exceção admin para transferências.
+- [ ] Ecrã de administração: criar/renomear/desativar/apagar/reemitir perfis,
+      visibilidade por perfil, backup/import/reset.
+- [ ] Carteiras só editáveis pelo admin; Transações com atribuição de perfil,
+      filtro de perfis visíveis e botões editar/apagar condicionados.
+- [ ] Dashboard com filtro por perfil visível.
+- [ ] Aviso/checklist de segurança visível na Conta.
+- [ ] Atualização in-app: release v1.1.0 por cima de v1.0.1 sem perder sessão
+      nem dados locais.

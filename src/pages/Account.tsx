@@ -1,161 +1,353 @@
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  EmailAuthProvider,
-  reauthenticateWithCredential,
-  sendEmailVerification,
-  sendPasswordResetEmail,
-  signOut,
-} from 'firebase/auth';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { signOut } from 'firebase/auth';
+import { onValue, ref } from 'firebase/database';
 import {
   AlertTriangle,
   CheckCircle2,
   Download,
-  History,
+  Eye,
+  KeyRound,
   LogOut,
-  MailCheck,
+  Pencil,
+  Plus,
+  RefreshCw,
   ShieldCheck,
+  Trash2,
   Upload,
-  UserCircle,
+  UserCog,
+  Users,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { Card, Button } from '../components/ui';
-import { auth } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 import {
   exportUserData,
-  filterUserDataByProfile,
-  getLegacyProfiles,
   importUserData,
   resetDatabase,
-  type LegacyProfile,
 } from '../lib/api';
+import {
+  FAMILY_ID,
+  normalizeVisibility,
+  profileLabel,
+  profilesById,
+  visibilitySummary,
+  type FamilyProfile,
+  type FamilyVisibility,
+} from '../lib/family-utils';
+import {
+  createFamilyProfile,
+  deleteFamilyProfile,
+  reissueFamilyCredentials,
+  renameFamilyProfile,
+  setFamilyProfileActive,
+  setProfileVisibility,
+  translateFamilyError,
+} from '../lib/family-service';
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Ocorreu um erro inesperado.';
+  return translateFamilyError(error).message;
 }
 
-export default function Account() {
-  const { currentUser, activeProfile, updateAccountName } = useAuth();
-  const [name, setName] = useState(activeProfile?.name ?? '');
-  const [nameLoading, setNameLoading] = useState(false);
-  const [nameMessage, setNameMessage] = useState('');
-  const [nameError, setNameError] = useState('');
-
-  const [securityLoading, setSecurityLoading] = useState(false);
-  const [securityMessage, setSecurityMessage] = useState('');
-  const [securityError, setSecurityError] = useState('');
-  const [verified, setVerified] = useState(currentUser?.emailVerified ?? false);
-
-  const [dataLoading, setDataLoading] = useState(false);
-  const [dataMessage, setDataMessage] = useState('');
-  const [dataError, setDataError] = useState('');
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const [legacyProfiles, setLegacyProfiles] = useState<LegacyProfile[]>([]);
-  const [legacyProfileId, setLegacyProfileId] = useState('__none__');
-  const [migrationLoading, setMigrationLoading] = useState(false);
-  const [migrationMessage, setMigrationMessage] = useState('');
-  const [migrationError, setMigrationError] = useState('');
-
-  const [isResetOpen, setIsResetOpen] = useState(false);
-  const [resetPassword, setResetPassword] = useState('');
-  const [resetConfirmation, setResetConfirmation] = useState('');
-  const [resetLoading, setResetLoading] = useState(false);
-  const [resetError, setResetError] = useState('');
-
-  const email = currentUser?.email ?? '';
-
-  useEffect(() => {
-    if (!currentUser) {
-      setLegacyProfiles([]);
-      return;
-    }
-
-    let cancelled = false;
-    void getLegacyProfiles(currentUser.uid)
-      .then((profiles) => {
-        if (cancelled) return;
-        setLegacyProfiles(profiles);
-        if (profiles.length > 0) setLegacyProfileId(profiles[0].id);
-      })
-      .catch((error) => {
-        // A missing/denied legacy node is not fatal; new accounts won't have it.
-        console.warn('Could not read legacy profiles:', error);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUser]);
-  const initials = (activeProfile?.name || email || 'U')
+function initialsOf(name: string): string {
+  return (name || 'U')
     .split(/\s+/)
     .map((part) => part[0])
     .filter(Boolean)
     .slice(0, 2)
     .join('')
     .toUpperCase();
+}
 
-  const handleSaveName = async (e: React.FormEvent) => {
+function VisibilityEditor({
+  target,
+  profiles,
+  value,
+  actorProfileId,
+}: {
+  target: FamilyProfile;
+  profiles: FamilyProfile[];
+  value: FamilyVisibility;
+  actorProfileId: string;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const candidates = profiles.filter((item) => item.id !== target.id && !item.deleted);
+  const selectedIds = Object.entries(value.profileIds ?? {})
+    .filter(([, checked]) => checked === true)
+    .map(([id]) => id);
+
+  const apply = async (mode: 'all' | 'restricted', ids: string[]) => {
+    setSaving(true);
+    setError('');
+    try {
+      await setProfileVisibility(target.id, mode, ids, actorProfileId);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggle = (profileId: string) => {
+    const next = new Set(selectedIds);
+    if (next.has(profileId)) next.delete(profileId);
+    else next.add(profileId);
+    void apply('restricted', [...next]);
+  };
+
+  return (
+    <div className="mt-3 pt-3 border-t border-[#1D203D] space-y-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#94A3B8] uppercase tracking-wide">
+          <Eye className="w-3.5 h-3.5 text-primary" />
+          Visibilidade
+        </span>
+        <select
+          value={value.mode}
+          disabled={saving}
+          onChange={(e) => {
+            const mode = e.target.value === 'all' ? 'all' : 'restricted';
+            void apply(mode, mode === 'restricted' ? selectedIds : []);
+          }}
+          className="bg-[#1B1D39] border border-[#1D203D] rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#7E3FF2]"
+          aria-label={`Visibilidade de ${target.name}`}
+        >
+          <option value="restricted">Apenas perfis selecionados</option>
+          <option value="all">Toda a família</option>
+        </select>
+        {saving && <span className="text-[11px] text-[#94A3B8]">A guardar...</span>}
+      </div>
+      {value.mode === 'restricted' && (
+        <div className="flex flex-wrap gap-2">
+          {candidates.length === 0 ? (
+            <span className="text-xs text-[#94A3B8]">Ainda não há outros perfis.</span>
+          ) : (
+            candidates.map((item) => {
+              const checked = selectedIds.includes(item.id);
+              return (
+                <label
+                  key={item.id}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs cursor-pointer transition-colors ${
+                    checked
+                      ? 'border-[#7E3FF2]/50 bg-[#7E3FF2]/20 text-white'
+                      : 'border-[#1D203D] bg-[#1B1D39] text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={saving}
+                    onChange={() => toggle(item.id)}
+                    className="accent-[#7E3FF2]"
+                  />
+                  {item.name}
+                  {item.role === 'admin' ? ' (admin)' : ''}
+                </label>
+              );
+            })
+          )}
+        </div>
+      )}
+      <p className="text-[11px] text-[#94A3B8]">
+        Os registos do próprio perfil são sempre visíveis. O administrador vê toda a família.
+      </p>
+      {error && <p className="text-xs text-error">{error}</p>}
+    </div>
+  );
+}
+
+export default function Account() {
+  const {
+    currentUser,
+    profile,
+    profiles,
+    isAdmin,
+    viewerProfileId,
+    allowedActorProfileIds,
+    visibility,
+    familyName,
+  } = useAuth();
+
+  const [allVisibility, setAllVisibility] = useState<Record<string, FamilyVisibility>>({});
+  const [pageMessage, setPageMessage] = useState('');
+  const [pageError, setPageError] = useState('');
+
+  // Create profile modal
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newUsername, setNewUsername] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newConfirm, setNewConfirm] = useState('');
+  const [createError, setCreateError] = useState('');
+  const [createLoading, setCreateLoading] = useState(false);
+
+  // Rename inline
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [rowError, setRowError] = useState('');
+
+  // Reissue credentials modal
+  const [reissueProfile, setReissueProfile] = useState<FamilyProfile | null>(null);
+  const [reissueName, setReissueName] = useState('');
+  const [reissueUsername, setReissueUsername] = useState('');
+  const [reissuePassword, setReissuePassword] = useState('');
+  const [reissueConfirm, setReissueConfirm] = useState('');
+  const [reissueError, setReissueError] = useState('');
+  const [reissueLoading, setReissueLoading] = useState(false);
+
+  // Backup / reset
+  const [dataLoading, setDataLoading] = useState(false);
+  const [dataMessage, setDataMessage] = useState('');
+  const [dataError, setDataError] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetConfirmation, setResetConfirmation] = useState('');
+  const [resetError, setResetError] = useState('');
+  const [resetLoading, setResetLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    const unsubscribe = onValue(ref(db, `families/${FAMILY_ID}/visibility`), (snapshot) => {
+      const raw = snapshot.val();
+      const map: Record<string, FamilyVisibility> = {};
+      if (raw && typeof raw === 'object') {
+        for (const [id, value] of Object.entries(raw)) {
+          map[id] = normalizeVisibility(value);
+        }
+      }
+      setAllVisibility(map);
+    });
+    return unsubscribe;
+  }, [isAdmin]);
+
+  const profileMap = useMemo(() => profilesById(profiles), [profiles]);
+  const activeProfiles = profiles.filter((item) => !item.deleted);
+  const visibleProfiles = activeProfiles.filter((item) =>
+    allowedActorProfileIds.includes(item.id)
+  );
+
+  const openCreate = () => {
+    setNewName('');
+    setNewUsername('');
+    setNewPassword('');
+    setNewConfirm('');
+    setCreateError('');
+    setCreateOpen(true);
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    setNameError('');
-    setNameMessage('');
-    setNameLoading(true);
-    try {
-      await updateAccountName(name);
-      setNameMessage('Nome atualizado com sucesso.');
-    } catch (error) {
-      setNameError(errorMessage(error));
-    } finally {
-      setNameLoading(false);
-    }
-  };
-
-  const handleSendVerification = async () => {
-    setSecurityError('');
-    setSecurityMessage('');
-    setSecurityLoading(true);
-    try {
-      if (!auth.currentUser) throw new Error('Sessão expirada. Inicie sessão novamente.');
-      await sendEmailVerification(auth.currentUser);
-      setSecurityMessage('E-mail de verificação enviado. Verifique a caixa de entrada e o spam.');
-    } catch (error) {
-      setSecurityError(errorMessage(error));
-    } finally {
-      setSecurityLoading(false);
-    }
-  };
-
-  const handleRefreshVerification = async () => {
-    setSecurityError('');
-    setSecurityMessage('');
-    setSecurityLoading(true);
-    try {
-      if (!auth.currentUser) throw new Error('Sessão expirada. Inicie sessão novamente.');
-      await auth.currentUser.reload();
-      const isVerified = auth.currentUser.emailVerified;
-      setVerified(isVerified);
-      setSecurityMessage(isVerified ? 'E-mail verificado.' : 'O e-mail ainda não está verificado.');
-    } catch (error) {
-      setSecurityError(errorMessage(error));
-    } finally {
-      setSecurityLoading(false);
-    }
-  };
-
-  const handlePasswordReset = async () => {
-    setSecurityError('');
-    setSecurityMessage('');
-    if (!email) {
-      setSecurityError('A conta não tem um e-mail associado.');
+    setCreateError('');
+    if (newPassword.length < 6) {
+      setCreateError('A palavra-passe deve ter pelo menos 6 caracteres.');
       return;
     }
-    setSecurityLoading(true);
+    if (newPassword !== newConfirm) {
+      setCreateError('As palavras-passe não coincidem.');
+      return;
+    }
+    setCreateLoading(true);
     try {
-      await sendPasswordResetEmail(auth, email);
-      setSecurityMessage('Link de recuperação enviado para ' + email + '.');
-    } catch (error) {
-      setSecurityError(errorMessage(error));
+      await createFamilyProfile({ name: newName, username: newUsername, password: newPassword });
+      setCreateOpen(false);
+      setPageError('');
+      setPageMessage('Perfil criado. Já pode entrar com o novo utilizador.');
+    } catch (err) {
+      setCreateError(errorMessage(err));
     } finally {
-      setSecurityLoading(false);
+      setCreateLoading(false);
+    }
+  };
+
+  const startRename = (item: FamilyProfile) => {
+    setRenameId(item.id);
+    setRenameValue(item.name);
+    setRowError('');
+  };
+
+  const handleRename = async (profileId: string) => {
+    setRowError('');
+    try {
+      await renameFamilyProfile(profileId, renameValue);
+      setRenameId(null);
+    } catch (err) {
+      setRowError(errorMessage(err));
+    }
+  };
+
+  const handleToggleActive = async (item: FamilyProfile, active: boolean) => {
+    setRowError('');
+    setPageMessage('');
+    setPageError('');
+    if (!active && !window.confirm(`Desativar o perfil "${item.name}"? O acesso deste utilizador fica bloqueado.`)) {
+      return;
+    }
+    try {
+      await setFamilyProfileActive(item.id, active);
+      setPageMessage(active ? `Perfil "${item.name}" reativado.` : `Perfil "${item.name}" desativado.`);
+    } catch (err) {
+      setRowError(errorMessage(err));
+    }
+  };
+
+  const handleDelete = async (item: FamilyProfile) => {
+    setRowError('');
+    setPageMessage('');
+    setPageError('');
+    if (
+      !window.confirm(
+        `Apagar o perfil "${item.name}"? O acesso é bloqueado e o histórico mantém-se atribuído a este perfil.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await deleteFamilyProfile(item.id);
+      setPageMessage(`Perfil "${item.name}" apagado.`);
+    } catch (err) {
+      setRowError(errorMessage(err));
+    }
+  };
+
+  const openReissue = (item: FamilyProfile) => {
+    setReissueProfile(item);
+    setReissueName(item.name);
+    setReissueUsername('');
+    setReissuePassword('');
+    setReissueConfirm('');
+    setReissueError('');
+  };
+
+  const handleReissue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reissueProfile) return;
+    setReissueError('');
+    if (reissuePassword.length < 6) {
+      setReissueError('A palavra-passe deve ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (reissuePassword !== reissueConfirm) {
+      setReissueError('As palavras-passe não coincidem.');
+      return;
+    }
+    setReissueLoading(true);
+    try {
+      await reissueFamilyCredentials(reissueProfile.id, {
+        name: reissueName,
+        username: reissueUsername,
+        password: reissuePassword,
+      });
+      setPageMessage(
+        `Credenciais reemitidas para "${reissueName}". O utilizador antigo deixa de ter acesso.`
+      );
+      setPageError('');
+      setReissueProfile(null);
+    } catch (err) {
+      setReissueError(errorMessage(err));
+    } finally {
+      setReissueLoading(false);
     }
   };
 
@@ -172,12 +364,16 @@ export default function Account() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `financas-mt-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      link.download = `financas-mt-${new Date().toISOString().slice(0, 10)}.json`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      setDataMessage('Backup exportado. O ficheiro não inclui PINs nem perfis antigos.');
+      setDataMessage(
+        isAdmin
+          ? 'Backup da família exportado.'
+          : 'Backup dos registos visíveis para o seu perfil exportado.'
+      );
     } catch (error) {
       setDataError(errorMessage(error));
     } finally {
@@ -188,14 +384,14 @@ export default function Account() {
   const handleImportFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file || !currentUser) return;
-
-    if (!window.confirm(
-      'Importar este ficheiro para a conta atual? Os registos são combinados por id; os do ficheiro prevalecem em caso de duplicado.'
-    )) {
+    if (!file || !currentUser || !isAdmin) return;
+    if (
+      !window.confirm(
+        'Importar este ficheiro para a família? Os registos são combinados por id; os do ficheiro prevalecem em duplicados.'
+      )
+    ) {
       return;
     }
-
     setDataError('');
     setDataMessage('');
     setDataLoading(true);
@@ -203,12 +399,12 @@ export default function Account() {
       const text = await file.text();
       const parsed: unknown = JSON.parse(text);
       const imported = await importUserData(currentUser.uid, parsed, {
-        rewriteProfileId: currentUser.uid,
+        rewriteProfileId: viewerProfileId ?? undefined,
       });
       setDataMessage(
         imported === 0
           ? 'O ficheiro não continha registos reconhecidos.'
-          : `${imported} registo(s) importado(s) com sucesso.`
+          : `${imported} registo(s) importado(s).`
       );
     } catch (error) {
       setDataError('Não foi possível importar o ficheiro. ' + errorMessage(error));
@@ -217,108 +413,51 @@ export default function Account() {
     }
   };
 
-  const handleLegacyExport = async () => {
-    setMigrationError('');
-    setMigrationMessage('');
-    if (!currentUser) return;
-
-    setMigrationLoading(true);
-    try {
-      const selectedProfileId = legacyProfileId === '__none__' ? null : legacyProfileId;
-      const allData = await exportUserData(currentUser.uid);
-      const filtered = filterUserDataByProfile(allData, selectedProfileId);
-      const count = Object.values(filtered.collections).reduce(
-        (total, items) => total + (items?.length ?? 0),
-        0
-      );
-
-      if (count === 0) {
-        setMigrationMessage('Não foram encontrados registos para esta seleção.');
-        return;
-      }
-
-      const selectedProfile = legacyProfiles.find((profile) => profile.id === selectedProfileId);
-      const rawLabel =
-        selectedProfileId === null
-          ? 'geral'
-          : selectedProfile?.nickname || selectedProfile?.name || selectedProfileId;
-      const safeLabel =
-        rawLabel
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/[^a-zA-Z0-9_-]+/g, '-')
-          .replace(/^-+|-+$/g, '') || 'perfil';
-
-      const blob = new Blob([JSON.stringify(filtered, null, 2)], {
-        type: 'application/json;charset=utf-8',
-      });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `financas-mt-migracao-${safeLabel}-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-
-      setMigrationMessage(
-        `${count} registo(s) exportado(s). Termine sessão, entre com a nova conta do titular e importe este ficheiro em "Importar dados".`
-      );
-    } catch (error) {
-      setMigrationError(errorMessage(error));
-    } finally {
-      setMigrationLoading(false);
-    }
-  };
-
   const handleReset = async (e: React.FormEvent) => {
     e.preventDefault();
     setResetError('');
-
     if (resetConfirmation !== 'APAGAR') {
       setResetError('Escreva APAGAR para confirmar.');
       return;
     }
-    if (!currentUser?.email) {
-      setResetError('A conta não tem um e-mail associado.');
-      return;
-    }
-
+    if (!currentUser) return;
     setResetLoading(true);
     try {
-      const credential = EmailAuthProvider.credential(currentUser.email, resetPassword);
-      await reauthenticateWithCredential(currentUser, credential);
       await resetDatabase(currentUser.uid);
-      setIsResetOpen(false);
-      setResetPassword('');
+      setResetOpen(false);
       setResetConfirmation('');
-      alert('Todos os dados desta conta foram apagados.');
-      window.location.reload();
+      setDataMessage('Todos os dados financeiros da família foram apagados.');
+      setDataError('');
     } catch (error) {
-      setResetError(
-        'Não foi possível confirmar a operação. Verifique a palavra-passe. ' + errorMessage(error)
-      );
+      setResetError(errorMessage(error));
     } finally {
       setResetLoading(false);
     }
   };
 
-  const handleLogout = async () => {
-    await signOut(auth);
-  };
+  if (!profile || !currentUser) return null;
+
+  const ownVisibilityText = isAdmin
+    ? 'Toda a família (administrador)'
+    : visibilitySummary({
+        role: 'member',
+        viewerProfileId: profile.id,
+        visibility,
+        profiles,
+      });
 
   return (
     <div className="space-y-6 pb-10">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-display font-bold text-text-primary">Minha Conta</h1>
+          <h1 className="text-2xl font-display font-bold text-text-primary">Conta e Família</h1>
           <p className="text-sm text-text-muted mt-1">
-            Cada pessoa usa a sua própria conta Firebase. Os dados financeiros ficam isolados por conta.
+            {familyName} · espaço financeiro partilhado com visibilidade controlada pelo administrador.
           </p>
         </div>
         <span className="inline-flex items-center gap-2 self-start px-3 py-1.5 rounded-full bg-success/10 border border-success/20 text-success text-xs font-semibold">
           <ShieldCheck className="w-4 h-4" />
-          Conta separada
+          {isAdmin ? 'Administrador' : 'Membro'}
         </span>
       </div>
 
@@ -326,122 +465,251 @@ export default function Account() {
         <Card className="p-6">
           <div className="flex items-center gap-4">
             <div className="w-16 h-16 rounded-full bg-primary text-white flex items-center justify-center text-2xl font-bold font-display">
-              {initials}
+              {initialsOf(profile.name)}
             </div>
             <div className="min-w-0">
-              <h2 className="text-lg font-semibold text-text-primary truncate">
-                {activeProfile?.name || 'Utilizador'}
-              </h2>
-              <p className="text-sm text-text-muted truncate">{email || 'Sem e-mail associado'}</p>
-              <p className="text-xs mt-1">
-                {verified ? (
-                  <span className="inline-flex items-center gap-1 text-success">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> E-mail verificado
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-warning">
-                    <MailCheck className="w-3.5 h-3.5" /> E-mail por verificar
-                  </span>
-                )}
-              </p>
+              <h2 className="text-lg font-semibold text-text-primary truncate">{profile.name}</h2>
+              <p className="text-sm text-text-muted truncate">@{profile.username}</p>
+              <p className="text-xs text-text-muted mt-1">Perfil: {profile.id.slice(0, 8)}…</p>
             </div>
           </div>
 
-          <form onSubmit={handleSaveName} className="mt-6 space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-text-secondary" htmlFor="account-name">
-                Nome de exibição
-              </label>
-              <input
-                id="account-name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
-                placeholder="O seu nome"
-                maxLength={80}
-                required
-              />
-            </div>
+          <div className="mt-5 p-3 rounded-xl bg-surface-variant border border-border-subtle">
+            <p className="text-xs uppercase tracking-wide text-text-muted font-semibold flex items-center gap-1.5">
+              <Eye className="w-3.5 h-3.5 text-primary" />
+              Visibilidade do seu perfil
+            </p>
+            <p className="text-sm text-text-primary mt-1">{ownVisibilityText}</p>
+          </div>
 
-            {nameError && <p className="text-sm text-error">{nameError}</p>}
-            {nameMessage && <p className="text-sm text-success">{nameMessage}</p>}
+          <div className="mt-4 flex flex-wrap gap-2">
+            {visibleProfiles.map((item) => (
+              <span
+                key={item.id}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#13152C] border border-[#1D203D] text-xs text-[#94A3B8]"
+              >
+                {item.name}
+                {item.role === 'admin' ? ' (admin)' : ''}
+              </span>
+            ))}
+          </div>
 
-            <Button type="submit" disabled={nameLoading || name.trim() === activeProfile?.name}>
-              {nameLoading ? 'A guardar...' : 'Guardar nome'}
-            </Button>
-          </form>
+          <Button
+            type="button"
+            variant="secondary"
+            className="mt-5"
+            onClick={() => void signOut(auth)}
+          >
+            <LogOut className="w-4 h-4 mr-2" />
+            Terminar sessão
+          </Button>
         </Card>
 
         <Card className="p-6">
           <h2 className="text-lg font-semibold text-text-primary flex items-center gap-2">
-            <UserCircle className="w-5 h-5 text-primary" />
-            Segurança da conta
+            <ShieldCheck className="w-5 h-5 text-primary" />
+            Como funciona o acesso
           </h2>
-          <p className="text-sm text-text-muted mt-2">
-            A palavra-passe é gerida pelo Firebase Auth. Não existe PIN local: o login é a fronteira de segurança.
+          <ul className="mt-3 space-y-2.5 text-sm text-text-muted">
+            <li>
+              • O administrador cria e remove perfis, atribui utilizador e palavra-passe e define
+              quem cada membro pode ver.
+            </li>
+            <li>
+              • Cada membro regista as suas transações; só pode editar ou apagar as suas próprias
+              transações durante 1 hora.
+            </li>
+            <li>
+              • Transferências entre carteiras, dívidas, objetivos, orçamentos e recorrências ficam
+              disponíveis a todos os membros.
+            </li>
+            <li>
+              • Carteiras são criadas e apagadas apenas pelo administrador; o saldo é sempre
+              calculado a partir das operações visíveis.
+            </li>
+          </ul>
+          <p className="mt-4 text-xs text-text-muted">
+            Credenciais de login usam o Firebase Auth (e-mail sintético derivado do utilizador).
+            Não há PIN local nem login por e-mail.
           </p>
-
-          {securityError && <p className="mt-4 text-sm text-error">{securityError}</p>}
-          {securityMessage && <p className="mt-4 text-sm text-success">{securityMessage}</p>}
-
-          <div className="mt-5 space-y-2">
-            <Button
-              type="button"
-              variant="secondary"
-              className="w-full justify-start"
-              onClick={handlePasswordReset}
-              disabled={securityLoading}
-            >
-              <MailCheck className="w-4 h-4 mr-2" />
-              Enviar link de recuperação
-            </Button>
-
-            {!verified && (
-              <Button
-                type="button"
-                variant="secondary"
-                className="w-full justify-start"
-                onClick={handleSendVerification}
-                disabled={securityLoading}
-              >
-                <MailCheck className="w-4 h-4 mr-2" />
-                Enviar verificação de e-mail
-              </Button>
-            )}
-
-            <Button
-              type="button"
-              variant="secondary"
-              className="w-full justify-start"
-              onClick={handleRefreshVerification}
-              disabled={securityLoading}
-            >
-              <CheckCircle2 className="w-4 h-4 mr-2" />
-              Atualizar estado de verificação
-            </Button>
-
-            <Button
-              type="button"
-              variant="secondary"
-              className="w-full justify-start"
-              onClick={handleLogout}
-            >
-              <LogOut className="w-4 h-4 mr-2" />
-              Terminar sessão
-            </Button>
-          </div>
         </Card>
       </div>
+
+      {pageMessage && (
+        <div className="p-3 rounded-xl bg-success/10 border border-success/20 text-sm text-success flex items-center gap-2" role="status">
+          <CheckCircle2 className="w-4 h-4" />
+          {pageMessage}
+        </div>
+      )}
+      {pageError && (
+        <div className="p-3 rounded-xl bg-error/10 border border-error/20 text-sm text-error flex items-center gap-2" role="alert">
+          <AlertTriangle className="w-4 h-4" />
+          {pageError}
+        </div>
+      )}
+
+      {isAdmin && (
+        <Card className="p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-text-primary flex items-center gap-2">
+                <Users className="w-5 h-5 text-primary" />
+                Perfis da família
+              </h2>
+              <p className="text-sm text-text-muted mt-1">
+                Crie credenciais, desative ou apague perfis e controle a visibilidade de cada um.
+              </p>
+            </div>
+            <Button type="button" onClick={openCreate} className="whitespace-nowrap">
+              <Plus className="w-4 h-4 mr-2" />
+              Novo perfil
+            </Button>
+          </div>
+
+          {rowError && <p className="mt-4 text-sm text-error">{rowError}</p>}
+
+          <div className="mt-5 space-y-3">
+            {profiles.map((item) => {
+              const isOwn = item.id === profile.id;
+              const value = allVisibility[item.id] ?? normalizeVisibility(null);
+              return (
+                <div
+                  key={item.id}
+                  className={`p-4 rounded-xl border ${
+                    item.deleted
+                      ? 'border-[#1D203D] bg-[#13152C]/40 opacity-70'
+                      : 'border-[#1D203D] bg-[#13152C]/70'
+                  }`}
+                >
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      {renameId === item.id ? (
+                        <form
+                          className="flex flex-wrap items-center gap-2"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void handleRename(item.id);
+                          }}
+                        >
+                          <input
+                            type="text"
+                            value={renameValue}
+                            onChange={(e) => setRenameValue(e.target.value)}
+                            maxLength={80}
+                            className="bg-[#1B1D39] border border-[#1D203D] rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-[#7E3FF2]"
+                            aria-label="Novo nome do perfil"
+                            required
+                          />
+                          <Button type="submit" className="px-3 py-1.5 text-xs">
+                            Guardar
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            className="px-3 py-1.5 text-xs"
+                            onClick={() => setRenameId(null)}
+                          >
+                            Cancelar
+                          </Button>
+                        </form>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-semibold text-text-primary">{item.name}</p>
+                          <span className="text-xs text-text-muted">@{item.username || '—'}</span>
+                          <span
+                            className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+                              item.role === 'admin'
+                                ? 'text-primary border-primary/40 bg-primary/10'
+                                : 'text-[#94A3B8] border-[#1D203D] bg-[#1B1D39]'
+                            }`}
+                          >
+                            {item.role === 'admin' ? 'Admin' : 'Membro'}
+                          </span>
+                          {item.deleted ? (
+                            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border text-error border-error/40 bg-error/10">
+                              Apagado
+                            </span>
+                          ) : item.active ? (
+                            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border text-success border-success/40 bg-success/10">
+                              Ativo
+                            </span>
+                          ) : (
+                            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border text-warning border-warning/40 bg-warning/10">
+                              Desativado
+                            </span>
+                          )}
+                          {isOwn && (
+                            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border text-[#94A3B8] border-[#1D203D]">
+                              Você
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {!item.deleted && renameId !== item.id && (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => startRename(item)}
+                          className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-[#1B1D39] text-[#94A3B8] hover:text-white border border-[#1D203D]"
+                        >
+                          <Pencil className="w-3.5 h-3.5" /> Renomear
+                        </button>
+                        {!isOwn && item.role !== 'admin' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openReissue(item)}
+                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-[#00C4FF]/15 text-[#00C4FF] hover:bg-[#00C4FF]/25 border border-[#00C4FF]/20"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" /> Reemitir credenciais
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleActive(item, !item.active)}
+                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-[#FFB300]/15 text-[#FFB300] hover:bg-[#FFB300]/25 border border-[#FFB300]/20"
+                            >
+                              <RefreshCw className="w-3.5 h-3.5" />
+                              {item.active ? 'Desativar' : 'Reativar'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDelete(item)}
+                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-error/15 text-error hover:bg-error/25 border border-error/20"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Apagar
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {!item.deleted && item.role !== 'admin' && (
+                    <VisibilityEditor
+                      target={item}
+                      profiles={profiles}
+                      value={value}
+                      actorProfileId={profile.id}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
 
       <Card className="p-6">
         <h2 className="text-lg font-semibold text-text-primary flex items-center gap-2">
           <Download className="w-5 h-5 text-primary" />
-          Backup e migração
+          Backup dos dados
         </h2>
         <p className="text-sm text-text-muted mt-2 max-w-3xl">
-          Exporte os dados desta conta para JSON ou importe um backup. A importação combina registos por id
-          (last-write-wins), não apaga dados existentes e normaliza o <code>profileId</code> para a conta atual.
+          {isAdmin
+            ? 'Exporte ou importe um backup JSON de toda a família. A importação combina registos por id e atribui os registos importados ao seu perfil.'
+            : 'Exporte um backup JSON dos registos visíveis para o seu perfil.'}
         </p>
 
         {dataError && <p className="mt-4 text-sm text-error">{dataError}</p>}
@@ -452,132 +720,262 @@ export default function Account() {
             <Download className="w-4 h-4 mr-2" />
             {dataLoading ? 'A processar...' : 'Exportar dados (JSON)'}
           </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={dataLoading}
-          >
-            <Upload className="w-4 h-4 mr-2" />
-            Importar dados (JSON)
-          </Button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            className="hidden"
-            onChange={handleImportFile}
-          />
+          {isAdmin && (
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={dataLoading}
+              >
+                <Upload className="w-4 h-4 mr-2" />
+                Importar dados (JSON)
+              </Button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={handleImportFile}
+              />
+            </>
+          )}
         </div>
       </Card>
 
-      {legacyProfiles.length > 0 && (
-        <Card className="p-6 border-primary/20 bg-primary/5">
-          <h2 className="text-lg font-semibold text-text-primary flex items-center gap-2">
-            <History className="w-5 h-5 text-primary" />
-            Migrar dados da conta antiga
-          </h2>
-          <p className="text-sm text-text-muted mt-2 max-w-3xl">
-            Esta conta ainda tem perfis antigos. Exporte os registos de um titular de cada vez, termine
-            sessão e importe o ficheiro na nova conta dessa pessoa. Os registos com <code>profileId</code>{' '}
-            nulo aparecem em <strong>Geral</strong> e devem ser importados uma única vez.
-          </p>
-
-          {migrationError && <p className="mt-4 text-sm text-error">{migrationError}</p>}
-          {migrationMessage && <p className="mt-4 text-sm text-success">{migrationMessage}</p>}
-
-          <div className="mt-5 flex flex-col sm:flex-row gap-3 sm:items-end">
-            <div className="flex-1 space-y-1.5">
-              <label className="text-sm font-medium text-text-secondary" htmlFor="legacy-profile">
-                Titular a exportar
-              </label>
-              <select
-                id="legacy-profile"
-                value={legacyProfileId}
-                onChange={(e) => setLegacyProfileId(e.target.value)}
-                className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-primary transition-colors"
-              >
-                <option value="__none__">Geral (sem titular)</option>
-                {legacyProfiles.map((profile) => (
-                  <option key={profile.id} value={profile.id}>
-                    {profile.nickname || profile.name || profile.id}
-                    {profile.name && profile.nickname ? ` (${profile.name})` : ''}
-                  </option>
-                ))}
-              </select>
+      {isAdmin && (
+        <Card className="p-6 border-2 border-error/20 bg-error/5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-semibold text-error flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5" />
+                Zona de perigo
+              </h2>
+              <p className="text-sm text-text-muted mt-1 max-w-2xl">
+                Apaga permanentemente todas as transações, carteiras, dívidas, objetivos,
+                orçamentos e recorrências da família. Os perfis e credenciais mantêm-se.
+              </p>
             </div>
-            <Button type="button" onClick={handleLegacyExport} disabled={migrationLoading}>
-              <Download className="w-4 h-4 mr-2" />
-              {migrationLoading ? 'A exportar...' : 'Exportar titular'}
+            <Button
+              type="button"
+              variant="danger"
+              className="whitespace-nowrap"
+              onClick={() => {
+                setResetOpen(true);
+                setResetError('');
+                setResetConfirmation('');
+              }}
+            >
+              Apagar todos os dados
             </Button>
           </div>
-
-          <p className="text-xs text-text-muted mt-4">
-            O ficheiro não inclui PINs, perfis nem comandos do Android. A importação na conta nova
-            reescreve o titular para essa conta.
-          </p>
         </Card>
       )}
 
-      <Card className="p-6 border-2 border-error/20 bg-error/5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-semibold text-error flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5" />
-              Zona de perigo
-            </h2>
-            <p className="text-sm text-text-muted mt-1 max-w-2xl">
-              Apaga permanentemente todas as transações, carteiras, dívidas, objetivos, orçamentos e
-              recorrências desta conta. A conta de login e o e-mail mantêm-se.
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="danger"
-            className="whitespace-nowrap"
-            onClick={() => setIsResetOpen(true)}
-          >
-            Apagar todos os dados
-          </Button>
+      {/* Create profile modal */}
+      {createOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/85 backdrop-blur-sm">
+          <Card className="w-full max-w-md p-6 border border-[#1D203D] bg-[#13152C] shadow-2xl">
+            <div className="flex items-start justify-between gap-4 mb-5">
+              <div>
+                <h2 className="text-xl font-display font-semibold text-white flex items-center gap-2">
+                  <UserCog className="w-5 h-5 text-primary" />
+                  Novo perfil
+                </h2>
+                <p className="text-xs text-text-muted mt-1">
+                  O utilizador e a palavra-passe definidos aqui são as credenciais de entrada.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="p-1.5 rounded-lg text-[#94A3B8] hover:text-white hover:bg-[#1B1D39]"
+                aria-label="Fechar"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreate} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="new-name">Nome do perfil</label>
+                <input
+                  id="new-name"
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  placeholder="Ex: Maria Silva"
+                  maxLength={80}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="new-username">Nome de utilizador</label>
+                <input
+                  id="new-username"
+                  type="text"
+                  value={newUsername}
+                  onChange={(e) => setNewUsername(e.target.value)}
+                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  placeholder="ex: maria.silva"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="new-password">Palavra-passe inicial</label>
+                <input
+                  id="new-password"
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  placeholder="Mínimo 6 caracteres"
+                  autoComplete="new-password"
+                  minLength={6}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="new-confirm">Confirmar palavra-passe</label>
+                <input
+                  id="new-confirm"
+                  type="password"
+                  value={newConfirm}
+                  onChange={(e) => setNewConfirm(e.target.value)}
+                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  placeholder="Repita a palavra-passe"
+                  autoComplete="new-password"
+                  minLength={6}
+                  required
+                />
+              </div>
+              {createError && <p className="text-sm text-error">{createError}</p>}
+              <div className="flex justify-end gap-3 pt-2">
+                <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>Cancelar</Button>
+                <Button type="submit" disabled={createLoading}>
+                  {createLoading ? 'A criar...' : 'Criar perfil'}
+                </Button>
+              </div>
+            </form>
+          </Card>
         </div>
-      </Card>
+      )}
 
-      {isResetOpen && (
+      {/* Reissue credentials modal */}
+      {reissueProfile && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/85 backdrop-blur-sm">
+          <Card className="w-full max-w-md p-6 border border-[#1D203D] bg-[#13152C] shadow-2xl">
+            <div className="flex items-start justify-between gap-4 mb-5">
+              <div>
+                <h2 className="text-xl font-display font-semibold text-white flex items-center gap-2">
+                  <KeyRound className="w-5 h-5 text-primary" />
+                  Reemitir credenciais
+                </h2>
+                <p className="text-xs text-text-muted mt-1">
+                  Novas credenciais para "{reissueProfile.name}". O utilizador antigo (@
+                  {reissueProfile.username}) deixa de ter acesso e o novo nome fica associado ao
+                  mesmo perfil e histórico.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReissueProfile(null)}
+                className="p-1.5 rounded-lg text-[#94A3B8] hover:text-white hover:bg-[#1B1D39]"
+                aria-label="Fechar"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleReissue} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="reissue-name">Nome do perfil</label>
+                <input
+                  id="reissue-name"
+                  type="text"
+                  value={reissueName}
+                  onChange={(e) => setReissueName(e.target.value)}
+                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  maxLength={80}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="reissue-username">Novo nome de utilizador</label>
+                <input
+                  id="reissue-username"
+                  type="text"
+                  value={reissueUsername}
+                  onChange={(e) => setReissueUsername(e.target.value)}
+                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  placeholder="Tem de ser diferente do antigo"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="reissue-password">Nova palavra-passe</label>
+                <input
+                  id="reissue-password"
+                  type="password"
+                  value={reissuePassword}
+                  onChange={(e) => setReissuePassword(e.target.value)}
+                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  placeholder="Mínimo 6 caracteres"
+                  autoComplete="new-password"
+                  minLength={6}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="reissue-confirm">Confirmar palavra-passe</label>
+                <input
+                  id="reissue-confirm"
+                  type="password"
+                  value={reissueConfirm}
+                  onChange={(e) => setReissueConfirm(e.target.value)}
+                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  autoComplete="new-password"
+                  minLength={6}
+                  required
+                />
+              </div>
+              {reissueError && <p className="text-sm text-error">{reissueError}</p>}
+              <div className="flex justify-end gap-3 pt-2">
+                <Button type="button" variant="secondary" onClick={() => setReissueProfile(null)}>Cancelar</Button>
+                <Button type="submit" disabled={reissueLoading}>
+                  {reissueLoading ? 'A reemitir...' : 'Reemitir credenciais'}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {/* Reset confirmation modal */}
+      {resetOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 border-2 border-error/50 shadow-2xl">
             <div className="flex items-center gap-3 text-error mb-4">
               <AlertTriangle className="w-8 h-8" />
-              <h2 className="text-xl font-display font-bold">Confirmar eliminação</h2>
+              <h2 className="text-xl font-display font-bold text-white">Confirmar eliminação</h2>
             </div>
             <p className="text-sm text-text-muted mb-5">
-              Esta ação é irreversível. Confirme a sua palavra-passe e escreva <strong>APAGAR</strong>.
+              Esta ação é irreversível. Escreva <strong>APAGAR</strong> para limpar todos os dados
+              financeiros da família.
             </p>
-
             {resetError && (
               <div className="mb-4 p-3 bg-error/10 border border-error/30 rounded-lg text-sm text-error">
                 {resetError}
               </div>
             )}
-
             <form onSubmit={handleReset} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-text-secondary" htmlFor="reset-password">
-                  Palavra-passe atual
-                </label>
-                <input
-                  id="reset-password"
-                  type="password"
-                  value={resetPassword}
-                  onChange={(e) => setResetPassword(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-error transition-colors"
-                  placeholder="••••••••"
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium text-text-secondary" htmlFor="reset-confirmation">
-                  Escreva APAGAR
-                </label>
+                <label className="text-sm font-medium text-text-secondary" htmlFor="reset-confirmation">Escreva APAGAR</label>
                 <input
                   id="reset-confirmation"
                   type="text"
@@ -588,20 +986,8 @@ export default function Account() {
                   required
                 />
               </div>
-
               <div className="flex justify-end gap-3 pt-4">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => {
-                    setIsResetOpen(false);
-                    setResetError('');
-                    setResetPassword('');
-                    setResetConfirmation('');
-                  }}
-                >
-                  Cancelar
-                </Button>
+                <Button type="button" variant="secondary" onClick={() => setResetOpen(false)}>Cancelar</Button>
                 <Button
                   type="submit"
                   variant="danger"

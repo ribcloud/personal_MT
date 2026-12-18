@@ -10,12 +10,15 @@ import {
   appendOp,
   generateUUID,
   getProjectionState,
+  getSyncSession,
+  getTransactionOrigin,
   resetRemoteAccount,
   subscribeProjection,
   subscribeSyncStatus,
   subscribeToList,
   type SyncStatus,
 } from './sync';
+import { checkTransactionMutable } from './family-utils';
 import type {
   CategoryBudget,
   Debt,
@@ -35,6 +38,31 @@ function now(): number {
   return Date.now();
 }
 
+function sessionProfileId(uid: string): string {
+  const session = getSyncSession(uid);
+  if (!session) throw new Error('Sessão não iniciada. Inicie sessão novamente.');
+  return session.profileId;
+}
+
+function withoutProfileId<T extends { profileId?: unknown }>(patch: T): Omit<T, 'profileId'> {
+  const { profileId: _ignored, ...rest } = patch;
+  return rest;
+}
+
+async function assertCanMutateTransaction(
+  uid: string,
+  kind: 'expense' | 'income',
+  id: string
+): Promise<void> {
+  const session = getSyncSession(uid);
+  if (!session) throw new Error('Sessão não iniciada. Inicie sessão novamente.');
+  const origin = await getTransactionOrigin(uid, kind, id);
+  const check = checkTransactionMutable(session.profileId, origin, Date.now(), session.role);
+  if (!check.allowed) {
+    throw new Error(check.reason ?? 'Não é possível alterar esta transação.');
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Wallets
 // ---------------------------------------------------------------------------
@@ -47,7 +75,7 @@ export async function createWallet(
     id: input.id ?? generateUUID(),
     name: input.name,
     currentBalance: Number(input.currentBalance) || 0,
-    profileId: input.profileId ?? null,
+    profileId: sessionProfileId(uid),
     isDeleted: false,
     updatedAt: now(),
     source: WEB_SOURCE,
@@ -85,7 +113,7 @@ export async function recordExpense(uid: string, input: TransactionInput): Promi
     amount: Number(input.amount) || 0,
     category: input.category,
     timestamp,
-    profileId: input.profileId ?? null,
+    profileId: sessionProfileId(uid),
     walletId: input.walletId || null,
     isDeleted: false,
     updatedAt: timestamp,
@@ -102,7 +130,7 @@ export async function recordIncome(uid: string, input: TransactionInput): Promis
     amount: Number(input.amount) || 0,
     category: input.category,
     timestamp,
-    profileId: input.profileId ?? null,
+    profileId: sessionProfileId(uid),
     walletId: input.walletId || null,
     isDeleted: false,
     updatedAt: timestamp,
@@ -116,7 +144,8 @@ export async function updateExpense(
   id: string,
   patch: TransactionPatch
 ): Promise<DataOp> {
-  return appendOp(uid, 'expense.update', { id, patch });
+  await assertCanMutateTransaction(uid, 'expense', id);
+  return appendOp(uid, 'expense.update', { id, patch: withoutProfileId(patch) });
 }
 
 export async function updateIncome(
@@ -124,14 +153,17 @@ export async function updateIncome(
   id: string,
   patch: TransactionPatch
 ): Promise<DataOp> {
-  return appendOp(uid, 'income.update', { id, patch });
+  await assertCanMutateTransaction(uid, 'income', id);
+  return appendOp(uid, 'income.update', { id, patch: withoutProfileId(patch) });
 }
 
 export async function deleteExpense(uid: string, id: string): Promise<DataOp> {
+  await assertCanMutateTransaction(uid, 'expense', id);
   return appendOp(uid, 'expense.delete', { id });
 }
 
 export async function deleteIncome(uid: string, id: string): Promise<DataOp> {
+  await assertCanMutateTransaction(uid, 'income', id);
   return appendOp(uid, 'income.delete', { id });
 }
 
@@ -157,7 +189,7 @@ export async function transferBetweenWallets(
     amount,
     category: 'Transferência',
     timestamp,
-    profileId: input.profileId ?? null,
+    profileId: sessionProfileId(uid),
     walletId: input.fromWalletId,
     isDeleted: false,
     updatedAt: timestamp,
@@ -170,7 +202,7 @@ export async function transferBetweenWallets(
     amount,
     category: 'Transferência',
     timestamp,
-    profileId: input.profileId ?? null,
+    profileId: sessionProfileId(uid),
     walletId: input.toWalletId,
     isDeleted: false,
     updatedAt: timestamp,
@@ -206,7 +238,7 @@ export async function createDebt(uid: string, input: DebtInput): Promise<DataOp>
     paidAmount: Number(input.paidAmount) || 0,
     dueDateMillis: input.dueDateMillis,
     isCompleted: input.isCompleted ?? (Number(input.paidAmount) || 0) >= (Number(input.totalAmount) || 0),
-    profileId: input.profileId ?? null,
+    profileId: sessionProfileId(uid),
     isDeleted: false,
     updatedAt: now(),
     source: WEB_SOURCE,
@@ -215,7 +247,7 @@ export async function createDebt(uid: string, input: DebtInput): Promise<DataOp>
 }
 
 export async function updateDebt(uid: string, id: string, patch: DebtPatch): Promise<DataOp> {
-  return appendOp(uid, 'debt.update', { id, patch });
+  return appendOp(uid, 'debt.update', { id, patch: withoutProfileId(patch) });
 }
 
 export async function deleteDebt(uid: string, id: string): Promise<DataOp> {
@@ -242,7 +274,7 @@ export async function amortizeDebt(
     amount,
     walletId: input.walletId || null,
     expenseId: input.expenseId ?? generateUUID(),
-    profileId: input.profileId ?? null,
+    profileId: sessionProfileId(uid),
     timestamp,
   });
 }
@@ -271,7 +303,7 @@ export async function createGoal(uid: string, input: GoalInput): Promise<DataOp>
     targetAmount: Number(input.targetAmount) || 0,
     currentAmount: Number(input.currentAmount) || 0,
     deadlineMillis: input.deadlineMillis,
-    profileId: input.profileId ?? null,
+    profileId: sessionProfileId(uid),
     isDeleted: false,
     updatedAt: now(),
     source: WEB_SOURCE,
@@ -280,7 +312,7 @@ export async function createGoal(uid: string, input: GoalInput): Promise<DataOp>
 }
 
 export async function updateGoal(uid: string, id: string, patch: GoalPatch): Promise<DataOp> {
-  return appendOp(uid, 'goal.update', { id, patch });
+  return appendOp(uid, 'goal.update', { id, patch: withoutProfileId(patch) });
 }
 
 export async function deleteGoal(uid: string, id: string): Promise<DataOp> {
@@ -307,7 +339,7 @@ export async function depositToGoal(
     amount,
     walletId: input.walletId || null,
     expenseId: input.expenseId ?? generateUUID(),
-    profileId: input.profileId ?? null,
+    profileId: sessionProfileId(uid),
     timestamp,
   });
 }
@@ -341,7 +373,7 @@ export async function createRecurring(uid: string, input: RecurringInput): Promi
     category: input.category,
     isExpense: input.isExpense,
     recurrenceType: input.recurrenceType,
-    profileId: input.profileId ?? null,
+    profileId: sessionProfileId(uid),
     isDeleted: false,
     updatedAt: now(),
     source: WEB_SOURCE,
@@ -354,7 +386,7 @@ export async function updateRecurring(
   id: string,
   patch: RecurringPatch
 ): Promise<DataOp> {
-  return appendOp(uid, 'recurring.update', { id, patch });
+  return appendOp(uid, 'recurring.update', { id, patch: withoutProfileId(patch) });
 }
 
 export async function deleteRecurring(uid: string, id: string): Promise<DataOp> {
@@ -379,7 +411,7 @@ export async function createBudget(uid: string, input: BudgetInput): Promise<Dat
     id: input.id ?? generateUUID(),
     category: input.category,
     limitAmount: Number(input.limitAmount) || 0,
-    profileId: input.profileId ?? null,
+    profileId: sessionProfileId(uid),
     isDeleted: false,
     updatedAt: now(),
     source: WEB_SOURCE,
@@ -388,7 +420,7 @@ export async function createBudget(uid: string, input: BudgetInput): Promise<Dat
 }
 
 export async function updateBudget(uid: string, id: string, patch: BudgetPatch): Promise<DataOp> {
-  return appendOp(uid, 'budget.update', { id, patch });
+  return appendOp(uid, 'budget.update', { id, patch: withoutProfileId(patch) });
 }
 
 export async function deleteBudget(uid: string, id: string): Promise<DataOp> {

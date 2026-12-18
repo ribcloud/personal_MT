@@ -7,7 +7,9 @@ import { Card, Button } from '../components/ui';
 import { Goal, Wallet } from '../types';
 
 export default function Goals() {
-  const { currentUser, activeProfile } = useAuth();
+  const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
+  const [profileFilter, setProfileFilter] = useState('all');
+
   const [goals, setGoals] = useState<Goal[]>([]);
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -23,6 +25,9 @@ export default function Goals() {
   const [fundGoalId, setFundGoalId] = useState<string | null>(null);
   const [fundAmount, setFundAmount] = useState('');
   const [fundSourceWalletId, setFundSourceWalletId] = useState('');
+  const profileMap = Object.fromEntries(profiles.map((p) => [p.id, p]));
+  const visibleGoals = goals.filter((g) => profileFilter === 'all' || g.profileId === profileFilter);
+  const filterProfiles = profiles.filter((p) => allowedActorProfileIds.includes(p.id));
 
   useEffect(() => {
     if (!currentUser) return;
@@ -116,16 +121,31 @@ export default function Goals() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-display font-bold text-text-primary">Metas de Poupança</h1>
-        <Button onClick={() => setIsModalOpen(true)}>
-          <Plus className="w-5 h-5 mr-2" />
-          Nova Meta
-        </Button>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <h1 className="text-2xl font-display font-bold text-text-primary">Objetivos de Poupança</h1>
+        <div className="flex items-center gap-3">
+          <select
+            value={profileFilter}
+            onChange={(e) => setProfileFilter(e.target.value)}
+            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-primary"
+            aria-label="Filtrar objetivos por perfil"
+          >
+            <option value="all">Todos os objetivos visíveis</option>
+            {filterProfiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}{p.id === profile?.id ? ' (eu)' : ''}
+              </option>
+            ))}
+          </select>
+          <Button onClick={() => setIsModalOpen(true)}>
+            <Plus className="w-5 h-5 mr-2" />
+            Novo Objetivo
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {goals.map((g) => {
+        {visibleGoals.map((g) => {
           const progress = Math.min(100, Math.max(0, (g.currentAmount / g.targetAmount) * 100));
           const isCompleted = g.currentAmount >= g.targetAmount;
           
@@ -136,19 +156,17 @@ export default function Goals() {
                   <h3 className="font-semibold text-xl text-text-primary mb-1">{g.title}</h3>
                   <p className="text-sm text-text-muted flex items-center gap-1.5">
                     <Target className="w-4 h-4" /> 
-                    Alvo: {format(new Date(g.deadlineMillis), 'MMMM yyyy')}
+                    Alvo: {format(new Date(g.deadlineMillis), 'MMMM yyyy')} · {profileMap[g.profileId || '']?.name || 'Sem perfil'}
                   </p>
                 </div>
-                {activeProfile?.isAdmin && (
-                  <div className="flex gap-2">
-                    <button onClick={() => openEditModal(g)} className="p-1.5 text-text-muted hover:text-primary transition-colors animate-fade-in">
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button onClick={() => handleDelete(g.id)} className="p-1.5 text-text-muted hover:text-error transition-colors animate-fade-in">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                )}
+                <div className="flex gap-2">
+                  <button onClick={() => openEditModal(g)} className="p-1.5 text-text-muted hover:text-primary transition-colors animate-fade-in" title="Editar">
+                    <Edit2 className="w-4 h-4" />
+                  </button>
+                  <button onClick={() => handleDelete(g.id)} className="p-1.5 text-text-muted hover:text-error transition-colors animate-fade-in" title="Apagar">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-3">
@@ -186,7 +204,7 @@ export default function Goals() {
           );
         })}
 
-        {goals.length === 0 && (
+        {visibleGoals.length === 0 && (
           <div className="col-span-full py-16 text-center">
             <Target className="w-16 h-16 text-text-muted mx-auto mb-4 opacity-50" />
             <h3 className="text-lg font-medium text-text-primary mb-1">Sem metas definidas</h3>

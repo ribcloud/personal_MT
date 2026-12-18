@@ -7,7 +7,9 @@ import { Card, Button } from '../components/ui';
 import { Debt, Wallet } from '../types';
 
 export default function Debts() {
-  const { currentUser, activeProfile } = useAuth();
+  const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
+  const [profileFilter, setProfileFilter] = useState('all');
+
   const [debts, setDebts] = useState<Debt[]>([]);
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -24,6 +26,9 @@ export default function Debts() {
   const [amortizeDebtId, setAmortizeDebtId] = useState<string | null>(null);
   const [amortizeAmount, setAmortizeAmount] = useState('');
   const [amortizeSourceWalletId, setAmortizeSourceWalletId] = useState('');
+  const profileMap = Object.fromEntries(profiles.map((p) => [p.id, p]));
+  const visibleDebts = debts.filter((d) => profileFilter === 'all' || d.profileId === profileFilter);
+  const filterProfiles = profiles.filter((p) => allowedActorProfileIds.includes(p.id));
 
   useEffect(() => {
     if (!currentUser) return;
@@ -125,22 +130,37 @@ export default function Debts() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h1 className="text-2xl font-display font-bold text-text-primary">Gestão de Dívidas</h1>
-        <Button onClick={() => setIsModalOpen(true)}>
-          <Plus className="w-5 h-5 mr-2" />
-          Nova Dívida
-        </Button>
+        <div className="flex items-center gap-3">
+          <select
+            value={profileFilter}
+            onChange={(e) => setProfileFilter(e.target.value)}
+            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-primary"
+            aria-label="Filtrar dívidas por perfil"
+          >
+            <option value="all">Todas as dívidas visíveis</option>
+            {filterProfiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}{p.id === profile?.id ? ' (eu)' : ''}
+              </option>
+            ))}
+          </select>
+          <Button onClick={() => setIsModalOpen(true)}>
+            <Plus className="w-5 h-5 mr-2" />
+            Nova Dívida
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {debts.map((d) => (
+        {visibleDebts.map((d) => (
           <Card key={d.id} className={`p-6 flex flex-col ${d.isCompleted ? 'opacity-60 border-success/30' : 'border-border-subtle hover:border-primary/50'} transition-all`}>
             <div className="flex justify-between items-start mb-4">
               <div>
                 <h3 className={`font-semibold text-lg ${d.isCompleted ? 'line-through text-text-muted' : 'text-text-primary'}`}>{d.title}</h3>
                 <p className="text-xs text-text-muted mt-1">
-                  Vencimento: {format(new Date(d.dueDateMillis), 'dd/MM/yyyy')}
+                  Vencimento: {format(new Date(d.dueDateMillis), 'dd/MM/yyyy')} · {profileMap[d.profileId || '']?.name || 'Sem perfil'}
                 </p>
               </div>
               <button 
@@ -181,23 +201,19 @@ export default function Debts() {
                       Amortizar
                     </button>
                   )}
-                  {activeProfile?.isAdmin && (
-                    <>
-                      <button onClick={() => openEditModal(d)} className="p-1.5 text-text-muted hover:text-primary transition-colors">
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button onClick={() => handleDelete(d.id)} className="p-1.5 text-text-muted hover:text-error transition-colors">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </>
-                  )}
+                  <button onClick={() => openEditModal(d)} className="p-1.5 text-text-muted hover:text-primary transition-colors" title="Editar">
+                    <Edit2 className="w-4 h-4" />
+                  </button>
+                  <button onClick={() => handleDelete(d.id)} className="p-1.5 text-text-muted hover:text-error transition-colors" title="Apagar">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
             </div>
           </Card>
         ))}
 
-        {debts.length === 0 && (
+        {visibleDebts.length === 0 && (
           <div className="col-span-full py-12 text-center text-text-muted">
             <CreditCard className="w-12 h-12 mx-auto mb-4 opacity-50" />
             <p className="text-lg">Não existem dívidas registadas.</p>

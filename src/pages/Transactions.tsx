@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, Trash2, Edit2, Calendar, CreditCard, Filter, ToggleLeft, ToggleRight, ArrowLeftRight } from 'lucide-react';
 import { format } from 'date-fns';
 import { Link, useLocation } from 'react-router-dom';
@@ -17,6 +17,8 @@ import {
 } from '../lib/api';
 import { Card, Button } from '../components/ui';
 import { CategorySelect } from '../components/CategorySelect';
+import { getTransactionOriginSync } from '../lib/sync';
+import { checkTransactionMutable, profileLabel, profilesById } from '../lib/family-utils';
 import { Expense, Income, Wallet } from '../types';
 
 interface TransactionsProps {
@@ -37,7 +39,7 @@ const CATEGORY_OPTIONS = [
 ];
 
 export default function Transactions({ type }: TransactionsProps) {
-  const { currentUser, activeProfile } = useAuth();
+  const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
   const location = useLocation();
   const [transactions, setTransactions] = useState<(Expense | Income)[]>([]);
   const [wallets, setWallets] = useState<Wallet[]>([]);
@@ -68,6 +70,9 @@ export default function Transactions({ type }: TransactionsProps) {
   const [depositWalletId, setDepositWalletId] = useState<string | null>(null);
   const [depositAmount, setDepositAmount] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [profileFilter, setProfileFilter] = useState('all');
+  const [actionError, setActionError] = useState('');
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
   // Wallet transfer parameters
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
@@ -94,12 +99,26 @@ export default function Transactions({ type }: TransactionsProps) {
     };
   }, [currentUser, type]);
 
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const isAdmin = profile?.role === 'admin';
+  const profileMap = useMemo(() => profilesById(profiles), [profiles]);
+  const kind = type === 'expenses' ? 'expense' : 'income';
+
   // Transaction Save/Submit
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) return;
+    setActionError('');
 
     const parsedAmount = parseFloat(amount);
+    if (isNaN(parsedAmount) || parsedAmount <= 0) {
+      setActionError('Indique um valor válido.');
+      return;
+    }
     const common = {
       description,
       amount: parsedAmount,
@@ -107,22 +126,26 @@ export default function Transactions({ type }: TransactionsProps) {
       timestamp: editingId !== null && originalTransaction
         ? originalTransaction.timestamp
         : Date.now(),
-      profileId: activeProfile?.id || null,
+      profileId: profile?.id || activeProfile?.id || null,
       walletId: walletId || null,
     };
 
-    if (editingId !== null && originalTransaction) {
-      if (type === 'expenses') {
-        await updateExpense(currentUser.uid, editingId, common);
+    try {
+      if (editingId !== null && originalTransaction) {
+        if (type === 'expenses') {
+          await updateExpense(currentUser.uid, editingId, common);
+        } else {
+          await updateIncome(currentUser.uid, editingId, common);
+        }
+      } else if (type === 'expenses') {
+        await recordExpense(currentUser.uid, common);
       } else {
-        await updateIncome(currentUser.uid, editingId, common);
+        await recordIncome(currentUser.uid, common);
       }
-    } else if (type === 'expenses') {
-      await recordExpense(currentUser.uid, common);
-    } else {
-      await recordIncome(currentUser.uid, common);
+      closeModal();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Não foi possível guardar a transação.');
     }
-    closeModal();
   };
 
   // Transaction delete with dynamic reversion (handled by the op projection)
@@ -132,33 +155,50 @@ export default function Transactions({ type }: TransactionsProps) {
 
   const executeDelete = async () => {
     if (!currentUser || !deleteConfirmId) return;
-    if (type === 'expenses') {
-      await deleteExpense(currentUser.uid, deleteConfirmId);
-    } else {
-      await deleteIncome(currentUser.uid, deleteConfirmId);
+    setActionError('');
+    try {
+      if (type === 'expenses') {
+        await deleteExpense(currentUser.uid, deleteConfirmId);
+      } else {
+        await deleteIncome(currentUser.uid, deleteConfirmId);
+      }
+      setDeleteConfirmId(null);
+    } catch (err) {
+      setDeleteConfirmId(null);
+      setActionError(err instanceof Error ? err.message : 'Não foi possível apagar a transação.');
     }
-    setDeleteConfirmId(null);
   };
 
   // Wallet creation
   const handleCreateWallet = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) return;
-
-    await createWallet(currentUser.uid, {
-      name: walletName,
-      currentBalance: parseFloat(walletBalance) || 0,
-      profileId: activeProfile?.id || currentUser.uid,
-    });
-    setWalletName('');
-    setWalletBalance('');
-    setIsWalletModalOpen(false);
+    setActionError('');
+    try {
+      await createWallet(currentUser.uid, {
+        name: walletName,
+        currentBalance: parseFloat(walletBalance) || 0,
+        profileId: profile?.id || null,
+      });
+      setWalletName('');
+      setWalletBalance('');
+      setIsWalletModalOpen(false);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Não foi possível criar a carteira.');
+      setIsWalletModalOpen(false);
+    }
   };
 
   // Wallet soft-deletion
   const handleDeleteWallet = async (id: string) => {
     if (!currentUser) return;
-    await deleteWallet(currentUser.uid, id);
+    if (!window.confirm('Apagar esta carteira? O histórico de transações mantém-se.')) return;
+    setActionError('');
+    try {
+      await deleteWallet(currentUser.uid, id);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Não foi possível apagar a carteira.');
+    }
   };
 
   // Wallet deposit
@@ -171,14 +211,18 @@ export default function Transactions({ type }: TransactionsProps) {
 
     const targetWallet = wallets.find(w => w.id === depositWalletId);
     if (targetWallet) {
-      await recordIncome(currentUser.uid, {
-        description: `Depósito em ${targetWallet.name}`,
-        amount: parsedAmount,
-        category: 'Outros',
-        timestamp: Date.now(),
-        profileId: activeProfile?.id || null,
-        walletId: targetWallet.id,
-      });
+      try {
+        await recordIncome(currentUser.uid, {
+          description: `Depósito em ${targetWallet.name}`,
+          amount: parsedAmount,
+          category: 'Outros',
+          timestamp: Date.now(),
+          profileId: profile?.id || null,
+          walletId: targetWallet.id,
+        });
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Não foi possível registar o depósito.');
+      }
     }
 
     setIsDepositModalOpen(false);
@@ -228,7 +272,7 @@ export default function Transactions({ type }: TransactionsProps) {
         fromWalletName: sourceWallet.name,
         toWalletName: destWallet.name,
         amount: parsedAmount,
-        profileId: activeProfile?.id || null,
+        profileId: profile?.id || null,
         timestamp: Date.now(),
       });
 
@@ -243,7 +287,19 @@ export default function Transactions({ type }: TransactionsProps) {
     }
   };
 
+  const canMutate = (t: Expense | Income) => {
+    if (!currentUser) return { allowed: false, reason: 'Sessão inválida.' };
+    const origin = getTransactionOriginSync(currentUser.uid, kind, t.id);
+    return checkTransactionMutable(profile?.id ?? null, origin, nowTick, profile?.role ?? 'member');
+  };
+
   const openEditModal = (t: Expense | Income) => {
+    const check = canMutate(t);
+    if (!check.allowed) {
+      setActionError(check.reason || 'Não é possível editar esta transação.');
+      return;
+    }
+    setActionError('');
     setEditingId(t.id);
     setOriginalTransaction(t);
     setDescription(t.description);
@@ -263,10 +319,22 @@ export default function Transactions({ type }: TransactionsProps) {
     setWalletId('');
   };
 
-  // Compute filtered transactions
-  const filteredTransactions = selectedCategoryFilter === 'all'
+  // Compute filtered transactions (profile visibility is enforced by the sync runtime)
+  const profileFiltered = profileFilter === 'all'
     ? transactions
-    : transactions.filter(t => t.category === selectedCategoryFilter);
+    : profileFilter === '__none__'
+      ? transactions.filter(t => !t.profileId)
+      : transactions.filter(t => t.profileId === profileFilter);
+  const filteredTransactions = selectedCategoryFilter === 'all'
+    ? profileFiltered
+    : profileFiltered.filter(t => t.category === selectedCategoryFilter);
+  const filterProfileOptions = profiles.filter(p => allowedActorProfileIds.includes(p.id));
+  const unknownProfileIds = Array.from(new Set(
+    transactions
+      .map(t => t.profileId)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0 && !profileMap[id])
+  ));
+  const hasUnassigned = transactions.some(t => !t.profileId);
 
   return (
     <div className="space-y-6 select-none font-sans">
@@ -282,6 +350,13 @@ export default function Transactions({ type }: TransactionsProps) {
           {type === 'expenses' ? 'Registar Gasto' : 'Registar Ganho'}
         </Button>
       </div>
+
+      {actionError && (
+        <div className="p-3 rounded-xl bg-error/10 border border-error/20 text-sm text-error flex items-center justify-between gap-3" role="alert">
+          <span>{actionError}</span>
+          <button type="button" onClick={() => setActionError('')} className="text-xs underline shrink-0">Fechar</button>
+        </div>
+      )}
 
       {/* Tabs navigation list */}
       <div className="flex bg-[#13152C] border border-[#1D203D] p-1.5 rounded-xl max-w-sm">
@@ -299,6 +374,32 @@ export default function Transactions({ type }: TransactionsProps) {
         </Link>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-[#94A3B8] font-semibold uppercase tracking-wider">Perfil:</span>
+        <select
+          value={profileFilter}
+          onChange={e => setProfileFilter(e.target.value)}
+          className="bg-[#13152C] border border-[#1D203D] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[#7E3FF2]"
+          aria-label="Filtrar por perfil"
+        >
+          <option value="all">Todos os perfis visíveis</option>
+          {filterProfileOptions.map(p => (
+            <option key={p.id} value={p.id}>
+              {p.name}{p.role === 'admin' ? ' (admin)' : ''}{p.id === profile?.id ? ' (eu)' : ''}{p.deleted ? ' (apagado)' : !p.active ? ' (desativado)' : ''}
+            </option>
+          ))}
+          {unknownProfileIds.map(id => (
+            <option key={id} value={id}>Perfil desconhecido</option>
+          ))}
+          {hasUnassigned && <option value="__none__">Sem perfil</option>}
+        </select>
+        <span className="text-[11px] text-[#94A3B8]">
+          {isAdmin
+            ? 'Administrador: pode editar/apagar transferências. Nas restantes transações aplica-se a autoria e o prazo de 1 hora.'
+            : 'Só pode editar/apagar as suas transações durante 1 hora. Transferências só podem ser alteradas pelo administrador.'}
+        </span>
+      </div>
+
       {/* Wallets & Balances Widget Section */}
       <div className="space-y-3 bg-[#13152C]/30 p-5 rounded-2xl border border-[#1D203D]/80">
         <div className="flex items-center justify-between">
@@ -313,19 +414,21 @@ export default function Transactions({ type }: TransactionsProps) {
             >
               <ArrowLeftRight className="w-3.5 h-3.5" /> Transferir
             </button>
-            <button 
-              onClick={() => setIsWalletModalOpen(true)}
-              className="text-xs bg-[#7E3FF2]/25 hover:bg-[#7E3FF2]/40 text-[#a855f7] font-semibold px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" /> Adicionar Carteira
-            </button>
+            {isAdmin && (
+              <button 
+                onClick={() => setIsWalletModalOpen(true)}
+                className="text-xs bg-[#7E3FF2]/25 hover:bg-[#7E3FF2]/40 text-[#a855f7] font-semibold px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" /> Adicionar Carteira
+              </button>
+            )}
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
           {wallets.length === 0 ? (
             <div className="col-span-full p-6 text-center text-xs text-[#94A3B8] border border-dashed border-[#1D203D]/60 rounded-xl">
-              Nenhuma carteira configurada. Crie uma carteira para rastrear seus saldos de transações!
+              Nenhuma carteira configurada. {isAdmin ? 'Crie uma carteira para rastrear os saldos da família.' : 'O administrador ainda não criou carteiras.'}
             </div>
           ) : (
             wallets.map(w => (
@@ -338,13 +441,15 @@ export default function Transactions({ type }: TransactionsProps) {
                     <p className="text-xs font-semibold text-white truncate max-w-[80%]" title={w.name}>
                       {w.name}
                     </p>
-                    <button 
-                      onClick={() => handleDeleteWallet(w.id)} 
-                      className="opacity-0 group-hover:opacity-100 hover:text-red-400 text-[#94A3B8] transition-all p-1.5" 
-                      title="Apagar Carteira"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {isAdmin && (
+                      <button 
+                        onClick={() => handleDeleteWallet(w.id)} 
+                        className="opacity-0 group-hover:opacity-100 hover:text-red-400 text-[#94A3B8] transition-all p-1.5" 
+                        title="Apagar Carteira"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                   <p className="text-lg font-bold text-[#00C4FF] font-mono mt-1.5">
                     MT {w.currentBalance.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -381,7 +486,7 @@ export default function Transactions({ type }: TransactionsProps) {
             Todas
           </button>
           {allTransactionsCategories.map(opt => {
-            const count = transactions.filter(t => t.category === opt).length;
+            const count = profileFiltered.filter(t => t.category === opt).length;
             return (
               <button
                 key={opt}
@@ -404,6 +509,7 @@ export default function Transactions({ type }: TransactionsProps) {
                 <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wider text-[#94A3B8]">Descrição</th>
                 <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wider text-[#94A3B8]">Categoria</th>
                 <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wider text-[#94A3B8]">Carteira</th>
+                <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wider text-[#94A3B8]">Perfil</th>
                 <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wider text-[#94A3B8]">Data</th>
                 <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wider text-[#94A3B8] text-right">Valor</th>
                 <th className="px-6 py-4 font-semibold text-xs uppercase tracking-wider text-[#94A3B8] text-right">Ações</th>
@@ -412,13 +518,14 @@ export default function Transactions({ type }: TransactionsProps) {
             <tbody className="divide-y divide-[#1D203D] bg-transparent">
               {filteredTransactions.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-text-muted italic">
+                  <td colSpan={7} className="px-6 py-12 text-center text-text-muted italic">
                     Nenhum registo encontrado para {type === 'expenses' ? 'Gastos' : 'Ganhos'}{selectedCategoryFilter !== 'all' ? ` em ${selectedCategoryFilter}` : ''}.
                   </td>
                 </tr>
               ) : (
-                filteredTransactions.sort((a,b) => b.timestamp - a.timestamp).map((t) => {
+                [...filteredTransactions].sort((a,b) => b.timestamp - a.timestamp).map((t) => {
                   const wName = t.walletId ? wallets.find(w => w.id === t.walletId)?.name || 'Outra' : '-';
+                  const mutate = canMutate(t);
                   return (
                     <tr key={t.id} className="hover:bg-[#1B1D39]/30 transition-colors">
                       <td className="px-6 py-4 text-text-primary font-semibold">{t.description}</td>
@@ -430,6 +537,12 @@ export default function Transactions({ type }: TransactionsProps) {
                       <td className="px-6 py-4">
                         <span className="text-[#00C4FF] font-medium text-xs">
                           {wName}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className="inline-flex items-center gap-1 bg-[#13152C] text-[#94A3B8] px-2.5 py-1 rounded-md text-xs border border-[#1D203D]">
+                          {profileLabel(profileMap, t.profileId)}
+                          {t.profileId === profile?.id ? ' (eu)' : ''}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-text-muted font-mono text-xs">
@@ -450,10 +563,20 @@ export default function Transactions({ type }: TransactionsProps) {
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-1">
-                          <button onClick={() => openEditModal(t)} className="p-2 text-[#94A3B8] hover:text-[#7E3FF2] transition-colors" title="Editar">
+                          <button
+                            onClick={() => openEditModal(t)}
+                            disabled={!mutate.allowed}
+                            className="p-2 text-[#94A3B8] hover:text-[#7E3FF2] transition-colors disabled:opacity-30 disabled:hover:text-[#94A3B8] disabled:cursor-not-allowed"
+                            title={mutate.allowed ? 'Editar' : mutate.reason || 'Não editável'}
+                          >
                             <Edit2 className="w-4 h-4" />
                           </button>
-                          <button onClick={() => handleDelete(t.id)} className="p-2 text-[#94A3B8] hover:text-red-400 transition-colors" title="Apagar">
+                          <button
+                            onClick={() => handleDelete(t.id)}
+                            disabled={!mutate.allowed}
+                            className="p-2 text-[#94A3B8] hover:text-red-400 transition-colors disabled:opacity-30 disabled:hover:text-[#94A3B8] disabled:cursor-not-allowed"
+                            title={mutate.allowed ? 'Apagar' : mutate.reason || 'Não editável'}
+                          >
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
@@ -474,6 +597,7 @@ export default function Transactions({ type }: TransactionsProps) {
             <h2 className="text-xl font-display font-semibold mb-6">
               {editingId !== null ? `Editar ${title.slice(0, -1)}` : `Nova ${title.slice(0, -1)}`}
             </h2>
+            {actionError && <p className="mb-4 text-sm text-error">{actionError}</p>}
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-[#94A3B8]">Descrição</label>

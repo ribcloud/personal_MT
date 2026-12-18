@@ -28,7 +28,7 @@ interface SidebarProps {
 
 export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const location = useLocation();
-  const { currentUser, activeProfile } = useAuth();
+  const { currentUser, activeProfile, profile, familyName } = useAuth();
   const [isPlanningOpen, setIsPlanningOpen] = useState(true);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);
@@ -88,9 +88,9 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     return nameStr.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
   };
 
-  const nickname = activeProfile?.nickname || 'Utilizador';
-  const fullName = activeProfile?.name || 'Conta';
-  const displayEmail = currentUser?.email || 'Sessão local';
+  const nickname = profile?.name?.split(/\s+/)[0] || activeProfile?.nickname || 'Utilizador';
+  const fullName = profile?.name || activeProfile?.name || 'Conta';
+  const displayHandle = profile ? `@${profile.username}` : 'Sessão local';
 
   const escapeCsv = (value: unknown) => {
     const raw = String(value ?? '');
@@ -102,7 +102,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const handleDownloadReport = () => {
     const rows: (string | number)[][] = [
       ["Relatório Finanças MT"],
-      ["Conta", fullName, displayEmail],
+      ["Conta", fullName, displayHandle, familyName],
       ["Gerado em", new Date().toLocaleString('pt-PT')],
       [],
       ["Resumo"],
@@ -361,7 +361,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
                 {fullName}
               </p>
               <p className="text-xs text-[#94A3B8] truncate">
-                {displayEmail}
+                {displayHandle}
               </p>
             </div>
           </div>
@@ -376,7 +376,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
             </p>
             <div className="px-3.5 py-2">
               <p className="text-xs font-semibold text-white truncate">{fullName}</p>
-              <p className="text-[11px] text-[#94A3B8] truncate mt-0.5">{displayEmail}</p>
+              <p className="text-[11px] text-[#94A3B8] truncate mt-0.5">{displayHandle} · {familyName}</p>
             </div>
             <div className="border-t border-[#1D203D] mt-2 pt-1.5 px-1">
               <Link 
@@ -412,7 +412,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h3 className="font-display font-semibold text-xl text-white">Relatório de Visão Geral</h3>
-                <p className="text-xs text-[#94A3B8] mt-1">Resumo da conta de {nickname} e exportação em CSV.</p>
+                <p className="text-xs text-[#94A3B8] mt-1">Resumo de {familyName} ({nickname}) e exportação em CSV.</p>
               </div>
               <button
                 type="button"

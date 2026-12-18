@@ -12,6 +12,7 @@ import type {
   RecurringTransaction,
   Wallet,
 } from '../types/index';
+import { TRANSACTION_EDIT_WINDOW_MS, type FamilyRole } from './family-utils';
 
 export const OPS_SCHEMA_VERSION = 2;
 
@@ -73,6 +74,10 @@ export interface DataOp {
   type: OpType;
   payload: Record<string, any>;
   source?: string;
+  /** Family profile that authored the op (path actor in RTDB). */
+  actorProfileId?: string | null;
+  /** Role of the author at write time; required for admin-only transfer edits. */
+  actorRole?: FamilyRole;
 }
 
 type Entity = {
@@ -85,6 +90,15 @@ type Entity = {
 
 type Maps = Record<DataCollection, Map<string, Entity>>;
 type TxKind = 'expense' | 'income';
+
+interface TxOrigin {
+  actorProfileId: string | null;
+  createdTs: number;
+  isTransfer: boolean;
+}
+type TxOrigins = Map<string, TxOrigin>;
+
+const TX_COLLECTIONS: DataCollection[] = ['expenses', 'incomes'];
 
 function isRecord(value: unknown): value is Record<string, any> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -153,25 +167,75 @@ function txDelta(entity: Entity, kind: TxKind): number {
   return kind === 'expense' ? -amount : amount;
 }
 
-function createTx(maps: Maps, kind: TxKind, raw: unknown, op: DataOp): void {
+function recordOrigin(origins: TxOrigins, id: string, op: DataOp, isTransfer: boolean): void {
+  if (!id) return;
+  origins.set(id, {
+    actorProfileId: op.actorProfileId ?? null,
+    createdTs: op.clientTs,
+    isTransfer,
+  });
+}
+
+function canMutateTx(origins: TxOrigins, id: string, op: DataOp): boolean {
+  const origin = origins.get(id);
+  if (!origin) return false;
+  // Transfers are locked for members forever; only an admin op may edit/delete them.
+  if (origin.isTransfer) return op.actorRole === 'admin';
+  if (!op.actorProfileId || origin.actorProfileId !== op.actorProfileId) return false;
+  if (!Number.isFinite(op.clientTs) || !Number.isFinite(origin.createdTs)) return false;
+  return op.clientTs - origin.createdTs <= TRANSACTION_EDIT_WINDOW_MS;
+}
+
+function withActorProfile(raw: unknown, op: DataOp): unknown {
+  if (!isRecord(raw) || !op.actorProfileId) return raw;
+  return { ...raw, profileId: op.actorProfileId };
+}
+
+function createTx(
+  maps: Maps,
+  origins: TxOrigins,
+  kind: TxKind,
+  raw: unknown,
+  op: DataOp
+): void {
   const collection: DataCollection = kind === 'expense' ? 'expenses' : 'incomes';
   const entity = normalizeEntity(raw, op);
   if (!entity) return;
   const previous = maps[collection].get(entity.id);
   if (previous) adjustWallet(maps, previous.walletId, -txDelta(previous, kind));
   maps[collection].set(entity.id, entity);
+  recordOrigin(origins, entity.id, op, entity.isTransfer === true);
   adjustWallet(maps, entity.walletId, txDelta(entity, kind));
 }
 
-function updateTx(maps: Maps, kind: TxKind, payload: Record<string, any>, op: DataOp): void {
+function updateTx(
+  maps: Maps,
+  origins: TxOrigins,
+  kind: TxKind,
+  payload: Record<string, any>,
+  op: DataOp
+): void {
   const collection: DataCollection = kind === 'expense' ? 'expenses' : 'incomes';
   const id = payload.id;
   if (typeof id !== 'string') return;
   const old = maps[collection].get(id);
   if (!old) return;
-  const patch = isRecord(payload.patch) ? payload.patch : {};
+  if (!canMutateTx(origins, id, op)) return;
+  const rawPatch = isRecord(payload.patch) ? payload.patch : {};
+  const patch: Record<string, any> = {};
+  for (const key of ['description', 'amount', 'category', 'timestamp', 'walletId']) {
+    if (Object.prototype.hasOwnProperty.call(rawPatch, key)) patch[key] = rawPatch[key];
+  }
   const next = normalizeEntity(
-    { ...old, ...patch, id: old.id, updatedAt: op.clientTs, source: op.source ?? 'web' },
+    {
+      ...old,
+      ...patch,
+      id: old.id,
+      profileId: old.profileId ?? null,
+      isDeleted: old.isDeleted === true,
+      updatedAt: op.clientTs,
+      source: op.source ?? 'web',
+    },
     op
   );
   if (!next) return;
@@ -198,9 +262,22 @@ function updateEntityGeneric(
   if (typeof id !== 'string') return;
   const old = maps[collection].get(id);
   if (!old) return;
-  const patch = isRecord(payload.patch) ? payload.patch : {};
+  const rawPatch = isRecord(payload.patch) ? payload.patch : {};
+  const patch: Record<string, any> = {};
+  for (const [key, value] of Object.entries(rawPatch)) {
+    if (key === 'id' || key === 'profileId' || key === 'isDeleted' || key === 'isTransfer') continue;
+    patch[key] = value;
+  }
   const next = normalizeEntity(
-    { ...old, ...patch, id: old.id, updatedAt: op.clientTs, source: op.source ?? 'web' },
+    {
+      ...old,
+      ...patch,
+      id: old.id,
+      profileId: old.profileId ?? null,
+      isDeleted: old.isDeleted === true,
+      updatedAt: op.clientTs,
+      source: op.source ?? 'web',
+    },
     op
   );
   if (next) maps[collection].set(id, next);
@@ -208,6 +285,7 @@ function updateEntityGeneric(
 
 function softDelete(
   maps: Maps,
+  origins: TxOrigins,
   collection: DataCollection,
   payload: Record<string, any>,
   op: DataOp,
@@ -217,6 +295,7 @@ function softDelete(
   if (typeof id !== 'string') return;
   const old = maps[collection].get(id);
   if (!old) return;
+  if (kind && !canMutateTx(origins, id, op)) return;
   if (kind && !old.isDeleted) adjustWallet(maps, old.walletId, -txDelta(old, kind));
   maps[collection].set(id, {
     ...old,
@@ -226,7 +305,7 @@ function softDelete(
   });
 }
 
-function applyOp(maps: Maps, op: DataOp): void {
+function applyOp(maps: Maps, origins: TxOrigins, op: DataOp): void {
   const payload = isRecord(op.payload) ? op.payload : {};
 
   switch (op.type) {
@@ -235,52 +314,60 @@ function applyOp(maps: Maps, op: DataOp): void {
       for (const collection of DATA_COLLECTIONS) {
         for (const raw of toList(collections[collection])) {
           const entity = normalizeEntity(raw, op);
-          if (entity) maps[collection].set(entity.id, entity);
+          if (!entity) continue;
+          maps[collection].set(entity.id, entity);
+          if (TX_COLLECTIONS.includes(collection)) {
+            origins.delete(entity.id);
+            if (op.actorProfileId) {
+              recordOrigin(origins, entity.id, op, entity.isTransfer === true);
+            }
+          }
         }
       }
       return;
     }
     case 'system.reset': {
       for (const collection of DATA_COLLECTIONS) maps[collection].clear();
+      origins.clear();
       return;
     }
     case 'wallet.create':
       createEntity(maps, 'wallets', payload.wallet, op);
       return;
     case 'wallet.delete':
-      softDelete(maps, 'wallets', payload, op);
+      softDelete(maps, origins, 'wallets', payload, op);
       return;
     case 'expense.create':
-      createTx(maps, 'expense', payload.entity, op);
+      createTx(maps, origins, 'expense', withActorProfile(payload.entity, op), op);
       return;
     case 'income.create':
-      createTx(maps, 'income', payload.entity, op);
+      createTx(maps, origins, 'income', withActorProfile(payload.entity, op), op);
       return;
     case 'expense.update':
-      updateTx(maps, 'expense', payload, op);
+      updateTx(maps, origins, 'expense', payload, op);
       return;
     case 'income.update':
-      updateTx(maps, 'income', payload, op);
+      updateTx(maps, origins, 'income', payload, op);
       return;
     case 'expense.delete':
-      softDelete(maps, 'expenses', payload, op, 'expense');
+      softDelete(maps, origins, 'expenses', payload, op, 'expense');
       return;
     case 'income.delete':
-      softDelete(maps, 'incomes', payload, op, 'income');
+      softDelete(maps, origins, 'incomes', payload, op, 'income');
       return;
     case 'transfer': {
-      createTx(maps, 'expense', payload.expense, op);
-      createTx(maps, 'income', payload.income, op);
+      createTx(maps, origins, 'expense', withActorProfile(payload.expense, op), op);
+      createTx(maps, origins, 'income', withActorProfile(payload.income, op), op);
       return;
     }
     case 'debt.create':
-      createEntity(maps, 'debts', payload.debt, op);
+      createEntity(maps, 'debts', withActorProfile(payload.debt, op), op);
       return;
     case 'debt.update':
       updateEntityGeneric(maps, 'debts', payload, op);
       return;
     case 'debt.delete':
-      softDelete(maps, 'debts', payload, op);
+      softDelete(maps, origins, 'debts', payload, op);
       return;
     case 'debt.amortize': {
       const amount = Number(payload.amount) || 0;
@@ -302,6 +389,7 @@ function applyOp(maps: Maps, op: DataOp): void {
         const title = typeof payload.title === 'string' ? payload.title : (debt?.title ?? '');
         createTx(
           maps,
+          origins,
           'expense',
           {
             id: payload.expenseId,
@@ -312,7 +400,7 @@ function applyOp(maps: Maps, op: DataOp): void {
             amount,
             category: 'Outros',
             timestamp: typeof payload.timestamp === 'number' ? payload.timestamp : op.clientTs,
-            profileId: payload.profileId ?? null,
+            profileId: op.actorProfileId ?? payload.profileId ?? null,
             walletId: payload.walletId,
             isDeleted: false,
             updatedAt: op.clientTs,
@@ -324,13 +412,13 @@ function applyOp(maps: Maps, op: DataOp): void {
       return;
     }
     case 'goal.create':
-      createEntity(maps, 'goals', payload.goal, op);
+      createEntity(maps, 'goals', withActorProfile(payload.goal, op), op);
       return;
     case 'goal.update':
       updateEntityGeneric(maps, 'goals', payload, op);
       return;
     case 'goal.delete':
-      softDelete(maps, 'goals', payload, op);
+      softDelete(maps, origins, 'goals', payload, op);
       return;
     case 'goal.deposit': {
       const amount = Number(payload.amount) || 0;
@@ -349,6 +437,7 @@ function applyOp(maps: Maps, op: DataOp): void {
         const title = typeof payload.title === 'string' ? payload.title : (goal?.title ?? '');
         createTx(
           maps,
+          origins,
           'expense',
           {
             id: payload.expenseId,
@@ -359,7 +448,7 @@ function applyOp(maps: Maps, op: DataOp): void {
             amount,
             category: 'Outros',
             timestamp: typeof payload.timestamp === 'number' ? payload.timestamp : op.clientTs,
-            profileId: payload.profileId ?? null,
+            profileId: op.actorProfileId ?? payload.profileId ?? null,
             walletId: payload.walletId,
             isDeleted: false,
             updatedAt: op.clientTs,
@@ -371,22 +460,22 @@ function applyOp(maps: Maps, op: DataOp): void {
       return;
     }
     case 'recurring.create':
-      createEntity(maps, 'recurrents', payload.recurring, op);
+      createEntity(maps, 'recurrents', withActorProfile(payload.recurring, op), op);
       return;
     case 'recurring.update':
       updateEntityGeneric(maps, 'recurrents', payload, op);
       return;
     case 'recurring.delete':
-      softDelete(maps, 'recurrents', payload, op);
+      softDelete(maps, origins, 'recurrents', payload, op);
       return;
     case 'budget.create':
-      createEntity(maps, 'budgets', payload.budget, op);
+      createEntity(maps, 'budgets', withActorProfile(payload.budget, op), op);
       return;
     case 'budget.update':
       updateEntityGeneric(maps, 'budgets', payload, op);
       return;
     case 'budget.delete':
-      softDelete(maps, 'budgets', payload, op);
+      softDelete(maps, origins, 'budgets', payload, op);
       return;
     default:
       // Unknown future op types are ignored for forward compatibility.
@@ -400,7 +489,8 @@ function sortedList(map: Map<string, Entity>): Entity[] {
 
 export function project(ops: DataOp[]): ProjectionState {
   const maps = emptyMaps();
-  for (const op of sortOps(ops)) applyOp(maps, op);
+  const origins: TxOrigins = new Map();
+  for (const op of sortOps(ops)) applyOp(maps, origins, op);
   return {
     expenses: sortedList(maps.expenses) as unknown as Expense[],
     incomes: sortedList(maps.incomes) as unknown as Income[],

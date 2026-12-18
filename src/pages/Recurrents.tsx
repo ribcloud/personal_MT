@@ -26,7 +26,9 @@ const CATEGORY_OPTIONS = [
 ];
 
 export default function Recurrents() {
-  const { currentUser, activeProfile } = useAuth();
+  const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
+  const [profileFilter, setProfileFilter] = useState('all');
+
   const [recurrents, setRecurrents] = useState<RecurringTransaction[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -36,6 +38,9 @@ export default function Recurrents() {
   const [category, setCategory] = useState(CATEGORY_OPTIONS[0]);
   const [isExpense, setIsExpense] = useState(true);
   const [recurrenceType, setRecurrenceType] = useState('Mensal');
+  const profileMap = Object.fromEntries(profiles.map((p) => [p.id, p]));
+  const visibleRecurrents = recurrents.filter((r) => profileFilter === 'all' || r.profileId === profileFilter);
+  const filterProfiles = profiles.filter((p) => allowedActorProfileIds.includes(p.id));
 
   useEffect(() => {
     if (!currentUser) return;
@@ -175,16 +180,12 @@ export default function Recurrents() {
                         <Play className="w-3.5 h-3.5 fill-current" />
                         Lançar
                       </button>
-                      {activeProfile?.isAdmin && (
-                        <>
-                          <button onClick={() => openEditModal(t)} className="p-2 text-text-muted hover:text-primary transition-colors" title="Editar">
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                          <button onClick={() => handleDelete(t.id)} className="p-2 text-text-muted hover:text-error transition-colors" title="Apagar">
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </>
-                      )}
+                      <button onClick={() => openEditModal(t)} className="p-2 text-text-muted hover:text-primary transition-colors" title="Editar">
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button onClick={() => handleDelete(t.id)} className="p-2 text-text-muted hover:text-error transition-colors" title="Apagar">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </td>
                   </tr>
                 ))

@@ -1,125 +1,99 @@
-import React, { useState } from 'react';
-import {
-  createUserWithEmailAndPassword,
-  sendEmailVerification,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  updateProfile,
-} from 'firebase/auth';
-import { auth } from '../lib/firebase';
+import React, { useEffect, useState } from 'react';
+import { AlertCircle, CheckCircle2, ShieldCheck, WalletIcon } from 'lucide-react';
 import { Card, Button } from '../components/ui';
-import { AlertCircle, CheckCircle2, WalletIcon } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import {
+  bootstrapFamily,
+  familyExists,
+  signInWithUsername,
+  translateFamilyError,
+} from '../lib/family-service';
 
-type Mode = 'login' | 'signup' | 'reset';
-
-function authErrorMessage(error: unknown): string {
-  const code =
-    typeof error === 'object' && error !== null && 'code' in error
-      ? String((error as { code?: unknown }).code ?? '')
-      : '';
-
-  switch (code) {
-    case 'auth/invalid-api-key':
-      return 'A configuração do Firebase está incompleta. Contacte o administrador.';
-    case 'auth/operation-not-allowed':
-      return 'O início de sessão por e-mail não está ativo no Firebase. Ative o provedor Email/Password no console.';
-    case 'auth/email-already-in-use':
-      return 'Já existe uma conta com este e-mail. Experimente iniciar sessão ou recuperar a palavra-passe.';
-    case 'auth/invalid-email':
-      return 'O endereço de e-mail não é válido.';
-    case 'auth/weak-password':
-      return 'A palavra-passe deve ter pelo menos 6 caracteres.';
-    case 'auth/user-not-found':
-    case 'auth/wrong-password':
-    case 'auth/invalid-credential':
-    case 'auth/invalid-login-credentials':
-      return 'E-mail ou palavra-passe incorretos.';
-    case 'auth/too-many-requests':
-      return 'Demasiadas tentativas. Aguarde alguns minutos e tente novamente.';
-    case 'auth/network-request-failed':
-      return 'Falha de rede. Verifique a ligação à Internet.';
-    default:
-      return 'Não foi possível concluir a operação. Tente novamente.';
-  }
-}
+type Mode = 'checking' | 'login' | 'setup' | 'error';
 
 export default function Login() {
-  const [mode, setMode] = useState<Mode>('login');
+  const { accessError, clearAccessError } = useAuth();
+  const [mode, setMode] = useState<Mode>('checking');
+  const [checkError, setCheckError] = useState('');
+
+  const [familyName, setFamilyName] = useState('');
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const changeMode = (next: Mode) => {
-    setMode(next);
-    setError('');
-    setMessage('');
-    setPassword('');
-    setConfirmPassword('');
+  const checkFamily = async () => {
+    setMode('checking');
+    setCheckError('');
+    try {
+      const exists = await familyExists();
+      setMode(exists ? 'login' : 'setup');
+    } catch (err) {
+      setCheckError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível verificar a configuração da família.'
+      );
+      setMode('error');
+    }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  useEffect(() => {
+    void checkFamily();
+  }, []);
+
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setMessage('');
+    clearAccessError();
+
+    if (mode === 'setup') {
+      if (password.length < 6) {
+        setError('A palavra-passe deve ter pelo menos 6 caracteres.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('As palavras-passe não coincidem.');
+        return;
+      }
+    }
+
     setLoading(true);
-
     try {
-      if (mode === 'login') {
-        await signInWithEmailAndPassword(auth, email.trim(), password);
-        return;
-      }
-
-      if (mode === 'signup') {
-        if (name.trim().length < 2) {
-          throw new Error('Indique o seu nome.');
-        }
-        if (password.length < 6) {
-          throw new Error('A palavra-passe deve ter pelo menos 6 caracteres.');
-        }
-        if (password !== confirmPassword) {
-          throw new Error('As palavras-passe não coincidem.');
-        }
-
-        const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        await updateProfile(credential.user, { displayName: name.trim() });
-
-        // Verification is optional for using the app, but it proves ownership of
-        // the e-mail and is required by some Firebase project configurations.
-        try {
-          await sendEmailVerification(credential.user);
-        } catch (verificationError) {
-          console.warn('Could not send the verification e-mail:', verificationError);
-        }
-        return;
-      }
-
-      await sendPasswordResetEmail(auth, email.trim());
-      setMessage(
-        'Se existir uma conta com este e-mail, receberá um link para redefinir a palavra-passe. Verifique também a pasta de spam.'
-      );
-    } catch (err) {
-      if (err instanceof Error && !('code' in err)) {
-        setError(err.message);
+      if (mode === 'setup') {
+        await bootstrapFamily({
+          familyName: familyName || 'Família',
+          name,
+          username,
+          password,
+        });
       } else {
-        setError(authErrorMessage(err));
+        await signInWithUsername(username, password);
+      }
+    } catch (err) {
+      setError(translateFamilyError(err).message);
+      if (mode === 'setup') {
+        try {
+          if (await familyExists()) setMode('login');
+        } catch {
+          /* keep setup mode and show the original error */
+        }
       }
     } finally {
       setLoading(false);
     }
   };
 
-  const title =
-    mode === 'login' ? 'Gestor Financeiro' : mode === 'signup' ? 'Criar conta' : 'Recuperar palavra-passe';
+  const title = mode === 'setup' ? 'Configurar família' : 'Finanças MT';
   const subtitle =
-    mode === 'login'
-      ? 'Entre para sincronizar os dados da sua aplicação Android'
-      : mode === 'signup'
-        ? 'Cada pessoa deve ter a sua própria conta. Os dados ficam isolados por conta.'
-        : 'Enviaremos um link seguro para o e-mail indicado.';
+    mode === 'setup'
+      ? 'Ainda não existe nenhuma família. Crie a conta de administrador que vai gerir perfis, carteiras e visibilidade.'
+      : 'Entre com o nome de utilizador e a palavra-passe atribuídos pelo administrador da família.';
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4">
@@ -132,146 +106,155 @@ export default function Login() {
           <p className="text-text-muted text-center text-sm">{subtitle}</p>
         </div>
 
-        {error && (
-          <div className="mb-6 p-4 bg-error/10 border border-error/20 rounded-lg flex items-start gap-3" role="alert">
-            <AlertCircle className="w-5 h-5 text-error shrink-0 mt-0.5" />
-            <p className="text-error text-sm">{error}</p>
+        {mode === 'checking' && (
+          <div className="flex flex-col items-center gap-3 py-8" role="status" aria-live="polite">
+            <div className="w-8 h-8 rounded-full border-4 border-primary/30 border-t-primary animate-spin" />
+            <p className="text-sm text-text-muted">A verificar a família...</p>
           </div>
         )}
 
-        {message && (
-          <div className="mb-6 p-4 bg-success/10 border border-success/20 rounded-lg flex items-start gap-3" role="status">
-            <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" />
-            <p className="text-success text-sm">{message}</p>
+        {mode === 'error' && (
+          <div className="space-y-4">
+            <div className="p-4 bg-error/10 border border-error/20 rounded-lg flex items-start gap-3" role="alert">
+              <AlertCircle className="w-5 h-5 text-error shrink-0 mt-0.5" />
+              <p className="text-error text-sm">{checkError || 'Falha ao contactar o servidor.'}</p>
+            </div>
+            <Button type="button" onClick={() => void checkFamily()} className="w-full">
+              Tentar novamente
+            </Button>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {mode === 'signup' && (
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-text-secondary" htmlFor="name">Nome completo</label>
-              <input
-                id="name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
-                placeholder="O seu nome"
-                autoComplete="name"
-                required
-              />
-            </div>
-          )}
+        {(mode === 'login' || mode === 'setup') && (
+          <>
+            {(accessError || error) && (
+              <div className="mb-6 p-4 bg-error/10 border border-error/20 rounded-lg flex items-start gap-3" role="alert">
+                <AlertCircle className="w-5 h-5 text-error shrink-0 mt-0.5" />
+                <p className="text-error text-sm">{error || accessError}</p>
+              </div>
+            )}
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-text-secondary" htmlFor="email">E-mail</label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
-              placeholder="o.seu@email.com"
-              autoComplete="email"
-              required
-            />
-          </div>
+            {message && (
+              <div className="mb-6 p-4 bg-success/10 border border-success/20 rounded-lg flex items-start gap-3" role="status">
+                <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" />
+                <p className="text-success text-sm">{message}</p>
+              </div>
+            )}
 
-          {mode !== 'reset' && (
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-text-secondary" htmlFor="password">Palavra-passe</label>
-              <input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
-                placeholder="••••••••"
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                minLength={mode === 'signup' ? 6 : undefined}
-                required
-              />
-            </div>
-          )}
+            <form onSubmit={submit} className="space-y-5">
+              {mode === 'setup' && (
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-text-secondary" htmlFor="family-name">
+                    Nome da família
+                  </label>
+                  <input
+                    id="family-name"
+                    type="text"
+                    value={familyName}
+                    onChange={(e) => setFamilyName(e.target.value)}
+                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                    placeholder="Ex: Família Silva"
+                    autoComplete="organization"
+                    required
+                  />
+                </div>
+              )}
 
-          {mode === 'signup' && (
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-text-secondary" htmlFor="confirm-password">Confirmar palavra-passe</label>
-              <input
-                id="confirm-password"
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
-                placeholder="••••••••"
-                autoComplete="new-password"
-                minLength={6}
-                required
-              />
-            </div>
-          )}
+              {mode === 'setup' && (
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-text-secondary" htmlFor="name">
+                    O seu nome (administrador)
+                  </label>
+                  <input
+                    id="name"
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                    placeholder="Ex: João Silva"
+                    autoComplete="name"
+                    required
+                  />
+                </div>
+              )}
 
-          <Button type="submit" disabled={loading} className="w-full py-3 mt-4 text-base font-semibold">
-            {loading
-              ? 'A processar...'
-              : mode === 'login'
-                ? 'Entrar'
-                : mode === 'signup'
-                  ? 'Criar conta'
-                  : 'Enviar link de recuperação'}
-          </Button>
-
-          <div className="space-y-2 pt-2 text-center text-xs">
-            {mode === 'login' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => changeMode('reset')}
-                  className="text-primary hover:text-primary/80 transition-colors"
-                >
-                  Esqueci-me da palavra-passe
-                </button>
-                <p className="text-text-muted">
-                  Ainda não tem conta?{' '}
-                  <button
-                    type="button"
-                    onClick={() => changeMode('signup')}
-                    className="text-primary hover:text-primary/80 transition-colors font-medium"
-                  >
-                    Criar conta
-                  </button>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="username">
+                  Nome de utilizador
+                </label>
+                <input
+                  id="username"
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                  placeholder="ex: joao.silva"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  required
+                />
+                <p className="text-xs text-text-muted">
+                  Letras, números, ponto, hífen ou underscore (3 a 24 caracteres).
                 </p>
-              </>
-            )}
+              </div>
 
-            {mode === 'signup' && (
-              <p className="text-text-muted">
-                Já tem conta?{' '}
-                <button
-                  type="button"
-                  onClick={() => changeMode('login')}
-                  className="text-primary hover:text-primary/80 transition-colors font-medium"
-                >
-                  Entrar
-                </button>
-              </p>
-            )}
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="password">
+                  Palavra-passe
+                </label>
+                <input
+                  id="password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                  placeholder="••••••••"
+                  autoComplete={mode === 'setup' ? 'new-password' : 'current-password'}
+                  minLength={mode === 'setup' ? 6 : undefined}
+                  required
+                />
+              </div>
 
-            {mode === 'reset' && (
-              <button
-                type="button"
-                onClick={() => changeMode('login')}
-                className="text-primary hover:text-primary/80 transition-colors"
-              >
-                Voltar ao início de sessão
-              </button>
-            )}
-          </div>
+              {mode === 'setup' && (
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-text-secondary" htmlFor="confirm-password">
+                    Confirmar palavra-passe
+                  </label>
+                  <input
+                    id="confirm-password"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                    placeholder="••••••••"
+                    autoComplete="new-password"
+                    minLength={6}
+                    required
+                  />
+                </div>
+              )}
 
-          <p className="text-center text-xs text-text-muted pt-2">
-            Ligação segura através do Firebase Auth. Os dados de cada conta são privados.
-          </p>
-        </form>
+              <Button type="submit" disabled={loading} className="w-full py-3 mt-4 text-base font-semibold">
+                {loading
+                  ? 'A processar...'
+                  : mode === 'setup'
+                    ? 'Criar família e entrar'
+                    : 'Entrar'}
+              </Button>
+
+              <div className="flex items-start gap-2 text-xs text-text-muted pt-1">
+                <ShieldCheck className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                <p>
+                  O administrador cria os perfis e atribui utilizador e palavra-passe. Não há
+                  registo público nem recuperação por e-mail; se perder o acesso, o administrador
+                  reemite novas credenciais.
+                </p>
+              </div>
+            </form>
+          </>
+        )}
       </Card>
     </div>
   );

@@ -1,7 +1,4 @@
 import React, { useState, useMemo } from 'react';
-import { useAuth } from '../contexts/AuthContext';
-import { db } from '../lib/firebase';
-import { collection, query, where, getDocs } from 'firebase/firestore';
 
 const DEFAULT_CATEGORIES = [
   "Alimentação",

@@ -55,17 +55,18 @@ import { CategorySelect } from '../components/CategorySelect';
 import type { Expense, Income, Goal, Debt, RecurringTransaction, CategoryBudget, Wallet } from '../types';
 
 export default function Dashboard() {
-  const { currentUser, activeProfile } = useAuth();
+  const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
   const navigate = useNavigate();
   
   // Real database states
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [incomes, setIncomes] = useState<Income[]>([]);
-  const [goals, setGoals] = useState<Goal[]>([]);
-  const [debts, setDebts] = useState<Debt[]>([]);
-  const [recurrents, setRecurrents] = useState<RecurringTransaction[]>([]);
-  const [budgets, setBudgets] = useState<CategoryBudget[]>([]);
+  const [allExpenses, setExpenses] = useState<Expense[]>([]);
+  const [allIncomes, setIncomes] = useState<Income[]>([]);
+  const [allGoals, setGoals] = useState<Goal[]>([]);
+  const [allDebts, setDebts] = useState<Debt[]>([]);
+  const [allRecurrents, setRecurrents] = useState<RecurringTransaction[]>([]);
+  const [allBudgets, setBudgets] = useState<CategoryBudget[]>([]);
   const [wallets, setWallets] = useState<Wallet[]>([]);
+  const [profileFilter, setProfileFilter] = useState('all');
 
   // Controls UI overlays
   const [selectedPeriod, setSelectedPeriod] = useState('Este Mês');
@@ -114,6 +115,30 @@ export default function Dashboard() {
       unsubWal();
     };
   }, [currentUser]);
+
+  const matchesProfile = (item: { profileId: string | null }) =>
+    profileFilter === 'all' || item.profileId === profileFilter;
+  const expenses = React.useMemo(
+    () => allExpenses.filter(matchesProfile),
+    [allExpenses, profileFilter]
+  );
+  const incomes = React.useMemo(
+    () => allIncomes.filter(matchesProfile),
+    [allIncomes, profileFilter]
+  );
+  const goals = React.useMemo(() => allGoals.filter(matchesProfile), [allGoals, profileFilter]);
+  const debts = React.useMemo(() => allDebts.filter(matchesProfile), [allDebts, profileFilter]);
+  const recurrents = React.useMemo(
+    () => allRecurrents.filter(matchesProfile),
+    [allRecurrents, profileFilter]
+  );
+  const budgets = React.useMemo(
+    () => allBudgets.filter(matchesProfile),
+    [allBudgets, profileFilter]
+  );
+  const filterProfileOptions = profiles.filter((item) =>
+    allowedActorProfileIds.includes(item.id)
+  );
 
   // Carousel state
   const [chartSlideIndex, setChartSlideIndex] = useState(0);
@@ -239,7 +264,7 @@ export default function Dashboard() {
     e.preventDefault();
     if (!currentUser) return;
     const uid = currentUser.uid;
-    const pId = activeProfile?.id || null;
+    const pId = profile?.id || activeProfile?.id || null;
 
     try {
       if (activeModal === 'expense') {
@@ -324,7 +349,7 @@ export default function Dashboard() {
   const handleLaunchRecurringNow = async (title: string, amt: number, category: string, isExpense: boolean) => {
     if (!currentUser) return;
     const uid = currentUser.uid;
-    const pId = activeProfile?.id || null;
+    const pId = profile?.id || activeProfile?.id || null;
 
     try {
       const common = {
@@ -474,7 +499,7 @@ export default function Dashboard() {
     return "MT " + value.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
 
-  const nickname = activeProfile?.nickname || 'Utilizador';
+  const nickname = profile?.name?.split(/\s+/)[0] || activeProfile?.nickname || 'Utilizador';
 
   return (
     <div className="space-y-6 pb-20 select-none font-sans text-white">
@@ -503,6 +528,24 @@ export default function Dashboard() {
               <span>{selectedPeriod}</span>
               <ChevronDown className="w-4 h-4 text-[#94A3B8]" />
             </button>
+          </div>
+
+          {/* Profile visibility filter */}
+          <div className="flex items-center gap-2 bg-[#13152C] border border-[#1D203D] px-3 py-2 rounded-xl">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">Perfil</span>
+            <select
+              value={profileFilter}
+              onChange={(e) => setProfileFilter(e.target.value)}
+              className="bg-transparent text-sm font-medium text-white focus:outline-none max-w-[170px]"
+              aria-label="Filtrar dashboard por perfil"
+            >
+              <option value="all" className="bg-[#13152C]">Toda a família visível</option>
+              {filterProfileOptions.map((item) => (
+                <option key={item.id} value={item.id} className="bg-[#13152C]">
+                  {item.name}{item.role === 'admin' ? ' (admin)' : ''}{item.id === profile?.id ? ' (eu)' : ''}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Notification bell widget */}

@@ -1,35 +1,35 @@
 # Finanças MT
 
-Aplicação web de gestão financeira pessoal em **React 19 + Vite + TypeScript + Firebase Auth + Realtime Database**, pensada para sincronizar com a app Android e usar **Meticais (MZN)**.
+Aplicação web de gestão financeira familiar em **React 19 + Vite + TypeScript + Firebase Auth + Realtime Database**, pensada para sincronizar com a app Android e usar **Meticais (MZN)**.
 
 > **Aviso de segurança importante:** a versão original deste projeto (o ZIP `finanças-mt.zip`) continha uma palavra-passe de aplicação SMTP do Gmail em texto simples no `server.ts`. Essa credencial deve ser **revogada imediatamente** na conta Google. O código atual já não contém SMTP nem OTP: a autenticação e os e-mails de recuperação são geridos pelo Firebase Auth.
 
-## Modelo de contas
+## Modelo de família
 
-Cada pessoa usa a **sua própria conta Firebase** (e-mail + palavra-passe). Os dados ficam em `users/{uid}/...` e as regras do Realtime Database impedem que uma conta leia ou escreva os dados de outra.
+Existe **um espaço familiar partilhado** (`families/principal`) gerido por um administrador:
 
-- Não existe “perfil familiar” com PIN local.
-- Não existe troca de perfil dentro da mesma sessão.
-- O login é a fronteira de segurança.
-- A app Android deve iniciar sessão com a conta de cada pessoa para ver os respetivos dados.
+- O administrador cria/apaga perfis, atribui nome de utilizador e palavra-passe (login por username; o Firebase Auth usa um e-mail sintético `username@familia.financasmt.app`) e define a visibilidade de cada perfil (toda a família ou apenas perfis selecionados).
+- Os membros entram com as credenciais criadas pelo administrador. Não há registo público nem recuperação por e-mail; se um membro perder o acesso, o administrador reemite novas credenciais para o mesmo perfil (mantendo o histórico).
+- Perfis inativos ou apagados perdem o acesso; o histórico de um perfil apagado continua atribuído a esse perfil e visível para o administrador.
+- Cada transação é atribuída ao perfil que a registou. Um membro só pode editar/apagar as **suas próprias** transações durante **1 hora**. Transferências entre carteiras podem ser criadas por todos, mas **só o administrador** as pode editar ou apagar.
+- Todos os membros podem criar/pagar/editar dívidas, objetivos, orçamentos e recorrências, e fazer transferências/depósitos.
+- Só o administrador cria ou apaga carteiras.
+- O dashboard consolida a família e permite filtrar por perfil, dentro dos perfis que aquele utilizador pode ver.
 
-Dados antigos de uma conta partilhada continuam nessa conta. A página **Minha Conta** deteta os perfis antigos e permite exportar os registos de cada titular; o ficheiro é depois importado na conta nova dessa pessoa. Registos sem titular aparecem em **Geral** e devem ser importados uma única vez.
+Os dados ficam em `families/principal/{meta,members,profiles,visibility,configOps,ops}` e `userIndex/{uid}`; as regras em `database.rules.json` aplicam a visibilidade e o modelo append-only. O nó legado `users/{uid}` (PINs antigos) fica bloqueado e não é migrado.
 
 ## Funcionalidades
 
-- Dashboard com ganhos, gastos, saldo, dívidas, orçamentos e objetivos.
-- Despesas e receitas com carteiras, categorias e transferências entre carteiras.
-- Dívidas com pagamentos parciais.
-- Objetivos de poupança.
-- Orçamentos por categoria.
-- Transações recorrentes com lançamento manual.
-- Sincronização offline-first via log de operações append-only em `users/{uid}/ops/{opId}` (ver `docs/SYNC.md`): escrita local imediata em IndexedDB, fila de envio e merge determinístico entre dispositivos, sem sobrescrever coleções inteiras.
+- Dashboard consolidado da família com filtro por perfil visível, ganhos, gastos, saldo, dívidas, orçamentos e objetivos.
+- Despesas e receitas com carteiras, categorias, atribuição de perfil e restrições de edição (autoria + 1 hora; transferências só admin).
+- Transferências entre carteiras e depósitos.
+- Dívidas com pagamentos parciais, objetivos de poupança, orçamentos por categoria e transações recorrentes com lançamento manual.
+- Sincronização offline-first via log de operações append-only em `families/principal/{configOps,ops/{actorProfileId}}/{opId}` (ver `docs/SYNC.md`): escrita local imediata em IndexedDB com scope por família/perfil, fila de envio, listeners filtrados pela visibilidade e merge determinístico entre dispositivos.
 - Indicador de estado `Offline / A sincronizar / Sincronizado` e PWA com service worker para abrir sem rede.
 - Painel flutuante de avisos de segurança (modo desenvolvimento) com checklist do que falta endurecer antes de produção (`src/lib/security-audit.ts`).
 - Exportação de relatório em CSV.
-- Backup/importação dos dados da conta em JSON.
-- Exportação do histórico antigo por titular (quando existem perfis legados).
-- Criação de conta, recuperação de palavra-passe, verificação de e-mail e alteração do nome de exibição.
+- Backup JSON: exportação dos dados visíveis para qualquer membro; importação e reset apenas para o administrador.
+- Página **Conta e Família**: gestão de perfis/credenciais/visibilidade (admin) e resumo do próprio acesso (membros).
 
 ## Android
 
@@ -105,7 +105,7 @@ O build do servidor fica **fora** de `dist/`, para nunca ser servido como fichei
 
 ## Segurança do Firebase
 
-O ficheiro `database.rules.json` contém as regras mínimas: cada utilizador autenticado só pode ler/escrever `users/{uid}`. Aplique-as no projeto Firebase:
+O ficheiro `database.rules.json` contém as regras do modelo familiar: bootstrap único de `system/family`, leitura de `families/principal/*` filtrada por membro ativo e visibilidade, escrita append-only em `configOps` (só admin) e `ops/{actorProfileId}` (só o próprio ator), e `userIndex` gerido pelo admin. O nó legado `users/{uid}` fica sem acesso. Publique-as no projeto Firebase:
 
 ```bash
 firebase deploy --only database
@@ -123,30 +123,29 @@ Sem regras bem configuradas, a configuração web pública do Firebase permite q
 ## Modelo de dados
 
 ```text
-users/{uid}/
-  expenses/          # despesas
-  incomes/           # receitas
-  wallets/           # carteiras
-  debts/             # dívidas
-  goals/             # objetivos
-  recurrents/        # recorrências
-  budgets/           # orçamentos por categoria
-  remote_commands/   # comandos de ingestão de texto (Android)
-  profiles/          # LEGADO: já não é lido pela app web
+system/family = { familyId: 'principal', adminUid, createdAt }
+userIndex/{uid} = { familyId, profileId, role, active, username, createdAt }
+
+families/principal/
+  meta = { name, adminUid, createdAt }
+  members/{uid} = { profileId, role, active, username, createdAt, updatedAt? }
+  profiles/{profileId} = { name, username, role, active, deleted, createdAt, updatedAt? }
+  visibility/{profileId} = { mode: 'all' | 'restricted', profileIds?: { [id]: true }, updatedAt }
+  configOps/{opId} = op de administrador (wallet.create, wallet.delete, system.reset, snapshot.merge)
+  ops/{actorProfileId}/{opId} = op de membro
 ```
 
-Cada registo usa `id`, `updatedAt`, `isDeleted` e `profileId` para soft delete e merge last-write-wins. Nas novas contas, `profileId` é o `uid` da conta. As escritas de coleção usam `runTransaction` para reduzir perda de dados em concorrência.
-
-O nó `profiles/` de contas antigas pode conter PINs em texto simples; a app web já não o lê nem o exporta. Pode ser removido manualmente depois de confirmar que não é necessário para a app Android.
+O estado da UI é sempre a projeção determinística das ops visíveis (`src/lib/ops.ts`). Cada op tem `opId`, `deviceId`, `lamport`, `clientTs`, `schemaVersion`, `type`, `payload`, `source`, `actorProfileId` e `actorRole`; as regras RTDB validam estes campos e bloqueiam reescritas (`!data.exists()`). O nó legado `users/{uid}` (PINs em texto simples) continua na base de dados mas está bloqueado pelas regras e não é lido nem exportado.
 
 ## Limitações conhecidas / próximos passos
 
-1. **Migração de dados antigos:** a conta antiga permite exportar por titular, mas não há divisão automática de carteiras/registos sem titular. Reveja os dados “Geral” antes de os importar; para casos complexos, use um script de migração dedicado.
+1. **Dados antigos:** não são migrados; o nó legado `users/{uid}` fica bloqueado e pode ser apagado na consola do Firebase.
 2. **Operações financeiras multi-passo:** mover saldo + criar transação + atualizar dívida/objetivo não é atómico. O ideal é uma Cloud Function com idempotência.
-3. **Testes:** existem testes unitários dos helpers de dados (`npm test`). Faltam testes de integração/UI e Playwright para login/transações.
-4. **Acessibilidade/i18n:** ainda há textos em inglês e componentes sem labels/aria completos.
-5. **Android:** a app Android tem de acompanhar o modelo de uma conta por pessoa; o esquema em `users/{uid}` mantém-se compatível.
-6. **E-mails do Firebase:** os modelos padrão podem estar em inglês até serem personalizados no console.
+3. **Janela de 1 hora:** a autoria e o limite de 1 hora nas transações são garantidos na projeção e na API/UI; as regras RTDB garantem o ator, o papel, o tipo de op, write-once e visibilidade (não conseguem inspecionar o estado projetado de entidades arbitrárias).
+4. **Testes:** existem testes unitários (`npm test`). Faltam testes de integração/UI e Playwright para login/transações.
+5. **Acessibilidade/i18n:** ainda há textos em inglês e componentes sem labels/aria completos.
+6. **Android:** a app Android mantém o modelo antigo até à aprovação da web; depois é portada para o modelo familiar e recebe atualização in-app (v1.1.0+).
+7. **E-mails do Firebase:** os modelos padrão podem estar em inglês até serem personalizados no console.
 
 ## Estrutura
 

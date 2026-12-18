@@ -22,7 +22,7 @@ const SEVERITY_ORDER: Record<SecuritySeverity, number> = {
 };
 
 export function getSecurityFindings(
-  context: { emailVerified?: boolean; usingFallbackFirebaseConfig?: boolean } = {}
+  context: { usingFallbackFirebaseConfig?: boolean } = {}
 ): SecurityFinding[] {
   const usingFallback =
     context.usingFallbackFirebaseConfig ?? !import.meta.env.VITE_FIREBASE_API_KEY;
@@ -42,9 +42,9 @@ export function getSecurityFindings(
       severity: 'high',
       title: 'Regras do Realtime Database não verificadas',
       detail:
-        'O cliente não consegue confirmar se as regras publicadas no Firebase impedem leitura/escrita de outros utilizadores. O database.rules.json (ops write-once por auth.uid) só protege depois de publicado no Console; em modo de teste os dados ficam abertos.',
+        'O cliente não consegue confirmar se as regras publicadas protegem families/principal (ops append-only por perfil, configOps só admin, leitura por visibilidade) e userIndex. O database.rules.json só protege depois de publicado no Console; em modo de teste os dados ficam abertos.',
       productionAction:
-        'Publicar database.rules.json em Firebase Console > Realtime Database > Rules e testar no Rules Playground (conta A não pode ler users/{uidB}).',
+        'Publicar database.rules.json em Firebase Console > Realtime Database > Rules e testar no Rules Playground (um membro restrito não pode ler ops de perfis não autorizados nem escrever ops de outro perfil).',
     },
     {
       id: 'firebase-fallback-project',
@@ -53,10 +53,10 @@ export function getSecurityFindings(
         ? 'Projeto Firebase de desenvolvimento em uso'
         : 'Projeto Firebase configurado por variáveis de ambiente',
       detail: usingFallback
-        ? 'src/lib/firebase.ts usa o fallback embutido (projeto personalfineceapp) porque VITE_FIREBASE_* não estão definidas. É o projeto antigo, partilhado com dados legados.'
+        ? 'src/lib/firebase.ts usa o fallback embutido (projeto personalfineceapp) porque VITE_FIREBASE_* não estão definidas. É o projeto onde vive a família principal e os dados legados.'
         : 'As variáveis VITE_FIREBASE_* apontam para um projeto próprio. Confirmar que Auth e regras desse projeto estão configurados.',
       productionAction:
-        'Criar um projeto Firebase só para produção, definir VITE_FIREBASE_* no alojamento e importar os dados.',
+        'Definir VITE_FIREBASE_* no alojamento se quiser separar produção, mantendo as regras e o App Check ativos.',
     },
     {
       id: 'no-app-check',
@@ -72,9 +72,9 @@ export function getSecurityFindings(
       severity: 'medium',
       title: 'PINs legados em texto simples',
       detail:
-        'Contas antigas podem ainda ter o nó users/{uid}/profiles com PINs em texto simples e perfis hardcoded (ex.: PIN 3121). O novo modelo ignora-os e os backups excluem-nos, mas o nó pode continuar na base de dados.',
+        'Contas antigas podem ainda ter o nó users/{uid} com PINs em texto simples e perfis hardcoded (ex.: PIN 3121). O modelo de família ignora-os, os backups excluem-nos e as regras bloqueiam o nó legado, mas os dados podem continuar na base de dados.',
       productionAction:
-        'Apagar users/{uid}/profiles e confirmar que não restam perfis/PINs em texto simples.',
+        'Apagar o nó legado users/ na consola do Firebase e confirmar que não restam perfis/PINs em texto simples.',
     },
     {
       id: 'firebase-web-key',
@@ -105,15 +105,6 @@ export function getSecurityFindings(
     },
   ];
 
-  if (context.emailVerified === false) {
-    findings.push({
-      id: 'email-not-verified',
-      severity: 'medium',
-      title: 'E-mail da conta por verificar',
-      detail: 'A conta autenticada ainda não confirmou o endereço de e-mail.',
-      productionAction: 'Abrir Minha Conta e enviar/confirmar o e-mail de verificação.',
-    });
-  }
 
   return findings
     .map((finding, index) => ({ finding, index }))
