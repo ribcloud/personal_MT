@@ -313,9 +313,19 @@ function flush(rt: Runtime): Promise<void> {
   if (rt.flushing) return rt.flushing;
   if (!rt.online) return Promise.resolve();
 
-  rt.flushing = (async () => {
-    rt.syncing = true;
-    emitStatus(rt);
+  // `rt.flushing` must be assigned to a pending promise BEFORE the async body
+  // starts. If the queue is empty the body completes synchronously, and the old
+  // pattern (`rt.flushing = (async () => { ... })()`) overwrote the `null` set
+  // in `finally` with an already-resolved promise, blocking all later flushes.
+  let finish!: () => void;
+  const task = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  rt.flushing = task;
+  rt.syncing = true;
+  emitStatus(rt);
+
+  void (async () => {
     try {
       const pending = [...rt.ops.values()]
         .filter((entry) => !entry.synced)
@@ -349,9 +359,16 @@ function flush(rt: Runtime): Promise<void> {
       rt.syncing = false;
       rt.flushing = null;
       emitStatus(rt);
+      finish();
+      // Sealguma operação ficou pendente (falha transitória), tenta de novo.
+      if (rt.online && [...rt.ops.values()].some((entry) => !entry.synced)) {
+        setTimeout(() => {
+          void flush(rt);
+        }, 5000);
+      }
     }
   })();
-  return rt.flushing;
+  return task;
 }
 
 async function ensureRemoteMigration(rt: Runtime): Promise<void> {
