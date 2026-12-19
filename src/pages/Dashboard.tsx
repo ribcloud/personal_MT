@@ -373,8 +373,8 @@ export default function Dashboard() {
 
   // Bar chart rendering data matching visual mock layout
   const barChartData = [
-    { name: 'Entradas', valor: totalIncome, fill: '#1D6A51' },
-    { name: 'Saídas', valor: totalExpense, fill: '#932C17' }
+    { name: 'Entradas', valor: totalIncome, fill: 'var(--color-success-text)' },
+    { name: 'Saídas', valor: totalExpense, fill: 'var(--color-accent)' }
   ];
 
   // Daily evolution chart real data
@@ -502,16 +502,16 @@ export default function Dashboard() {
   const nickname = profile?.name?.split(/\s+/)[0] || activeProfile?.nickname || 'Utilizador';
 
   return (
-    <div className="space-y-6 pb-20 select-none font-sans text-[#241916]">
+    <div className="space-y-6 pb-20 select-none font-sans text-text-primary">
       {/* HEADER BAR */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-display font-bold tracking-tight">Visão Geral</h1>
           <div className="flex flex-wrap items-center gap-2.5 mt-1">
-            <p className="text-[#7A6862] text-sm">Bem-vindo de volta, {nickname}! 👋</p>
-            <div className="hidden sm:block h-4 w-px bg-[#E8D5CF]" />
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wide uppercase bg-[#FFF0EE] text-[#7A6862] border border-[#E8D5CF]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#1D6A51]" />
+            <p className="text-text-muted text-sm">Bem-vindo de volta, {nickname}! 👋</p>
+            <div className="hidden sm:block h-4 w-px bg-border-subtle" />
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wide uppercase bg-surface text-text-muted border border-border-subtle">
+              <span className="w-1.5 h-1.5 rounded-full bg-success" />
               Dados Reais Sincronizados
             </div>
           </div>
@@ -523,25 +523,25 @@ export default function Dashboard() {
           <div className="relative">
             <button 
               onClick={() => setSelectedPeriod(selectedPeriod === 'Este Mês' ? 'Este Ano' : 'Este Mês')}
-              className="flex items-center gap-2 bg-[#FFF0EE] border border-[#E8D5CF] hover:border-[#932C17]/50 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors"
+              className="flex items-center gap-2 bg-surface border border-border-subtle hover:border-accent/50 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors"
             >
               <span>{selectedPeriod}</span>
-              <ChevronDown className="w-4 h-4 text-[#7A6862]" />
+              <ChevronDown className="w-4 h-4 text-text-muted" />
             </button>
           </div>
 
           {/* Profile visibility filter */}
-          <div className="flex items-center gap-2 bg-[#FFF0EE] border border-[#E8D5CF] px-3 py-2 rounded-xl">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#7A6862]">Perfil</span>
+          <div className="flex items-center gap-2 bg-surface border border-border-subtle px-3 py-2 rounded-xl">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Perfil</span>
             <select
               value={profileFilter}
               onChange={(e) => setProfileFilter(e.target.value)}
-              className="bg-transparent text-sm font-medium text-[#241916] focus:outline-none max-w-[170px]"
+              className="bg-transparent text-sm font-medium text-text-primary focus:outline-none max-w-[170px]"
               aria-label="Filtrar dashboard por perfil"
             >
-              <option value="all" className="bg-[#FFF0EE]">Toda a família visível</option>
+              <option value="all" className="bg-surface">Toda a família visível</option>
               {filterProfileOptions.map((item) => (
-                <option key={item.id} value={item.id} className="bg-[#FFF0EE]">
+                <option key={item.id} value={item.id} className="bg-surface">
                   {item.name}{item.role === 'admin' ? ' (admin)' : ''}{item.id === profile?.id ? ' (eu)' : ''}
                 </option>
               ))}
@@ -552,29 +552,29 @@ export default function Dashboard() {
           <div className="relative">
             <button 
               onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
-              className="relative p-3 bg-[#FFF0EE] border border-[#E8D5CF] hover:border-[#932C17]/50 hover:bg-[#FFF8F6] rounded-xl transition-all cursor-pointer"
+              className="relative p-3 bg-surface border border-border-subtle hover:border-accent/50 hover:bg-surface-variant rounded-xl transition-all cursor-pointer"
             >
-              <Bell className="w-4 h-4 text-[#241916]" />
-              <span className="absolute -top-1 -right-1 w-5 h-5 bg-[#932C17] text-[10px] text-white font-bold rounded-full flex items-center justify-center shadow-lg shadow-[#932C17]/30">
+              <Bell className="w-4 h-4 text-text-primary" />
+              <span className="absolute -top-1 -right-1 w-5 h-5 bg-primary text-[10px] text-white font-bold rounded-full flex items-center justify-center shadow-lg shadow-primary/30">
                 3
               </span>
             </button>
 
             {/* Notification Dropdown panel */}
             {isNotificationsOpen && (
-              <div className="absolute right-0 mt-2.5 w-80 bg-[#FFF0EE] border border-[#E8D5CF] rounded-xl p-4 shadow-2xl z-40 animate-in fade-in slide-in-from-top-2 duration-150">
-                <div className="flex items-center justify-between pb-3 border-b border-[#E8D5CF] mb-3">
-                  <span className="text-xs font-bold text-[#241916] uppercase tracking-wider">Notificações</span>
-                  <button onClick={() => setIsNotificationsOpen(false)} className="text-[10px] text-[#932C17] hover:underline font-semibold">Marcar lidas</button>
+              <div className="absolute right-0 mt-2.5 w-80 bg-surface border border-border-subtle rounded-xl p-4 shadow-2xl z-40 animate-in fade-in slide-in-from-top-2 duration-150">
+                <div className="flex items-center justify-between pb-3 border-b border-border-subtle mb-3">
+                  <span className="text-xs font-bold text-text-primary uppercase tracking-wider">Notificações</span>
+                  <button onClick={() => setIsNotificationsOpen(false)} className="text-[10px] text-accent hover:underline font-semibold">Marcar lidas</button>
                 </div>
                 <div className="space-y-3">
                   {notificationAlerts.map((n, i) => (
-                    <div key={i} className="text-xs space-y-1 hover:bg-[#FFF8F6]/30 p-1.5 rounded-lg transition-colors">
+                    <div key={i} className="text-xs space-y-1 hover:bg-surface-variant/30 p-1.5 rounded-lg transition-colors">
                       <div className="flex items-center justify-between font-bold">
-                        <span className={n.type === 'error' ? 'text-[#932C17]' : n.type === 'warning' ? 'text-[#B45309]' : 'text-[#005869]'}>{n.title}</span>
-                        <span className="text-[9px] text-[#7A6862]">{n.time}</span>
+                        <span className={n.type === 'error' ? 'text-accent' : n.type === 'warning' ? 'text-warning-text' : 'text-info-text'}>{n.title}</span>
+                        <span className="text-[9px] text-text-muted">{n.time}</span>
                       </div>
-                      <p className="text-[#7A6862] leading-normal">{n.desc}</p>
+                      <p className="text-text-muted leading-normal">{n.desc}</p>
                     </div>
                   ))}
                 </div>
@@ -590,7 +590,7 @@ export default function Dashboard() {
                 alert("PDF do relatório de Auditoria MT gerado com sucesso! A iniciar download do relatório...");
               }, 1200);
             }} 
-            className="bg-[#005869] hover:bg-[#005869] text-white font-medium px-5 py-2.5 rounded-xl text-sm flex items-center gap-2 shadow-lg shadow-[#005869]/25 border-0"
+            className="bg-info hover:bg-info text-white font-medium px-5 py-2.5 rounded-xl text-sm flex items-center gap-2 shadow-lg shadow-info/25 border-0"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
             Gerar Relatório
@@ -608,11 +608,11 @@ export default function Dashboard() {
               <div className="flex flex-col h-full animate-in fade-in slide-in-from-right-4 duration-300">
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <h2 className="text-lg font-display font-bold text-[#241916] tracking-wide">Fluxo do Período</h2>
-                    <p className="text-[#7A6862] text-xs">Entradas vs Saídas</p>
+                    <h2 className="text-lg font-display font-bold text-text-primary tracking-wide">Fluxo do Período</h2>
+                    <p className="text-text-muted text-xs">Entradas vs Saídas</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button onClick={() => setChartSlideIndex(1)} className="p-2 border border-[#E8D5CF] hover:border-[#932C17]/50 hover:text-[#241916] rounded-full bg-[#FFF0EE] transition-colors text-[#7A6862]">
+                    <button onClick={() => setChartSlideIndex(1)} className="p-2 border border-border-subtle hover:border-accent/50 hover:text-text-primary rounded-full bg-surface transition-colors text-text-muted">
                       <ChevronRight className="w-4 h-4" />
                     </button>
                   </div>
@@ -621,20 +621,20 @@ export default function Dashboard() {
                 {/* Incomes vs Expenses side display blocks with central positive badge */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center mb-6">
                   <div>
-                    <span className="text-[#1D6A51] text-xs font-semibold block uppercase tracking-wider mb-1">Entradas</span>
+                    <span className="text-success-text text-xs font-semibold block uppercase tracking-wider mb-1">Entradas</span>
                     <span className="text-[22px] font-semibold font-mono">{formatMT(totalIncome)}</span>
                   </div>
-                  <div className="text-center rounded-xl bg-[#FFF0EE] border border-[#E8D5CF] px-4 py-2 flex flex-col justify-center items-center">
-                    <span className="text-[#7A6862] text-[10px] font-semibold uppercase tracking-wider mb-0.5">Saldo Líquido</span>
-                    <span className={`text-[22px] font-semibold font-mono ${(totalIncome - totalExpense) >= 0 ? 'text-[#1D6A51]' : 'text-[#932C17]'}`}>
+                  <div className="text-center rounded-xl bg-surface border border-border-subtle px-4 py-2 flex flex-col justify-center items-center">
+                    <span className="text-text-muted text-[10px] font-semibold uppercase tracking-wider mb-0.5">Saldo Líquido</span>
+                    <span className={`text-[22px] font-semibold font-mono ${(totalIncome - totalExpense) >= 0 ? 'text-success-text' : 'text-accent'}`}>
                       {(totalIncome - totalExpense) >= 0 ? '+' : ''}{formatMT(totalIncome - totalExpense)}
                     </span>
-                    <span className={`inline-block px-2 mt-1 py-0.5 rounded-full text-[10px] font-bold ${(totalIncome - totalExpense) >= 0 ? 'bg-[#1D6A51]/15 text-[#1D6A51]' : 'bg-[#932C17]/15 text-[#932C17]'}`}>
+                    <span className={`inline-block px-2 mt-1 py-0.5 rounded-full text-[10px] font-bold ${(totalIncome - totalExpense) >= 0 ? 'bg-success/15 text-success-text' : 'bg-primary/15 text-accent'}`}>
                       {relativeGainsPercentage}% { (totalIncome - totalExpense) >= 0 ? 'positivo' : 'negativo'}
                     </span>
                   </div>
                   <div className="text-right md:text-right">
-                    <span className="text-[#932C17] text-xs font-semibold block uppercase tracking-wider mb-1">Saídas</span>
+                    <span className="text-accent text-xs font-semibold block uppercase tracking-wider mb-1">Saídas</span>
                     <span className="text-[22px] font-semibold font-mono">{formatMT(totalExpense)}</span>
                   </div>
                 </div>
@@ -643,17 +643,17 @@ export default function Dashboard() {
                 <div className="h-56 w-full text-xs">
                   <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                     <BarChart data={barChartData} margin={{ top: 10, right: 10, left: -20, bottom: 5 }}>
-                      <CartesianGrid strokeDasharray="5 5" stroke="#E8D5CF" vertical={false} />
-                      <XAxis dataKey="name" stroke="#7A6862" tickLine={false} axisLine={false} dy={8} />
+                      <CartesianGrid strokeDasharray="5 5" stroke="var(--color-border-subtle)" vertical={false} />
+                      <XAxis dataKey="name" stroke="var(--color-text-muted)" tickLine={false} axisLine={false} dy={8} />
                       <YAxis 
-                        stroke="#7A6862" 
+                        stroke="var(--color-text-muted)" 
                         tickLine={false} 
                         axisLine={false} 
                         tickFormatter={(v) => v >= 1000 ? `${v / 1000}k` : v}
                       />
                       <Tooltip 
-                        cursor={{ fill: 'rgba(232,213,207,0.2)' }}
-                        contentStyle={{ backgroundColor: '#FFF0EE', borderColor: '#E8D5CF', color: '#FFF', borderRadius: '12px' }}
+                        cursor={{ fill: 'var(--color-border-subtle)', fillOpacity: 0.25 }}
+                        contentStyle={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border-subtle)', color: 'var(--color-text-primary)', borderRadius: '12px' }}
                         formatter={(v) => [formatMT(Number(v ?? 0)), 'Total']}
                       />
                       <Bar dataKey="valor" radius={[8, 8, 0, 0]} maxBarSize={90}>
@@ -670,26 +670,26 @@ export default function Dashboard() {
               <div className="flex flex-col h-full animate-in fade-in slide-in-from-left-4 duration-300">
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <h2 className="text-lg font-display font-bold text-[#241916] tracking-wide">Análise de Desempenho</h2>
-                    <p className="text-[#7A6862] text-xs">Gráfico Comparativo de Fluxo</p>
+                    <h2 className="text-lg font-display font-bold text-text-primary tracking-wide">Análise de Desempenho</h2>
+                    <p className="text-text-muted text-xs">Gráfico Comparativo de Fluxo</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button onClick={() => setChartSlideIndex(0)} className="p-2 border border-[#E8D5CF] hover:border-[#932C17]/50 hover:text-[#241916] rounded-full bg-[#FFF0EE] transition-colors text-[#7A6862]">
+                    <button onClick={() => setChartSlideIndex(0)} className="p-2 border border-border-subtle hover:border-accent/50 hover:text-text-primary rounded-full bg-surface transition-colors text-text-muted">
                       <ChevronLeft className="w-4 h-4" />
                     </button>
-                    <div className="p-2 border border-[#E8D5CF] rounded-full bg-[#FFF8F6] text-[#932C17]">
+                    <div className="p-2 border border-border-subtle rounded-full bg-surface-variant text-accent">
                       <TrendingUp className="w-4 h-4" />
                     </div>
                   </div>
                 </div>
 
                 {/* Period Selector Toggle */}
-                <div className="flex bg-[#FFF8F6] border border-[#E8D5CF] rounded-full p-1 max-w-fit mb-5">
+                <div className="flex bg-surface-variant border border-border-subtle rounded-full p-1 max-w-fit mb-5">
                   {['Semanal', 'Mensal', 'Anual'].map((p) => (
                     <button 
                       key={p}
                       onClick={() => setLineChartPeriod(p)}
-                      className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${lineChartPeriod === p ? 'bg-[#932C17] text-white shadow-md' : 'text-[#7A6862] hover:text-[#241916]'}`}
+                      className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${lineChartPeriod === p ? 'bg-primary text-white shadow-md' : 'text-text-muted hover:text-text-primary'}`}
                     >
                       {p}
                     </button>
@@ -698,11 +698,11 @@ export default function Dashboard() {
 
                 <div className="flex justify-between items-center mb-6">
                   <div>
-                    <span className="text-[#1D6A51] text-xs font-semibold block mb-0.5">Ganhos do Período</span>
+                    <span className="text-success-text text-xs font-semibold block mb-0.5">Ganhos do Período</span>
                     <span className="text-[22px] font-semibold font-mono">{formatMT(chartViewportData.reduce((acc, v) => acc + v.ganhos, 0))}</span>
                   </div>
                   <div className="text-right">
-                    <span className="text-[#932C17] text-xs font-semibold block mb-0.5">Gastos do Período</span>
+                    <span className="text-accent text-xs font-semibold block mb-0.5">Gastos do Período</span>
                     <span className="text-[22px] font-semibold font-mono">{formatMT(chartViewportData.reduce((acc, v) => acc + v.gastos, 0))}</span>
                   </div>
                 </div>
@@ -725,26 +725,26 @@ export default function Dashboard() {
                       <AreaChart data={lineChartData} margin={{ top: 5, right: 0, left: 10, bottom: 20 }}>
                         <defs>
                           <linearGradient id="colorGanhos" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#1D6A51" stopOpacity={0.3}/>
-                            <stop offset="95%" stopColor="#1D6A51" stopOpacity={0}/>
+                            <stop offset="5%" stopColor="var(--color-success-text)" stopOpacity={0.3}/>
+                            <stop offset="95%" stopColor="var(--color-success-text)" stopOpacity={0}/>
                           </linearGradient>
                           <linearGradient id="colorGastos" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#932C17" stopOpacity={0.3}/>
-                            <stop offset="95%" stopColor="#932C17" stopOpacity={0}/>
+                            <stop offset="5%" stopColor="var(--color-accent)" stopOpacity={0.3}/>
+                            <stop offset="95%" stopColor="var(--color-accent)" stopOpacity={0}/>
                           </linearGradient>
                         </defs>
-                        <XAxis dataKey="name" stroke="#7A6862" tickLine={false} axisLine={false} dy={10} />
-                        <YAxis stroke="#7A6862" tickLine={false} axisLine={false} tick={false} width={0} />
+                        <XAxis dataKey="name" stroke="var(--color-text-muted)" tickLine={false} axisLine={false} dy={10} />
+                        <YAxis stroke="var(--color-text-muted)" tickLine={false} axisLine={false} tick={false} width={0} />
                         <Tooltip 
-                          contentStyle={{ backgroundColor: '#FFF0EE', borderColor: '#E8D5CF', color: '#FFF', borderRadius: '12px' }}
+                          contentStyle={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border-subtle)', color: 'var(--color-text-primary)', borderRadius: '12px' }}
                           itemStyle={{ fontSize: '11px', fontWeight: 'bold' }}
                         />
                         <Legend 
                           iconType="circle" 
                           wrapperStyle={{ fontSize: '11px', paddingTop: '15px' }}
                         />
-                        <Area type="monotone" dataKey="ganhos" name="Ganhos" stroke="#1D6A51" strokeWidth={3} fillOpacity={1} fill="url(#colorGanhos)" dot={{ stroke: '#FFF0EE', strokeWidth: 2, r: 4, fill: '#1D6A51' }} activeDot={{ r: 6 }} />
-                        <Area type="monotone" dataKey="gastos" name="Gastos" stroke="#932C17" strokeWidth={3} fillOpacity={1} fill="url(#colorGastos)" dot={{ stroke: '#FFF0EE', strokeWidth: 2, r: 4, fill: '#932C17' }} activeDot={{ r: 6 }} />
+                        <Area type="monotone" dataKey="ganhos" name="Ganhos" stroke="var(--color-success-text)" strokeWidth={3} fillOpacity={1} fill="url(#colorGanhos)" dot={{ stroke: 'var(--color-surface)', strokeWidth: 2, r: 4, fill: 'var(--color-success-text)' }} activeDot={{ r: 6 }} />
+                        <Area type="monotone" dataKey="gastos" name="Gastos" stroke="var(--color-accent)" strokeWidth={3} fillOpacity={1} fill="url(#colorGastos)" dot={{ stroke: 'var(--color-surface)', strokeWidth: 2, r: 4, fill: 'var(--color-accent)' }} activeDot={{ r: 6 }} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
@@ -759,8 +759,8 @@ export default function Dashboard() {
           <Card className="p-6 h-full flex flex-col justify-between">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
-                <h2 className="text-lg font-display font-bold text-[#241916] tracking-wide">Conselheiro Financeiro</h2>
-                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold text-[#241916] bg-gradient-to-r from-[#932C17] to-[#7A2311] tracking-wider uppercase">
+                <h2 className="text-lg font-display font-bold text-text-primary tracking-wide">Conselheiro Financeiro</h2>
+                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold text-text-primary bg-gradient-to-r from-primary to-primary-dark tracking-wider uppercase">
                   IA
                 </span>
               </div>
@@ -770,17 +770,17 @@ export default function Dashboard() {
             <div className="space-y-4">
               {notificationAlerts.map((alert, i) => {
                 let Icon = CheckCircle;
-                let colorClass = "bg-[#1D6A51]/15 text-[#1D6A51]";
+                let colorClass = "bg-success/15 text-success-text";
                 
                 if (alert.type === 'error') {
                   Icon = AlertCircle;
-                  colorClass = "bg-[#932C17]/15 text-[#932C17]";
+                  colorClass = "bg-primary/15 text-accent";
                 } else if (alert.type === 'warning') {
                   Icon = Calendar;
-                  colorClass = "bg-[#B45309]/15 text-[#B45309]";
+                  colorClass = "bg-warning/15 text-warning-text";
                 } else if (alert.title.includes("Meta")) {
                   Icon = Target;
-                  colorClass = "bg-[#005869]/15 text-[#005869]";
+                  colorClass = "bg-info/15 text-info-text";
                 }
 
                 return (
@@ -789,8 +789,8 @@ export default function Dashboard() {
                       <Icon className="w-4 h-4" />
                     </div>
                     <div>
-                      <h4 className="text-xs font-semibold text-[#241916]">{alert.title}</h4>
-                      <p className="text-[#7A6862] text-xs leading-relaxed mt-0.5">
+                      <h4 className="text-xs font-semibold text-text-primary">{alert.title}</h4>
+                      <p className="text-text-muted text-xs leading-relaxed mt-0.5">
                         {alert.desc}
                       </p>
                     </div>
@@ -800,7 +800,7 @@ export default function Dashboard() {
             </div>
 
             {/* Bottom Insight links triggers simulated expand box popup */}
-            <div className="pt-2 border-t border-[#E8D5CF] mt-4 flex items-center justify-between text-xs text-[#932C17]">
+            <div className="pt-2 border-t border-border-subtle mt-4 flex items-center justify-between text-xs text-accent">
               <button 
                 onClick={() => {
                   setIsAiInsightsOpen(!isAiInsightsOpen);
@@ -820,59 +820,59 @@ export default function Dashboard() {
       {/* ROW 2: Horizontal Row of Micro KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* KPI 1: Gains */}
-        <Card className="p-4 flex items-center gap-4 hover:border-[#932C17]/40 transition-colors">
-          <div className="p-3 bg-[#1D6A51]/10 text-[#1D6A51] rounded-xl">
+        <Card className="p-4 flex items-center gap-4 hover:border-accent/40 transition-colors">
+          <div className="p-3 bg-success/10 text-success-text rounded-xl">
             <TrendingUp className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-xs text-[#7A6862] block">Ganhos do mês</span>
+            <span className="text-xs text-text-muted block">Ganhos do mês</span>
             <span className="text-[22px] font-semibold font-mono mt-0.5 block">{formatMT(totalIncome)}</span>
-            <span className="text-[10px] text-[#1D6A51] font-semibold flex items-center gap-0.5 mt-1">
+            <span className="text-[10px] text-success-text font-semibold flex items-center gap-0.5 mt-1">
               {incomeChange === null ? '—' : `${incomeChange >= 0 ? '↗' : '↘'} ${Math.abs(incomeChange).toFixed(1)}%`}{' '}
-              <span className="text-[#7A6862] font-normal">vs mês anterior</span>
+              <span className="text-text-muted font-normal">vs mês anterior</span>
             </span>
           </div>
         </Card>
 
         {/* KPI 2: Expenses */}
-        <Card className="p-4 flex items-center gap-4 hover:border-[#932C17]/40 transition-colors">
-          <div className="p-3 bg-[#932C17]/10 text-[#932C17] rounded-xl">
+        <Card className="p-4 flex items-center gap-4 hover:border-accent/40 transition-colors">
+          <div className="p-3 bg-primary/10 text-accent rounded-xl">
             <TrendingDown className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-xs text-[#7A6862] block">Gastos do mês</span>
+            <span className="text-xs text-text-muted block">Gastos do mês</span>
             <span className="text-[22px] font-semibold font-mono mt-0.5 block">{formatMT(totalExpense)}</span>
-            <span className="text-[10px] text-[#932C17] font-semibold flex items-center gap-0.5 mt-1">
+            <span className="text-[10px] text-accent font-semibold flex items-center gap-0.5 mt-1">
               {expenseChange === null ? '—' : `${expenseChange >= 0 ? '↗' : '↘'} ${Math.abs(expenseChange).toFixed(1)}%`}{' '}
-              <span className="text-[#7A6862] font-normal">vs mês anterior</span>
+              <span className="text-text-muted font-normal">vs mês anterior</span>
             </span>
           </div>
         </Card>
 
         {/* KPI 3: Net Liquid Balance */}
-        <Card className="p-4 flex items-center gap-4 hover:border-[#932C17]/40 transition-colors">
-          <div className="p-2.5 bg-[#005869]/10 text-[#005869] rounded-xl">
+        <Card className="p-4 flex items-center gap-4 hover:border-accent/40 transition-colors">
+          <div className="p-2.5 bg-info/10 text-info-text rounded-xl">
             <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="5" width="20" height="14" rx="2" ry="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>
           </div>
           <div>
-            <span className="text-xs text-[#7A6862] block">Saldo Líquido</span>
+            <span className="text-xs text-text-muted block">Saldo Líquido</span>
             <span className="text-[22px] font-semibold font-mono mt-0.5 block">{formatMT(balance)}</span>
-            <span className="text-[10px] text-[#1D6A51] font-semibold flex items-center gap-0.5 mt-1">
+            <span className="text-[10px] text-success-text font-semibold flex items-center gap-0.5 mt-1">
               {balanceChange === null ? '—' : `${balanceChange >= 0 ? '↗' : '↘'} ${Math.abs(balanceChange).toFixed(1)}%`}{' '}
-              <span className="text-[#7A6862] font-normal">vs mês anterior</span>
+              <span className="text-text-muted font-normal">vs mês anterior</span>
             </span>
           </div>
         </Card>
 
         {/* KPI 4: Active registry debt */}
-        <Card className="p-4 flex items-center gap-4 hover:border-[#932C17]/40 transition-colors">
-          <div className="p-3 bg-[#B45309]/10 text-[#B45309] rounded-xl">
+        <Card className="p-4 flex items-center gap-4 hover:border-accent/40 transition-colors">
+          <div className="p-3 bg-warning/10 text-warning-text rounded-xl">
             <CreditCard className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-xs text-[#7A6862] block">Dívida Ativa</span>
+            <span className="text-xs text-text-muted block">Dívida Ativa</span>
             <span className="text-[22px] font-semibold font-mono mt-0.5 block">{formatMT(totalDebt)}</span>
-            <span className="text-[10px] text-[#B45309] font-semibold flex items-center gap-0.5 mt-1">
+            <span className="text-[10px] text-warning-text font-semibold flex items-center gap-0.5 mt-1">
               {activeDebtCount} {activeDebtCount === 1 ? 'dívida pendente' : 'dívidas pendentes'}
             </span>
           </div>
@@ -884,21 +884,21 @@ export default function Dashboard() {
         {/* Col 1: Orçamentos por Categoria */}
         <Card className="p-5 flex flex-col justify-between h-[420px]">
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-[#E8D5CF] mb-4">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-[#241916] flex items-center gap-1.5">
-                <PieChart className="w-4 h-4 text-[#932C17]" />
+            <div className="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-text-primary flex items-center gap-1.5">
+                <PieChart className="w-4 h-4 text-accent" />
                 Orçamentos por Categoria
               </h2>
-              <span className="text-xs text-[#7A6862] flex items-center gap-1">
+              <span className="text-xs text-text-muted flex items-center gap-1">
                 {selectedPeriod} <ChevronDown className="w-3.5 h-3.5" />
               </span>
             </div>
 
             <div className="space-y-4 max-h-[260px] overflow-y-auto pr-1">
               {budgets.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-48 rounded-xl text-center p-4 border border-dashed border-[#E8D5CF]">
-                  <p className="text-xs text-[#7A6862]">Nenhum orçamento ativo de momento.</p>
-                  <button onClick={() => setActiveModal('budget')} className="mt-2.5 text-xs bg-[#932C17]/25 hover:bg-[#932C17]/40 text-[#932C17] font-semibold px-3 py-1.5 rounded-lg transition-colors">
+                <div className="flex flex-col items-center justify-center h-48 rounded-xl text-center p-4 border border-dashed border-border-subtle">
+                  <p className="text-xs text-text-muted">Nenhum orçamento ativo de momento.</p>
+                  <button onClick={() => setActiveModal('budget')} className="mt-2.5 text-xs bg-primary/25 hover:bg-primary/40 text-accent font-semibold px-3 py-1.5 rounded-lg transition-colors">
                     + Adicionar Orçamento
                   </button>
                 </div>
@@ -911,17 +911,17 @@ export default function Dashboard() {
 
                   const rawPct = b.limitAmount > 0 ? (categorySpent / b.limitAmount) * 100 : 0;
                   const pct = Math.min(100, Math.round(rawPct));
-                  const progressColor = rawPct >= 100 ? '#932C17' : rawPct >= 80 ? '#B45309' : '#1D6A51';
+                  const progressColor = rawPct >= 100 ? 'var(--color-accent)' : rawPct >= 80 ? 'var(--color-warning-text)' : 'var(--color-success-text)';
 
                   return (
                     <div key={b.id} className="space-y-1">
                       <div className="flex justify-between items-center text-xs">
-                        <span className="font-semibold text-[#241916] truncate max-w-[100px]">{b.category}</span>
-                        <span className="text-[#7A6862] font-mono">
-                          {formatMT(categorySpent)} / {formatMT(b.limitAmount)} <span className="text-[#241916] ml-1 font-bold">{pct}%</span>
+                        <span className="font-semibold text-text-primary truncate max-w-[100px]">{b.category}</span>
+                        <span className="text-text-muted font-mono">
+                          {formatMT(categorySpent)} / {formatMT(b.limitAmount)} <span className="text-text-primary ml-1 font-bold">{pct}%</span>
                         </span>
                       </div>
-                      <div className="h-2 w-full bg-[#FFF8F6] rounded-full overflow-hidden">
+                      <div className="h-2 w-full bg-surface-variant rounded-full overflow-hidden">
                         <div className="h-full rounded-full transition-all duration-300" style={{ width: `${pct}%`, backgroundColor: progressColor }} />
                       </div>
                     </div>
@@ -931,10 +931,10 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div className="pt-2.5 border-t border-[#E8D5CF]">
+          <div className="pt-2.5 border-t border-border-subtle">
             <span 
               onClick={() => navigate('/budgets')}
-              className="text-xs text-[#932C17] font-semibold cursor-pointer hover:underline"
+              className="text-xs text-accent font-semibold cursor-pointer hover:underline"
             >
               Ver todos os orçamentos →
             </span>
@@ -944,37 +944,37 @@ export default function Dashboard() {
         {/* Col 2: Recorrentes */}
         <Card className="p-5 flex flex-col justify-between h-[420px]">
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-[#E8D5CF] mb-4">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-[#241916] flex items-center gap-1.5">
-                <Receipt className="w-4 h-4 text-[#932C17]" />
+            <div className="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-text-primary flex items-center gap-1.5">
+                <Receipt className="w-4 h-4 text-accent" />
                 Recorrentes
               </h2>
-              <span className="text-xs text-[#932C17] hover:underline cursor-pointer" onClick={() => navigate('/recurrents')}>Ver todos →</span>
+              <span className="text-xs text-accent hover:underline cursor-pointer" onClick={() => navigate('/recurrents')}>Ver todos →</span>
             </div>
 
             <div className="space-y-3 max-h-[260px] overflow-y-auto pr-1">
               {recurrents.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-48 rounded-xl text-center p-4 border border-dashed border-[#E8D5CF]">
-                  <p className="text-xs text-[#7A6862]">Nenhuma transação recorrente registada.</p>
-                  <button onClick={() => setActiveModal('recurrent')} className="mt-2.5 text-xs bg-[#932C17]/25 hover:bg-[#932C17]/40 text-[#932C17] font-semibold px-3 py-1.5 rounded-lg transition-colors">
+                <div className="flex flex-col items-center justify-center h-48 rounded-xl text-center p-4 border border-dashed border-border-subtle">
+                  <p className="text-xs text-text-muted">Nenhuma transação recorrente registada.</p>
+                  <button onClick={() => setActiveModal('recurrent')} className="mt-2.5 text-xs bg-primary/25 hover:bg-primary/40 text-accent font-semibold px-3 py-1.5 rounded-lg transition-colors">
                     + Adicionar Recorrente
                   </button>
                 </div>
               ) : (
                 recurrents.map((r) => (
-                  <div key={r.id} className="flex items-center justify-between p-2.5 bg-[#FFF8F6]/30 rounded-xl border border-[#E8D5CF] hover:border-[#932C17]/30 transition-all">
+                  <div key={r.id} className="flex items-center justify-between p-2.5 bg-surface-variant/30 rounded-xl border border-border-subtle hover:border-accent/30 transition-all">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-2 h-2 rounded-full" style={{ backgroundColor: r.isExpense ? '#932C17' : '#1D6A51' }} />
+                      <div className="w-2 h-2 rounded-full" style={{ backgroundColor: r.isExpense ? 'var(--color-accent)' : 'var(--color-success-text)' }} />
                       <div>
-                        <span className="text-xs font-semibold text-[#241916] block truncate max-w-[120px]">{r.description}</span>
-                        <span className="text-[10px] text-[#7A6862] uppercase block">{r.isExpense ? 'Saída' : 'Entrada'} • {r.recurrenceType}</span>
+                        <span className="text-xs font-semibold text-text-primary block truncate max-w-[120px]">{r.description}</span>
+                        <span className="text-[10px] text-text-muted uppercase block">{r.isExpense ? 'Saída' : 'Entrada'} • {r.recurrenceType}</span>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-[#241916] font-mono">{formatMT(r.amount)}</span>
+                      <span className="text-xs font-bold text-text-primary font-mono">{formatMT(r.amount)}</span>
                       <button 
                         onClick={() => handleLaunchRecurringNow(r.description, r.amount, r.category, r.isExpense)}
-                        className="px-2.5 py-1 text-[10px] bg-[#1D6A51]/10 text-[#1D6A51] border border-[#1D6A51]/35 rounded hover:bg-[#1D6A51] hover:text-white transition-colors cursor-pointer font-semibold"
+                        className="px-2.5 py-1 text-[10px] bg-success/10 text-success-text border border-success/35 rounded hover:bg-success hover:text-white transition-colors cursor-pointer font-semibold"
                       >
                         Lançar agora
                       </button>
@@ -985,10 +985,10 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div className="pt-2.5 border-t border-[#E8D5CF]">
+          <div className="pt-2.5 border-t border-border-subtle">
             <span 
               onClick={() => navigate('/recurrents')}
-              className="text-xs text-[#932C17] font-semibold cursor-pointer hover:underline"
+              className="text-xs text-accent font-semibold cursor-pointer hover:underline"
             >
               Ver todas as recorrentes →
             </span>
@@ -998,19 +998,19 @@ export default function Dashboard() {
         {/* Col 3: Dívidas em aberto */}
         <Card className="p-5 flex flex-col justify-between h-[420px] md:col-span-2 lg:col-span-1">
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-[#E8D5CF] mb-4">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-[#241916] flex items-center gap-1.5">
-                <CreditCard className="w-4 h-4 text-[#932C17]" />
+            <div className="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-text-primary flex items-center gap-1.5">
+                <CreditCard className="w-4 h-4 text-accent" />
                 Dívidas em aberto
               </h2>
-              <span className="text-xs text-[#932C17] hover:underline cursor-pointer" onClick={() => navigate('/debts')}>Ver todos →</span>
+              <span className="text-xs text-accent hover:underline cursor-pointer" onClick={() => navigate('/debts')}>Ver todos →</span>
             </div>
 
             <div className="space-y-4 max-h-[260px] overflow-y-auto pr-1">
               {debts.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-48 rounded-xl text-center p-4 border border-dashed border-[#E8D5CF]">
-                  <p className="text-xs text-[#7A6862]">Nenhuma dívida pendente de momento.</p>
-                  <button onClick={() => setActiveModal('debt')} className="mt-2.5 text-xs bg-[#932C17]/25 hover:bg-[#932C17]/40 text-[#932C17] font-semibold px-3 py-1.5 rounded-lg transition-colors">
+                <div className="flex flex-col items-center justify-center h-48 rounded-xl text-center p-4 border border-dashed border-border-subtle">
+                  <p className="text-xs text-text-muted">Nenhuma dívida pendente de momento.</p>
+                  <button onClick={() => setActiveModal('debt')} className="mt-2.5 text-xs bg-primary/25 hover:bg-primary/40 text-accent font-semibold px-3 py-1.5 rounded-lg transition-colors">
                     + Registar Dívida
                   </button>
                 </div>
@@ -1018,18 +1018,18 @@ export default function Dashboard() {
                 debts.filter(d => !d.isCompleted).map((d) => {
                   const pct = Math.min(100, Math.round((d.paidAmount / d.totalAmount) * 100)) || 0;
                   const leftAmount = d.totalAmount - d.paidAmount;
-                  const progressColor = pct >= 80 ? '#1D6A51' : pct >= 50 ? '#B45309' : '#932C17';
+                  const progressColor = pct >= 80 ? 'var(--color-success-text)' : pct >= 50 ? 'var(--color-warning-text)' : 'var(--color-accent)';
 
                   return (
                     <div key={d.id} className="space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between text-[#7A6862]">
-                        <span className="font-semibold text-[#241916] truncate max-w-[120px]">{d.title}</span>
-                        <span className="font-bold text-[#241916] font-mono">{formatMT(leftAmount)} rec.</span>
+                      <div className="flex items-center justify-between text-text-muted">
+                        <span className="font-semibold text-text-primary truncate max-w-[120px]">{d.title}</span>
+                        <span className="font-bold text-text-primary font-mono">{formatMT(leftAmount)} rec.</span>
                       </div>
-                      <div className="h-1.5 w-full bg-[#FFF8F6] rounded-full overflow-hidden">
+                      <div className="h-1.5 w-full bg-surface-variant rounded-full overflow-hidden">
                         <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: progressColor }} />
                       </div>
-                      <div className="flex justify-between text-[10px] text-[#7A6862] items-center">
+                      <div className="flex justify-between text-[10px] text-text-muted items-center">
                         <span>Pago: {formatMT(d.paidAmount)}</span>
                         <span className="font-semibold">{pct}% pago</span>
                       </div>
@@ -1040,10 +1040,10 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div className="pt-2.5 border-t border-[#E8D5CF]">
+          <div className="pt-2.5 border-t border-border-subtle">
             <span 
               onClick={() => navigate('/debts')}
-              className="text-xs text-[#932C17] font-semibold cursor-pointer hover:underline"
+              className="text-xs text-accent font-semibold cursor-pointer hover:underline"
             >
               Ver todas as dívidas →
             </span>
@@ -1052,60 +1052,60 @@ export default function Dashboard() {
       </div>
 
       {/* QUICK ACTIONS BANNER (Exactly matching lower block) */}
-      <Card className="p-6 bg-[#FFF8F6] border border-[#E8D5CF] hover:border-[#932C17]/30 transition-colors">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-[#241916] mb-4">Ações rápidas</h3>
+      <Card className="p-6 bg-surface-variant border border-border-subtle hover:border-accent/30 transition-colors">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-text-primary mb-4">Ações rápidas</h3>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {/* Action 1 */}
           <button 
             onClick={() => setActiveModal('expense')}
-            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-[#FFF0EE] border border-[#E8D5CF] hover:border-[#932C17]/60 hover:bg-[#932C17]/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
+            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-surface border border-border-subtle hover:border-accent/60 hover:bg-primary/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
           >
-            <Plus className="w-4 h-4 text-[#932C17]" />
+            <Plus className="w-4 h-4 text-accent" />
             <span>Novo Gasto</span>
           </button>
 
           {/* Action 2 */}
           <button 
             onClick={() => setActiveModal('income')}
-            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-[#FFF0EE] border border-[#E8D5CF] hover:border-[#1D6A51]/60 hover:bg-[#1D6A51]/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
+            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-surface border border-border-subtle hover:border-success/60 hover:bg-success/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
           >
-            <ArrowUpRight className="w-4 h-4 text-[#1D6A51]" />
+            <ArrowUpRight className="w-4 h-4 text-success-text" />
             <span>Nova Entrada</span>
           </button>
 
           {/* Action 3 */}
           <button 
             onClick={() => setActiveModal('recurrent')}
-            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-[#FFF0EE] border border-[#E8D5CF] hover:border-[#932C17]/60 hover:bg-[#932C17]/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
+            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-surface border border-border-subtle hover:border-accent/60 hover:bg-primary/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
           >
-            <Calendar className="w-4 h-4 text-[#932C17]" />
+            <Calendar className="w-4 h-4 text-accent" />
             <span>Nova Recorrência</span>
           </button>
 
           {/* Action 4 */}
           <button 
             onClick={() => setActiveModal('budget')}
-            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-[#FFF0EE] border border-[#E8D5CF] hover:border-[#005869]/60 hover:bg-[#005869]/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
+            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-surface border border-border-subtle hover:border-info/60 hover:bg-info/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
           >
-            <PieChart className="w-4 h-4 text-[#005869]" />
+            <PieChart className="w-4 h-4 text-info-text" />
             <span>Novo Orçamento</span>
           </button>
 
           {/* Action 5 */}
           <button 
             onClick={() => setActiveModal('debt')}
-            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-[#FFF0EE] border border-[#E8D5CF] hover:border-[#B45309]/60 hover:bg-[#B45309]/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
+            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-surface border border-border-subtle hover:border-warning/60 hover:bg-warning/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
           >
-            <CreditCard className="w-4 h-4 text-[#B45309]" />
+            <CreditCard className="w-4 h-4 text-warning-text" />
             <span>Nova Dívida</span>
           </button>
 
           {/* Action 6 */}
           <button 
             onClick={() => setActiveModal('goal')}
-            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-[#FFF0EE] border border-[#E8D5CF] hover:border-[#932C17]/60 hover:bg-[#932C17]/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
+            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-surface border border-border-subtle hover:border-accent/60 hover:bg-primary/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
           >
-            <Target className="w-4 h-4 text-[#932C17]" />
+            <Target className="w-4 h-4 text-accent" />
             <span>Novo Objetivo</span>
           </button>
         </div>
@@ -1113,10 +1113,10 @@ export default function Dashboard() {
 
       {/* DYNAMIC MODALS FOR QUICK ACTIONS */}
       {activeModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/65 backdrop-blur-sm animate-in fade-in duration-150">
-          <Card className="w-full max-w-md p-6 border-2 border-[#E8D5CF] shadow-2xl bg-[#FFF0EE] animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm animate-in fade-in duration-150">
+          <Card className="w-full max-w-md p-6 border-2 border-border-subtle shadow-2xl bg-surface animate-in zoom-in-95 duration-200">
             <h2 className="text-xl font-display font-semibold mb-6 flex items-center gap-2">
-              <span className="p-2 bg-[#932C17]/10 rounded-lg text-[#932C17]">
+              <span className="p-2 bg-primary/10 rounded-lg text-accent">
                 <Plus className="w-5 h-5" />
               </span>
               {activeModal === 'expense' && 'Novo Gasto (Despesa)'}
@@ -1131,7 +1131,7 @@ export default function Dashboard() {
               {/* Form Input 1: Description */}
               {(activeModal !== 'budget') && (
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-[#7A6862]">
+                  <label className="text-sm font-medium text-text-muted">
                     {activeModal === 'debt' ? 'Item de Dívida' : activeModal === 'goal' ? 'Título do Objetivo' : 'Descrição / Nome'}
                   </label>
                   <input 
@@ -1140,7 +1140,7 @@ export default function Dashboard() {
                     onChange={e => setFormDesc(e.target.value)}
                     required
                     placeholder={activeModal === 'goal' ? 'Ex: Viagem de Férias' : activeModal === 'debt' ? 'Ex: Empréstimo Estudantil' : 'Ex: Supermercado'}
-                    className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] placeholder-[#7A6862]/60 focus:outline-none focus:border-[#932C17] transition-colors"
+                    className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary placeholder:text-text-muted/60 focus:outline-none focus:border-accent transition-colors"
                   />
                 </div>
               )}
@@ -1148,7 +1148,7 @@ export default function Dashboard() {
               {/* Form Input 2: Amount */}
               {(activeModal === 'expense' || activeModal === 'income' || activeModal === 'recurrent' || activeModal === 'budget') && (
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-[#7A6862]">Valor (MT)</label>
+                  <label className="text-sm font-medium text-text-muted">Valor (MT)</label>
                   <input 
                     type="number" 
                     step="0.01" 
@@ -1157,7 +1157,7 @@ export default function Dashboard() {
                     onChange={e => setFormAmount(e.target.value)}
                     required
                     placeholder="0.00"
-                    className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] placeholder-[#7A6862]/60 focus:outline-none focus:border-[#932C17] transition-colors font-mono"
+                    className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary placeholder:text-text-muted/60 focus:outline-none focus:border-accent transition-colors font-mono"
                   />
                 </div>
               )}
@@ -1165,7 +1165,7 @@ export default function Dashboard() {
               {/* Form Input 3: Category */}
               {(activeModal === 'expense' || activeModal === 'income' || activeModal === 'budget' || activeModal === 'recurrent') && (
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-[#7A6862]">Categoria</label>
+                  <label className="text-sm font-medium text-text-muted">Categoria</label>
                   <CategorySelect 
                     value={formCategory} 
                     onChange={setFormCategory} 
@@ -1180,11 +1180,11 @@ export default function Dashboard() {
               {/* Form Input 4: Wallet Selection for Expenses & Incomes */}
               {(activeModal === 'expense' || activeModal === 'income') && (
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-[#7A6862]">Carteira de Destino</label>
+                  <label className="text-sm font-medium text-text-muted">Carteira de Destino</label>
                   <select 
                     value={formWalletId}
                     onChange={e => setFormWalletId(e.target.value)}
-                    className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17] transition-colors"
+                    className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent transition-colors"
                   >
                     <option value="">Nenhuma / Sem Carteira</option>
                     {wallets.map(w => (
@@ -1198,22 +1198,22 @@ export default function Dashboard() {
               {activeModal === 'recurrent' && (
                 <div className="grid grid-cols-2 gap-4 pt-1">
                   <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-[#7A6862]">Tipo</label>
+                    <label className="text-sm font-medium text-text-muted">Tipo</label>
                     <select 
                       value={formIsExpense ? 'expense' : 'income'} 
                       onChange={e => setFormIsExpense(e.target.value === 'expense')}
-                      className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-3 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
+                      className="w-full bg-surface-variant border border-border-subtle rounded-xl px-3 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                     >
                       <option value="expense">Saída (Despesa)</option>
                       <option value="income">Entrada (Receita)</option>
                     </select>
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-[#7A6862]">Periodicidade</label>
+                    <label className="text-sm font-medium text-text-muted">Periodicidade</label>
                     <select 
                       value={formRecurrenceType} 
                       onChange={e => setFormRecurrenceType(e.target.value)}
-                      className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-3 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
+                      className="w-full bg-surface-variant border border-border-subtle rounded-xl px-3 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                     >
                       <option value="Mensal">Mensal</option>
                       <option value="Semanal">Semanal</option>
@@ -1228,35 +1228,35 @@ export default function Dashboard() {
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <label className="text-sm font-medium text-[#7A6862]">Dívida Total (MT)</label>
+                      <label className="text-sm font-medium text-text-muted">Dívida Total (MT)</label>
                       <input 
                         type="number" 
                         value={formTotalAmt}
                         onChange={e => setFormTotalAmt(e.target.value)}
                         required
                         placeholder="0.00"
-                        className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2 text-[#241916] font-mono"
+                        className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2 text-text-primary font-mono"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-sm font-medium text-[#7A6862]">Já Pago (MT)</label>
+                      <label className="text-sm font-medium text-text-muted">Já Pago (MT)</label>
                       <input 
                         type="number" 
                         value={formPaidAmt}
                         onChange={e => setFormPaidAmt(e.target.value)}
                         placeholder="0.00"
-                        className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2 text-[#241916] font-mono"
+                        className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2 text-text-primary font-mono"
                       />
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-[#7A6862]">Vencimento (Data)</label>
+                    <label className="text-sm font-medium text-text-muted">Vencimento (Data)</label>
                     <input 
                       type="date" 
                       value={formDueDate}
                       onChange={e => setFormDueDate(e.target.value)}
                       required
-                      className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2 text-[#241916]"
+                      className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2 text-text-primary"
                     />
                   </div>
                 </div>
@@ -1267,44 +1267,44 @@ export default function Dashboard() {
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <label className="text-sm font-medium text-[#7A6862]">Meta Alvo (MT)</label>
+                      <label className="text-sm font-medium text-text-muted">Meta Alvo (MT)</label>
                       <input 
                         type="number" 
                         value={formTargetAmt}
                         onChange={e => setFormTargetAmt(e.target.value)}
                         required
                         placeholder="0.00"
-                        className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2 text-[#241916] font-mono"
+                        className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2 text-text-primary font-mono"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-sm font-medium text-[#7A6862]">Já Guardado (MT)</label>
+                      <label className="text-sm font-medium text-text-muted">Já Guardado (MT)</label>
                       <input 
                         type="number" 
                         value={formCurrentAmt}
                         onChange={e => setFormCurrentAmt(e.target.value)}
                         placeholder="0.00"
-                        className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2 text-[#241916] font-mono"
+                        className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2 text-text-primary font-mono"
                       />
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-[#7A6862]">Prazo (Data)</label>
+                    <label className="text-sm font-medium text-text-muted">Prazo (Data)</label>
                     <input 
                       type="date" 
                       value={formDeadline}
                       onChange={e => setFormDeadline(e.target.value)}
                       required
-                      className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2 text-[#241916]"
+                      className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2 text-text-primary"
                     />
                   </div>
                 </div>
               )}
 
               {/* Modal buttons */}
-              <div className="flex justify-end gap-3 pt-4 border-t border-[#E8D5CF] mt-6">
+              <div className="flex justify-end gap-3 pt-4 border-t border-border-subtle mt-6">
                 <Button type="button" variant="secondary" onClick={closeModal}>Cancelar</Button>
-                <Button type="submit" className="bg-[#932C17] hover:bg-[#7A2311] text-white px-5 rounded-xl font-semibold">Guardar</Button>
+                <Button type="submit" className="bg-primary hover:bg-primary-dark text-white px-5 rounded-xl font-semibold">Guardar</Button>
               </div>
             </form>
           </Card>

@@ -16,6 +16,7 @@ import {
   X
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { ThemeToggle } from './ThemeToggle';
 import { subscribeToList } from '../lib/api';
 import { signOut } from 'firebase/auth';
 import { auth } from '../lib/firebase';
@@ -139,30 +140,30 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       {isOpen && (
         <div 
           onClick={onClose}
-          className="fixed inset-0 bg-[#000]/60 backdrop-blur-xs z-45 md:hidden pointer-events-auto transition-opacity duration-300"
+          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-45 md:hidden pointer-events-auto transition-opacity duration-300"
         />
       )}
 
-      <div className={`flex flex-col w-64 bg-[#1B110E] border-r border-[#3B2721] h-screen fixed md:sticky top-0 left-0 bottom-0 font-sans select-none z-50 md:z-30 transition-transform duration-300 ease-in-out md:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <div className={`flex flex-col w-64 bg-nav-bg border-r border-nav-border h-screen fixed md:sticky top-0 left-0 bottom-0 font-sans select-none z-50 md:z-30 transition-transform duration-300 ease-in-out md:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         {/* Sidebar Header Logo */}
-        <div className="p-6 flex items-center justify-between border-b border-[#3B2721]/60">
+        <div className="p-6 flex items-center justify-between border-b border-nav-border/60">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-[#932C17]/35 rounded-lg">
-              <svg className="w-5 h-5 text-[#E8927A] drop-shadow-[0_0_8px_rgba(232,146,122,0.8)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <div className="p-2 bg-nav-logo-bg rounded-lg">
+              <svg className="w-5 h-5 text-nav-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                 <rect x="2" y="5" width="20" height="14" rx="2" ry="2" />
                 <line x1="2" y1="10" x2="22" y2="10" />
               </svg>
             </div>
-            <span className="font-display font-bold text-lg text-[#FFF8F6] tracking-wide">
-              Finanças <span className="text-[#E8927A]">MT</span>
+            <span className="font-display font-bold text-lg text-nav-logo tracking-wide">
+              Finanças <span className="text-nav-accent">MT</span>
             </span>
           </div>
           {onClose && (
             <button 
               onClick={onClose}
-              className="p-1.5 hover:bg-[#2A1B16] rounded-md text-[#D8C8C1] transition-colors md:hidden"
+              className="p-1.5 hover:bg-nav-hover-bg rounded-md text-nav-muted transition-colors md:hidden"
             >
-              <svg className="w-5 h-5 text-[#D8C8C1] hover:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+              <svg className="w-5 h-5 text-nav-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
@@ -177,12 +178,12 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
             onClick={() => onClose?.()}
             className={`group flex items-center justify-between px-3.5 py-3 rounded-lg transition-all duration-200 ${
               location.pathname === '/'
-                ? 'bg-[#932C17]/30 text-[#FFF8F6] font-medium border-l-3 border-[#E8927A]'
-                : 'text-[#D8C8C1] hover:text-white hover:bg-[#2A1B16]'
+                ? 'bg-nav-active-bg text-nav-active-text font-medium border-l-3 border-nav-accent'
+                : 'text-nav-muted hover:text-nav-text hover:bg-nav-hover-bg'
             }`}
           >
             <div className="flex items-center gap-3">
-              <Home className={`w-5 h-5 ${location.pathname === '/' ? 'text-[#E8927A]' : 'text-[#D8C8C1] group-hover:text-[#FFF8F6]'}`} />
+              <Home className={`w-5 h-5 ${location.pathname === '/' ? 'text-nav-accent' : 'text-nav-icon group-hover:text-nav-text'}`} />
               <span className="text-sm tracking-wide">Início</span>
             </div>
           </Link>
@@ -193,12 +194,12 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
             onClick={() => onClose?.()}
             className={`group flex items-center justify-between px-3.5 py-3 rounded-lg transition-all duration-200 ${
               location.pathname === '/expenses' || location.pathname === '/incomes'
-                ? 'bg-[#932C17]/30 text-[#FFF8F6] font-medium border-l-3 border-[#E8927A]'
-                : 'text-[#D8C8C1] hover:text-white hover:bg-[#2A1B16]'
+                ? 'bg-nav-active-bg text-nav-active-text font-medium border-l-3 border-nav-accent'
+                : 'text-nav-muted hover:text-nav-text hover:bg-nav-hover-bg'
             }`}
           >
             <div className="flex items-center gap-3">
-              <RefreshCw className={`w-5 h-5 ${location.pathname === '/expenses' || location.pathname === '/incomes' ? 'text-[#E8927A]' : 'text-[#D8C8C1] group-hover:text-[#FFF8F6]'}`} />
+              <RefreshCw className={`w-5 h-5 ${location.pathname === '/expenses' || location.pathname === '/incomes' ? 'text-nav-accent' : 'text-nav-icon group-hover:text-nav-text'}`} />
               <span className="text-sm tracking-wide">Giro de Caixa</span>
             </div>
           </Link>
@@ -207,7 +208,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
         <div>
           <button
             onClick={() => setIsPlanningOpen(!isPlanningOpen)}
-            className="w-full flex items-center justify-between px-3.5 py-3 rounded-lg text-[#D8C8C1] hover:text-white hover:bg-[#2A1B16] transition-colors"
+            className="w-full flex items-center justify-between px-3.5 py-3 rounded-lg text-nav-muted hover:text-nav-text hover:bg-nav-hover-bg transition-colors"
           >
             <div className="flex items-center gap-3">
               <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -218,7 +219,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
               </svg>
               <span className="text-sm tracking-wide">Planeamento</span>
             </div>
-            {isPlanningOpen ? <ChevronDown className="w-4 h-4 text-[#D8C8C1]" /> : <ChevronUp className="w-4 h-4 text-[#D8C8C1]" />}
+            {isPlanningOpen ? <ChevronDown className="w-4 h-4 text-nav-muted" /> : <ChevronUp className="w-4 h-4 text-nav-muted" />}
           </button>
 
           {isPlanningOpen && (
@@ -229,11 +230,11 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
                 onClick={() => onClose?.()}
                 className={`group flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm transition-colors ${
                   location.pathname === '/recurrents'
-                    ? 'bg-[#932C17]/30 text-[#FFF8F6] font-medium'
-                    : 'text-[#D8C8C1] hover:text-white hover:bg-[#2A1B16]'
+                    ? 'bg-nav-active-bg text-nav-active-text font-medium'
+                    : 'text-nav-muted hover:text-nav-text hover:bg-nav-hover-bg'
                 }`}
               >
-                <Receipt className={`w-4 h-4 ${location.pathname === '/recurrents' ? 'text-[#E8927A]' : 'text-[#D8C8C1] group-hover:text-[#FFF8F6]'}`} />
+                <Receipt className={`w-4 h-4 ${location.pathname === '/recurrents' ? 'text-nav-accent' : 'text-nav-icon group-hover:text-nav-text'}`} />
                 <span>Recorrentes</span>
               </Link>
 
@@ -243,11 +244,11 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
                 onClick={() => onClose?.()}
                 className={`group flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm transition-colors ${
                   location.pathname === '/budgets'
-                    ? 'bg-[#932C17]/30 text-[#FFF8F6] font-medium'
-                    : 'text-[#D8C8C1] hover:text-white hover:bg-[#2A1B16]'
+                    ? 'bg-nav-active-bg text-nav-active-text font-medium'
+                    : 'text-nav-muted hover:text-nav-text hover:bg-nav-hover-bg'
                 }`}
               >
-                <PieChart className={`w-4 h-4 ${location.pathname === '/budgets' ? 'text-[#E8927A]' : 'text-[#D8C8C1] group-hover:text-[#FFF8F6]'}`} />
+                <PieChart className={`w-4 h-4 ${location.pathname === '/budgets' ? 'text-nav-accent' : 'text-nav-icon group-hover:text-nav-text'}`} />
                 <span>Orçamentos</span>
               </Link>
             </div>
@@ -260,11 +261,11 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
           onClick={() => onClose?.()}
           className={`group flex items-center gap-3 px-3.5 py-3 rounded-lg transition-colors ${
             location.pathname === '/debts'
-              ? 'bg-[#932C17]/30 text-[#FFF8F6] font-medium border-l-3 border-[#E8927A]'
-              : 'text-[#D8C8C1] hover:text-white hover:bg-[#2A1B16]'
+              ? 'bg-nav-active-bg text-nav-active-text font-medium border-l-3 border-nav-accent'
+              : 'text-nav-muted hover:text-nav-text hover:bg-nav-hover-bg'
           }`}
         >
-          <CreditCard className={`w-5 h-5 ${location.pathname === '/debts' ? 'text-[#E8927A]' : 'text-[#D8C8C1] group-hover:text-[#FFF8F6]'}`} />
+          <CreditCard className={`w-5 h-5 ${location.pathname === '/debts' ? 'text-nav-accent' : 'text-nav-icon group-hover:text-nav-text'}`} />
           <span className="text-sm tracking-wide">Dívidas</span>
         </Link>
 
@@ -274,66 +275,69 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
           onClick={() => onClose?.()}
           className={`group flex items-center gap-3 px-3.5 py-3 rounded-lg transition-colors ${
             location.pathname === '/goals'
-              ? 'bg-[#932C17]/30 text-[#FFF8F6] font-medium border-l-3 border-[#E8927A]'
-              : 'text-[#D8C8C1] hover:text-white hover:bg-[#2A1B16]'
+              ? 'bg-nav-active-bg text-nav-active-text font-medium border-l-3 border-nav-accent'
+              : 'text-nav-muted hover:text-nav-text hover:bg-nav-hover-bg'
           }`}
         >
-          <Target className={`w-5 h-5 ${location.pathname === '/goals' ? 'text-[#E8927A]' : 'text-[#D8C8C1] group-hover:text-[#FFF8F6]'}`} />
+          <Target className={`w-5 h-5 ${location.pathname === '/goals' ? 'text-nav-accent' : 'text-nav-icon group-hover:text-nav-text'}`} />
           <span className="text-sm tracking-wide">Objetivos</span>
         </Link>
 
         {/* Relatórios */}
         <button
           onClick={() => setIsReportOpen(true)}
-          className="group w-full flex items-center gap-3 px-3.5 py-3 rounded-lg text-[#D8C8C1] hover:text-white hover:bg-[#2A1B16] transition-colors"
+          className="group w-full flex items-center gap-3 px-3.5 py-3 rounded-lg text-nav-muted hover:text-nav-text hover:bg-nav-hover-bg transition-colors"
         >
-          <FileText className="w-5 h-5 text-[#D8C8C1] group-hover:text-[#FFF8F6]" />
+          <FileText className="w-5 h-5 text-nav-icon group-hover:text-nav-text" />
           <span className="text-sm tracking-wide">Relatórios</span>
         </button>
       </nav>
 
       {/* Account Footer */}
-      <div className="p-4 border-t border-[#3B2721] mt-auto relative bg-[#1B110E]">
+      <div className="p-4 border-t border-nav-border mt-auto relative bg-nav-bg">
+        <div className="mb-1.5">
+          <ThemeToggle />
+        </div>
         <div 
           onClick={() => setShowProfileMenu(!showProfileMenu)}
-          className="flex items-center justify-between hover:bg-[#2A1B16]/80 p-2 rounded-xl cursor-pointer transition-all duration-200"
+          className="flex items-center justify-between hover:bg-nav-hover-bg p-2 rounded-xl cursor-pointer transition-all duration-200"
         >
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-[#932C17] text-[#FFF8F6] flex items-center justify-center font-bold font-display shadow-[0_0_10px_rgba(232,146,122,0.4)] text-sm">
+            <div className="w-9 h-9 rounded-full bg-nav-avatar-bg text-nav-avatar-text flex items-center justify-center font-bold font-display shadow-sm text-sm">
               {getInitials(fullName)}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-[#FFF8F6] truncate font-display">
+              <p className="text-sm font-semibold text-nav-text truncate font-display">
                 {fullName}
               </p>
-              <p className="text-xs text-[#D8C8C1] truncate">
+              <p className="text-xs text-nav-muted truncate">
                 {displayHandle}
               </p>
             </div>
           </div>
-          <MoreVertical className="w-4 h-4 text-[#D8C8C1] shrink-0" />
+          <MoreVertical className="w-4 h-4 text-nav-muted shrink-0" />
         </div>
 
         {/* Account Menu Popover */}
         {showProfileMenu && (
-          <div className="absolute bottom-16 left-4 right-4 bg-[#2A1B16] border border-[#3B2721] rounded-xl py-2 shadow-2xl z-40 animate-in fade-in slide-in-from-bottom-2 duration-150">
-            <p className="px-3.5 py-1 text-[10px] font-bold text-[#D8C8C1] uppercase tracking-wider">
+          <div className="absolute bottom-full mb-2 left-4 right-4 bg-nav-popover border border-nav-border rounded-xl py-2 shadow-2xl z-40 animate-in fade-in slide-in-from-bottom-2 duration-150">
+            <p className="px-3.5 py-1 text-[10px] font-bold text-nav-muted uppercase tracking-wider">
               Conta
             </p>
             <div className="px-3.5 py-2">
-              <p className="text-xs font-semibold text-[#FFF8F6] truncate">{fullName}</p>
-              <p className="text-[11px] text-[#D8C8C1] truncate mt-0.5">{displayHandle} · {familyName}</p>
+              <p className="text-xs font-semibold text-nav-text truncate">{fullName}</p>
+              <p className="text-[11px] text-nav-muted truncate mt-0.5">{displayHandle} · {familyName}</p>
             </div>
-            <div className="border-t border-[#3B2721] mt-2 pt-1.5 px-1">
+            <div className="border-t border-nav-border mt-2 pt-1.5 px-1">
               <Link 
                 to="/account"
                 onClick={() => {
                   setShowProfileMenu(false);
                   onClose?.();
                 }}
-                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs text-[#D8C8C1] hover:text-white hover:bg-[#32201A] transition-colors"
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs text-nav-muted hover:text-nav-text hover:bg-nav-popover-hover transition-colors"
               >
-                <UserCircle className="w-4 h-4 text-[#E8927A]" />
+                <UserCircle className="w-4 h-4 text-nav-accent" />
                 <span>Minha Conta</span>
               </Link>
               <button
@@ -341,9 +345,9 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
                   handleLogout();
                   onClose?.();
                 }}
-                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs text-[#D8C8C1] hover:text-white hover:bg-[#32201A] transition-colors text-left"
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs text-nav-muted hover:text-nav-text hover:bg-nav-popover-hover transition-colors text-left"
               >
-                <LogOut className="w-4 h-4 text-[#D8C8C1]" />
+                <LogOut className="w-4 h-4 text-nav-muted" />
                 <span>Sair da Conta</span>
               </button>
             </div>
@@ -353,42 +357,42 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     </div>
 
       {isReportOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#1B110E]/90 backdrop-blur-sm">
-          <div className="w-full max-w-md p-8 rounded-xl border-2 border-[#3B2721] bg-[#2A1B16] shadow-2xl">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-md p-8 rounded-xl border border-border-subtle bg-surface shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="font-display font-semibold text-xl text-[#FFF8F6]">Relatório de Visão Geral</h3>
-                <p className="text-xs text-[#D8C8C1] mt-1">Resumo de {familyName} ({nickname}) e exportação em CSV.</p>
+                <h3 className="font-display font-semibold text-xl text-text-primary">Relatório de Visão Geral</h3>
+                <p className="text-xs text-text-muted mt-1">Resumo de {familyName} ({nickname}) e exportação em CSV.</p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsReportOpen(false)}
-                className="p-1.5 rounded-lg text-[#D8C8C1] hover:text-white hover:bg-[#32201A] transition-colors"
+                className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-variant transition-colors"
                 aria-label="Fechar relatório"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="border-t border-[#3B2721] mt-5 pt-4 space-y-2 text-sm text-[#FFF0EE]/90 font-mono">
-              <div className="flex justify-between"><span>Ganhos totais:</span><span className="text-[#7CC7A8]">MT {totalIncome.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}</span></div>
-              <div className="flex justify-between"><span>Gastos totais:</span><span className="text-[#E8927A]">MT {totalExpense.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}</span></div>
-              <div className="flex justify-between"><span>Dívida ativa:</span><span className="text-[#F0B35A]">MT {totalDebt.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}</span></div>
-              <div className="flex justify-between border-t border-[#3B2721]/60 pt-2 font-bold"><span>Saldo líquido:</span><span className="text-[#7FC7D1]">MT {balance.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}</span></div>
+            <div className="border-t border-border-subtle mt-5 pt-4 space-y-2 text-sm text-text-secondary font-mono">
+              <div className="flex justify-between"><span>Ganhos totais:</span><span className="text-success-text">MT {totalIncome.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}</span></div>
+              <div className="flex justify-between"><span>Gastos totais:</span><span className="text-accent">MT {totalExpense.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}</span></div>
+              <div className="flex justify-between"><span>Dívida ativa:</span><span className="text-warning-text">MT {totalDebt.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}</span></div>
+              <div className="flex justify-between border-t border-border-subtle/60 pt-2 font-bold"><span>Saldo líquido:</span><span className="text-info-text">MT {balance.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}</span></div>
             </div>
 
             <div className="flex gap-3 justify-end mt-6">
               <button
                 type="button"
                 onClick={() => setIsReportOpen(false)}
-                className="px-5 py-2.5 rounded-lg bg-[#32201A] text-[#FFF8F6] hover:bg-[#32201A]/80 text-sm font-medium"
+                className="px-5 py-2.5 rounded-lg bg-surface-variant text-text-primary hover:bg-surface-variant/80 text-sm font-medium"
               >
                 Fechar
               </button>
               <button
                 type="button"
                 onClick={handleDownloadReport}
-                className="px-5 py-2.5 rounded-lg bg-[#932C17] text-[#FFF8F6] hover:bg-[#932C17]/90 text-sm font-medium"
+                className="px-5 py-2.5 rounded-lg bg-primary text-white hover:bg-primary-dark text-sm font-medium"
               >
                 Descarregar CSV
               </button>

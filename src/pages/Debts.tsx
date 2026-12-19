@@ -136,7 +136,7 @@ export default function Debts() {
           <select
             value={profileFilter}
             onChange={(e) => setProfileFilter(e.target.value)}
-            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-primary"
+            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
             aria-label="Filtrar dívidas por perfil"
           >
             <option value="all">Todas as dívidas visíveis</option>
@@ -155,7 +155,7 @@ export default function Debts() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {visibleDebts.map((d) => (
-          <Card key={d.id} className={`p-6 flex flex-col ${d.isCompleted ? 'opacity-60 border-success/30' : 'border-border-subtle hover:border-primary/50'} transition-all`}>
+          <Card key={d.id} className={`p-6 flex flex-col ${d.isCompleted ? 'opacity-60 border-success/30' : 'border-border-subtle hover:border-accent/50'} transition-all`}>
             <div className="flex justify-between items-start mb-4">
               <div>
                 <h3 className={`font-semibold text-lg ${d.isCompleted ? 'line-through text-text-muted' : 'text-text-primary'}`}>{d.title}</h3>
@@ -165,7 +165,7 @@ export default function Debts() {
               </div>
               <button 
                 onClick={() => toggleComplete(d)} 
-                className={`p-1 rounded-full transition-colors ${d.isCompleted ? 'text-success' : 'text-text-muted hover:text-success'}`}
+                className={`p-1 rounded-full transition-colors ${d.isCompleted ? 'text-success-text' : 'text-text-muted hover:text-success-text'}`}
                 title={d.isCompleted ? "Marcar como pendente" : "Marcar como concluída"}
               >
                 {d.isCompleted ? <CheckCircle className="w-6 h-6" /> : <Circle className="w-6 h-6" />}
@@ -188,23 +188,23 @@ export default function Debts() {
               </div>
 
               <div className="flex justify-between items-center pt-3 border-t border-border-subtle mt-4">
-                <span className={`text-sm font-medium ${d.isCompleted ? 'text-success' : 'text-error'}`}>
+                <span className={`text-sm font-medium ${d.isCompleted ? 'text-success-text' : 'text-error-text'}`}>
                   {d.isCompleted ? 'Concluída' : `MT ${(d.totalAmount - d.paidAmount).toLocaleString('pt-PT', { minimumFractionDigits: 2 })} pendentes`}
                 </span>
                 <div className="flex items-center gap-2">
                   {!d.isCompleted && (
                     <button
                       onClick={() => openAmortizeModal(d)}
-                      className="text-xs bg-[#932C17]/20 hover:bg-[#932C17]/30 text-[#241916] font-medium px-2.5 py-1.5 rounded-lg transition-colors"
+                      className="text-xs bg-primary/20 hover:bg-primary/30 text-text-primary font-medium px-2.5 py-1.5 rounded-lg transition-colors"
                       title="Amortizar Dívida"
                     >
                       Amortizar
                     </button>
                   )}
-                  <button onClick={() => openEditModal(d)} className="p-1.5 text-text-muted hover:text-primary transition-colors" title="Editar">
+                  <button onClick={() => openEditModal(d)} className="p-1.5 text-text-muted hover:text-accent transition-colors" title="Editar">
                     <Edit2 className="w-4 h-4" />
                   </button>
-                  <button onClick={() => handleDelete(d.id)} className="p-1.5 text-text-muted hover:text-error transition-colors" title="Apagar">
+                  <button onClick={() => handleDelete(d.id)} className="p-1.5 text-text-muted hover:text-error-text transition-colors" title="Apagar">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
@@ -222,7 +222,7 @@ export default function Debts() {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               {editingId !== null ? 'Editar Dívida' : 'Nova Dívida'}
@@ -234,7 +234,7 @@ export default function Debts() {
                   type="text" 
                   value={title}
                   onChange={e => setTitle(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                   placeholder="Ex: Empréstimo Carro"
                   required
                 />
@@ -248,7 +248,7 @@ export default function Debts() {
                     min="0"
                     value={totalAmount}
                     onChange={e => setTotalAmount(e.target.value)}
-                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                     placeholder="20000.00"
                     required
                   />
@@ -262,7 +262,7 @@ export default function Debts() {
                     max={totalAmount || "undefined"}
                     value={paidAmount}
                     onChange={e => setPaidAmount(e.target.value)}
-                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                     placeholder="0.00"
                   />
                 </div>
@@ -273,7 +273,7 @@ export default function Debts() {
                   type="date" 
                   value={dueDateString}
                   onChange={e => setDueDateString(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                   required
                 />
               </div>
@@ -284,7 +284,7 @@ export default function Debts() {
                       type="checkbox" 
                       checked={isCompleted} 
                       onChange={(e) => setIsCompleted(e.target.checked)} 
-                      className="text-primary focus:ring-primary rounded border-border-subtle bg-surface-variant w-4 h-4"
+                      className="text-accent focus:ring-accent rounded border-border-subtle bg-surface-variant w-4 h-4"
                     />
                     Marcar como concluída
                   </label>
@@ -301,7 +301,7 @@ export default function Debts() {
 
       {/* Amortize / Deposit Modal */}
       {isAmortizeModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               Amortizar Dívida
@@ -314,7 +314,7 @@ export default function Debts() {
                   step="0.01"
                   value={amortizeAmount}
                   onChange={e => setAmortizeAmount(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                   placeholder="Ex: 500"
                   required
                 />
@@ -324,7 +324,7 @@ export default function Debts() {
                 <select 
                   value={amortizeSourceWalletId}
                   onChange={e => setAmortizeSourceWalletId(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-primary transition-colors"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-accent transition-colors"
                 >
                   <option value="">Nenhuma Carteira (Apenas atualizar dívida)</option>
                   {wallets.map(w => (

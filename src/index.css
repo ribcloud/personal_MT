@@ -9,16 +9,37 @@
 
   --color-primary: #932C17;
   --color-primary-dark: #7A2311;
+  --color-accent: #932C17;
   --color-success: #1D6A51;
+  --color-success-text: #1D6A51;
   --color-expense: #932C17;
   --color-info: #005869;
+  --color-info-text: #005869;
   --color-warning: #B45309;
+  --color-warning-text: #B45309;
   --color-error: #BA1A1A;
+  --color-error-text: #BA1A1A;
 
   --color-text-base: #241916;
   --color-text-primary: #241916;
   --color-text-secondary: #4A3A35;
   --color-text-muted: #7A6862;
+
+  --color-nav-bg: #FFF0EE;
+  --color-nav-border: #E8D5CF;
+  --color-nav-text: #241916;
+  --color-nav-muted: #4A3A35;
+  --color-nav-icon: #4A3A35;
+  --color-nav-hover-bg: #F8DDD5;
+  --color-nav-active-bg: #F5D9D0;
+  --color-nav-active-text: #932C17;
+  --color-nav-accent: #932C17;
+  --color-nav-logo: #241916;
+  --color-nav-logo-bg: #F5D9D0;
+  --color-nav-popover: #FFF8F6;
+  --color-nav-popover-hover: #F5D9D0;
+  --color-nav-avatar-bg: #932C17;
+  --color-nav-avatar-text: #FFFFFF;
 
   --color-dark-surface: #1B110E;
   --color-dark-surface-variant: #2A1B16;
@@ -29,9 +50,69 @@
   --font-mono: "Space Grotesk", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+.dark {
+  --color-background: #1B110E;
+  --color-surface: #251813;
+  --color-surface-variant: #2F1E18;
+  --color-border-subtle: #3B2721;
+
+  --color-primary: #B03A21;
+  --color-primary-dark: #C24A2E;
+  --color-accent: #F09A82;
+  --color-success: #1D6A51;
+  --color-success-text: #7CC7A8;
+  --color-expense: #F09A82;
+  --color-info: #005869;
+  --color-info-text: #7FC7D1;
+  --color-warning: #B45309;
+  --color-warning-text: #F0B35A;
+  --color-error: #BA1A1A;
+  --color-error-text: #FF9B93;
+
+  --color-text-base: #FFF8F6;
+  --color-text-primary: #FFF8F6;
+  --color-text-secondary: #D8C8C1;
+  --color-text-muted: #B09A92;
+
+  --color-nav-bg: #1B110E;
+  --color-nav-border: #3B2721;
+  --color-nav-text: #FFF8F6;
+  --color-nav-muted: #D8C8C1;
+  --color-nav-icon: #D8C8C1;
+  --color-nav-hover-bg: #2A1B16;
+  --color-nav-active-bg: #3B1C15;
+  --color-nav-active-text: #FFF8F6;
+  --color-nav-accent: #E8927A;
+  --color-nav-logo: #FFF8F6;
+  --color-nav-logo-bg: #3B1C15;
+  --color-nav-popover: #2A1B16;
+  --color-nav-popover-hover: #35211A;
+  --color-nav-avatar-bg: #932C17;
+  --color-nav-avatar-text: #FFF8F6;
+
+  --color-dark-surface: #1B110E;
+  --color-dark-surface-variant: #2A1B16;
+  --color-dark-border: #3B2721;
+
+  color-scheme: dark;
+}
+
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
 body {
   @apply bg-background text-text-base font-sans antialiased;
   font-size: 14px;
+}
+
+select option {
+  background-color: var(--color-surface);
+  color: var(--color-text-primary);
 }
 
 .font-display {

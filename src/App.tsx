@@ -17,7 +17,7 @@ const Account = lazy(() => import('./pages/Account'));
 function PageLoader() {
   return (
     <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3" role="status" aria-live="polite">
-      <div className="w-8 h-8 rounded-full border-4 border-primary/30 border-t-primary animate-spin" />
+      <div className="w-8 h-8 rounded-full border-4 border-accent/30 border-t-accent animate-spin" />
       <p className="text-sm text-text-muted">A carregar...</p>
     </div>
   );

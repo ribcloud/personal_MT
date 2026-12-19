@@ -42,7 +42,7 @@ export function CategorySelect({ value, onChange, expenses, incomes, budgets = [
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder="Digite a nova categoria"
-          className="flex-1 bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2 text-[#241916] placeholder-[#7A6862]/60 focus:outline-none focus:border-[#932C17] transition-colors"
+          className="flex-1 bg-surface-variant border border-border-subtle rounded-xl px-4 py-2 text-text-primary placeholder:text-text-muted/60 focus:outline-none focus:border-accent transition-colors"
           required
           autoFocus
         />
@@ -52,7 +52,7 @@ export function CategorySelect({ value, onChange, expenses, incomes, budgets = [
             setIsCustom(false);
             if (!value.trim()) onChange("Alimentação");
           }}
-          className="px-3 border border-[#E8D5CF] bg-[#FFF0EE] rounded-xl text-[#7A6862] hover:text-[#241916]"
+          className="px-3 border border-border-subtle bg-surface rounded-xl text-text-muted hover:text-text-primary"
         >
           X
         </button>
@@ -77,14 +77,14 @@ export function CategorySelect({ value, onChange, expenses, incomes, budgets = [
           onChange(e.target.value);
         }
       }}
-      className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17] transition-colors"
+      className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent transition-colors"
     >
       {options.map((cat) => (
         <option key={cat} value={cat}>
           {cat}
         </option>
       ))}
-      <option value="__nova__" className="text-[#932C17] font-semibold">
+      <option value="__nova__" className="text-accent font-semibold">
         + Adicionar Nova...
       </option>
     </select>

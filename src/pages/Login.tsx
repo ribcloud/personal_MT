@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, ShieldCheck, WalletIcon } from 'lucide-react';
 import { Card, Button } from '../components/ui';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../contexts/AuthContext';
 import {
   bootstrapFamily,
@@ -96,11 +97,14 @@ export default function Login() {
       : 'Entre com o nome de utilizador e a palavra-passe atribuídos pelo administrador da família.';
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4">
+    <div className="min-h-screen flex items-center justify-center p-4 relative">
+      <div className="absolute top-4 right-4">
+        <ThemeToggle compact surface />
+      </div>
       <Card className="w-full max-w-md p-8 shadow-2xl">
         <div className="flex flex-col flex-wrap items-center justify-center mb-8 gap-3">
           <div className="bg-surface-variant p-4 rounded-full">
-            <WalletIcon className="w-10 h-10 text-primary drop-shadow-[0_0_15px_rgba(147,44,23,0.8)]" />
+            <WalletIcon className="w-10 h-10 text-accent drop-shadow-[0_0_15px_rgba(147,44,23,0.8)]" />
           </div>
           <h1 className="text-3xl font-display font-bold text-center">{title}</h1>
           <p className="text-text-muted text-center text-sm">{subtitle}</p>
@@ -108,7 +112,7 @@ export default function Login() {
 
         {mode === 'checking' && (
           <div className="flex flex-col items-center gap-3 py-8" role="status" aria-live="polite">
-            <div className="w-8 h-8 rounded-full border-4 border-primary/30 border-t-primary animate-spin" />
+            <div className="w-8 h-8 rounded-full border-4 border-accent/30 border-t-accent animate-spin" />
             <p className="text-sm text-text-muted">A verificar a família...</p>
           </div>
         )}
@@ -116,8 +120,8 @@ export default function Login() {
         {mode === 'error' && (
           <div className="space-y-4">
             <div className="p-4 bg-error/10 border border-error/20 rounded-lg flex items-start gap-3" role="alert">
-              <AlertCircle className="w-5 h-5 text-error shrink-0 mt-0.5" />
-              <p className="text-error text-sm">{checkError || 'Falha ao contactar o servidor.'}</p>
+              <AlertCircle className="w-5 h-5 text-error-text shrink-0 mt-0.5" />
+              <p className="text-error-text text-sm">{checkError || 'Falha ao contactar o servidor.'}</p>
             </div>
             <Button type="button" onClick={() => void checkFamily()} className="w-full">
               Tentar novamente
@@ -129,15 +133,15 @@ export default function Login() {
           <>
             {(accessError || error) && (
               <div className="mb-6 p-4 bg-error/10 border border-error/20 rounded-lg flex items-start gap-3" role="alert">
-                <AlertCircle className="w-5 h-5 text-error shrink-0 mt-0.5" />
-                <p className="text-error text-sm">{error || accessError}</p>
+                <AlertCircle className="w-5 h-5 text-error-text shrink-0 mt-0.5" />
+                <p className="text-error-text text-sm">{error || accessError}</p>
               </div>
             )}
 
             {message && (
               <div className="mb-6 p-4 bg-success/10 border border-success/20 rounded-lg flex items-start gap-3" role="status">
-                <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" />
-                <p className="text-success text-sm">{message}</p>
+                <CheckCircle2 className="w-5 h-5 text-success-text shrink-0 mt-0.5" />
+                <p className="text-success-text text-sm">{message}</p>
               </div>
             )}
 
@@ -152,7 +156,7 @@ export default function Login() {
                     type="text"
                     value={familyName}
                     onChange={(e) => setFamilyName(e.target.value)}
-                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                     placeholder="Ex: Família Silva"
                     autoComplete="organization"
                     required
@@ -170,7 +174,7 @@ export default function Login() {
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                     placeholder="Ex: João Silva"
                     autoComplete="name"
                     required
@@ -187,7 +191,7 @@ export default function Login() {
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                   placeholder="ex: joao.silva"
                   autoComplete="username"
                   autoCapitalize="none"
@@ -209,7 +213,7 @@ export default function Login() {
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                   placeholder="••••••••"
                   autoComplete={mode === 'setup' ? 'new-password' : 'current-password'}
                   minLength={mode === 'setup' ? 6 : undefined}
@@ -227,7 +231,7 @@ export default function Login() {
                     type="password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                     placeholder="••••••••"
                     autoComplete="new-password"
                     minLength={6}
@@ -245,7 +249,7 @@ export default function Login() {
               </Button>
 
               <div className="flex items-start gap-2 text-xs text-text-muted pt-1">
-                <ShieldCheck className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                <ShieldCheck className="w-4 h-4 text-accent shrink-0 mt-0.5" />
                 <p>
                   O administrador cria os perfis e atribui utilizador e palavra-passe. Não há
                   registo público nem recuperação por e-mail; se perder o acesso, o administrador

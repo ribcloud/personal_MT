@@ -127,7 +127,7 @@ export default function Goals() {
           <select
             value={profileFilter}
             onChange={(e) => setProfileFilter(e.target.value)}
-            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-primary"
+            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
             aria-label="Filtrar objetivos por perfil"
           >
             <option value="all">Todos os objetivos visíveis</option>
@@ -160,10 +160,10 @@ export default function Goals() {
                   </p>
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={() => openEditModal(g)} className="p-1.5 text-text-muted hover:text-primary transition-colors animate-fade-in" title="Editar">
+                  <button onClick={() => openEditModal(g)} className="p-1.5 text-text-muted hover:text-accent transition-colors animate-fade-in" title="Editar">
                     <Edit2 className="w-4 h-4" />
                   </button>
-                  <button onClick={() => handleDelete(g.id)} className="p-1.5 text-text-muted hover:text-error transition-colors animate-fade-in" title="Apagar">
+                  <button onClick={() => handleDelete(g.id)} className="p-1.5 text-text-muted hover:text-error-text transition-colors animate-fade-in" title="Apagar">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
@@ -171,7 +171,7 @@ export default function Goals() {
 
               <div className="space-y-3">
                 <div className="flex justify-between items-end">
-                  <span className="text-3xl font-display font-bold text-info">
+                  <span className="text-3xl font-display font-bold text-info-text">
                     MT {g.currentAmount.toLocaleString('pt-PT', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
                   </span>
                   <span className="text-text-muted font-medium mb-1">
@@ -187,13 +187,13 @@ export default function Goals() {
                 </div>
                 
                 <div className="flex justify-between items-center text-sm pt-2">
-                  <span className={isCompleted ? 'text-success font-medium' : 'text-text-muted'}>
+                  <span className={isCompleted ? 'text-success-text font-medium' : 'text-text-muted'}>
                     {progress.toFixed(1)}% concluído
                   </span>
                   {!isCompleted && (
                     <button 
                       onClick={() => openAddAmountModal(g)}
-                      className="text-primary hover:text-primary-dark font-medium underline-offset-4 hover:underline transition-all"
+                      className="text-accent hover:text-accent font-medium underline-offset-4 hover:underline transition-all"
                     >
                       Depositar Valor
                     </button>
@@ -214,7 +214,7 @@ export default function Goals() {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               {editingId !== null ? 'Editar Meta' : 'Nova Meta'}
@@ -226,7 +226,7 @@ export default function Goals() {
                   type="text" 
                   value={title}
                   onChange={e => setTitle(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                   placeholder="Ex: Fundo de Emergência"
                   required
                 />
@@ -240,7 +240,7 @@ export default function Goals() {
                     min="0.01"
                     value={targetAmount}
                     onChange={e => setTargetAmount(e.target.value)}
-                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                     placeholder="5000.00"
                     required
                   />
@@ -253,7 +253,7 @@ export default function Goals() {
                     min="0"
                     value={currentAmount}
                     onChange={e => setCurrentAmount(e.target.value)}
-                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                     placeholder="0.00"
                   />
                 </div>
@@ -264,7 +264,7 @@ export default function Goals() {
                   type="date" 
                   value={deadlineString}
                   onChange={e => setDeadlineString(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                   required
                 />
               </div>
@@ -279,7 +279,7 @@ export default function Goals() {
 
       {/* Fund / Deposit Modal */}
       {isFundModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               Depositar Valor no Objetivo
@@ -292,7 +292,7 @@ export default function Goals() {
                   step="0.01"
                   value={fundAmount}
                   onChange={e => setFundAmount(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                   placeholder="Ex: 500"
                   required
                 />
@@ -302,7 +302,7 @@ export default function Goals() {
                 <select 
                   value={fundSourceWalletId}
                   onChange={e => setFundSourceWalletId(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-primary transition-colors"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-accent transition-colors"
                 >
                   <option value="">Nenhuma Carteira (Apenas atualizar meta)</option>
                   {wallets.map(w => (

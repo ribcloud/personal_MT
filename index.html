@@ -7,6 +7,13 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon.svg" />
+    <script>
+      try {
+        if (localStorage.getItem('financas-mt-theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
     <title>Finanças MT — Gestão Financeira</title>
   </head>
   <body>

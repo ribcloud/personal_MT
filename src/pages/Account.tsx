@@ -98,10 +98,10 @@ function VisibilityEditor({
   };
 
   return (
-    <div className="mt-3 pt-3 border-t border-[#E8D5CF] space-y-2.5">
+    <div className="mt-3 pt-3 border-t border-border-subtle space-y-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7A6862] uppercase tracking-wide">
-          <Eye className="w-3.5 h-3.5 text-primary" />
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted uppercase tracking-wide">
+          <Eye className="w-3.5 h-3.5 text-accent" />
           Visibilidade
         </span>
         <select
@@ -111,18 +111,18 @@ function VisibilityEditor({
             const mode = e.target.value === 'all' ? 'all' : 'restricted';
             void apply(mode, mode === 'restricted' ? selectedIds : []);
           }}
-          className="bg-[#FFF8F6] border border-[#E8D5CF] rounded-lg px-2.5 py-1.5 text-xs text-[#241916] focus:outline-none focus:border-[#932C17]"
+          className="bg-surface-variant border border-border-subtle rounded-lg px-2.5 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent"
           aria-label={`Visibilidade de ${target.name}`}
         >
           <option value="restricted">Apenas perfis selecionados</option>
           <option value="all">Toda a família</option>
         </select>
-        {saving && <span className="text-[11px] text-[#7A6862]">A guardar...</span>}
+        {saving && <span className="text-[11px] text-text-muted">A guardar...</span>}
       </div>
       {value.mode === 'restricted' && (
         <div className="flex flex-wrap gap-2">
           {candidates.length === 0 ? (
-            <span className="text-xs text-[#7A6862]">Ainda não há outros perfis.</span>
+            <span className="text-xs text-text-muted">Ainda não há outros perfis.</span>
           ) : (
             candidates.map((item) => {
               const checked = selectedIds.includes(item.id);
@@ -131,8 +131,8 @@ function VisibilityEditor({
                   key={item.id}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs cursor-pointer transition-colors ${
                     checked
-                      ? 'border-[#932C17]/50 bg-[#932C17]/20 text-[#241916]'
-                      : 'border-[#E8D5CF] bg-[#FFF8F6] text-[#7A6862] hover:text-[#241916]'
+                      ? 'border-accent/50 bg-primary/20 text-text-primary'
+                      : 'border-border-subtle bg-surface-variant text-text-muted hover:text-text-primary'
                   }`}
                 >
                   <input
@@ -140,7 +140,7 @@ function VisibilityEditor({
                     checked={checked}
                     disabled={saving}
                     onChange={() => toggle(item.id)}
-                    className="accent-[#932C17]"
+                    className="accent-primary"
                   />
                   {item.name}
                   {item.role === 'admin' ? ' (admin)' : ''}
@@ -150,10 +150,10 @@ function VisibilityEditor({
           )}
         </div>
       )}
-      <p className="text-[11px] text-[#7A6862]">
+      <p className="text-[11px] text-text-muted">
         Os registos do próprio perfil são sempre visíveis. O administrador vê toda a família.
       </p>
-      {error && <p className="text-xs text-error">{error}</p>}
+      {error && <p className="text-xs text-error-text">{error}</p>}
     </div>
   );
 }
@@ -455,7 +455,7 @@ export default function Account() {
             {familyName} · espaço financeiro partilhado com visibilidade controlada pelo administrador.
           </p>
         </div>
-        <span className="inline-flex items-center gap-2 self-start px-3 py-1.5 rounded-full bg-success/10 border border-success/20 text-success text-xs font-semibold">
+        <span className="inline-flex items-center gap-2 self-start px-3 py-1.5 rounded-full bg-success/10 border border-success/20 text-success-text text-xs font-semibold">
           <ShieldCheck className="w-4 h-4" />
           {isAdmin ? 'Administrador' : 'Membro'}
         </span>
@@ -476,7 +476,7 @@ export default function Account() {
 
           <div className="mt-5 p-3 rounded-xl bg-surface-variant border border-border-subtle">
             <p className="text-xs uppercase tracking-wide text-text-muted font-semibold flex items-center gap-1.5">
-              <Eye className="w-3.5 h-3.5 text-primary" />
+              <Eye className="w-3.5 h-3.5 text-accent" />
               Visibilidade do seu perfil
             </p>
             <p className="text-sm text-text-primary mt-1">{ownVisibilityText}</p>
@@ -486,7 +486,7 @@ export default function Account() {
             {visibleProfiles.map((item) => (
               <span
                 key={item.id}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FFF0EE] border border-[#E8D5CF] text-xs text-[#7A6862]"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface border border-border-subtle text-xs text-text-muted"
               >
                 {item.name}
                 {item.role === 'admin' ? ' (admin)' : ''}
@@ -507,7 +507,7 @@ export default function Account() {
 
         <Card className="p-6">
           <h2 className="text-lg font-semibold text-text-primary flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-primary" />
+            <ShieldCheck className="w-5 h-5 text-accent" />
             Como funciona o acesso
           </h2>
           <ul className="mt-3 space-y-2.5 text-sm text-text-muted">
@@ -536,13 +536,13 @@ export default function Account() {
       </div>
 
       {pageMessage && (
-        <div className="p-3 rounded-xl bg-success/10 border border-success/20 text-sm text-success flex items-center gap-2" role="status">
+        <div className="p-3 rounded-xl bg-success/10 border border-success/20 text-sm text-success-text flex items-center gap-2" role="status">
           <CheckCircle2 className="w-4 h-4" />
           {pageMessage}
         </div>
       )}
       {pageError && (
-        <div className="p-3 rounded-xl bg-error/10 border border-error/20 text-sm text-error flex items-center gap-2" role="alert">
+        <div className="p-3 rounded-xl bg-error/10 border border-error/20 text-sm text-error-text flex items-center gap-2" role="alert">
           <AlertTriangle className="w-4 h-4" />
           {pageError}
         </div>
@@ -553,7 +553,7 @@ export default function Account() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-text-primary flex items-center gap-2">
-                <Users className="w-5 h-5 text-primary" />
+                <Users className="w-5 h-5 text-accent" />
                 Perfis da família
               </h2>
               <p className="text-sm text-text-muted mt-1">
@@ -566,7 +566,7 @@ export default function Account() {
             </Button>
           </div>
 
-          {rowError && <p className="mt-4 text-sm text-error">{rowError}</p>}
+          {rowError && <p className="mt-4 text-sm text-error-text">{rowError}</p>}
 
           <div className="mt-5 space-y-3">
             {profiles.map((item) => {
@@ -577,8 +577,8 @@ export default function Account() {
                   key={item.id}
                   className={`p-4 rounded-xl border ${
                     item.deleted
-                      ? 'border-[#E8D5CF] bg-[#FFF0EE]/40 opacity-70'
-                      : 'border-[#E8D5CF] bg-[#FFF0EE]/70'
+                      ? 'border-border-subtle bg-surface/40 opacity-70'
+                      : 'border-border-subtle bg-surface/70'
                   }`}
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -596,7 +596,7 @@ export default function Account() {
                             value={renameValue}
                             onChange={(e) => setRenameValue(e.target.value)}
                             maxLength={80}
-                            className="bg-[#FFF8F6] border border-[#E8D5CF] rounded-lg px-3 py-1.5 text-sm text-[#241916] focus:outline-none focus:border-[#932C17]"
+                            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-1.5 text-sm text-text-primary focus:outline-none focus:border-accent"
                             aria-label="Novo nome do perfil"
                             required
                           />
@@ -619,27 +619,27 @@ export default function Account() {
                           <span
                             className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border ${
                               item.role === 'admin'
-                                ? 'text-primary border-primary/40 bg-primary/10'
-                                : 'text-[#7A6862] border-[#E8D5CF] bg-[#FFF8F6]'
+                                ? 'text-accent border-accent/40 bg-primary/10'
+                                : 'text-text-muted border-border-subtle bg-surface-variant'
                             }`}
                           >
                             {item.role === 'admin' ? 'Admin' : 'Membro'}
                           </span>
                           {item.deleted ? (
-                            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border text-error border-error/40 bg-error/10">
+                            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border text-error-text border-error/40 bg-error/10">
                               Apagado
                             </span>
                           ) : item.active ? (
-                            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border text-success border-success/40 bg-success/10">
+                            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border text-success-text border-success/40 bg-success/10">
                               Ativo
                             </span>
                           ) : (
-                            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border text-warning border-warning/40 bg-warning/10">
+                            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border text-warning-text border-warning/40 bg-warning/10">
                               Desativado
                             </span>
                           )}
                           {isOwn && (
-                            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border text-[#7A6862] border-[#E8D5CF]">
+                            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border text-text-muted border-border-subtle">
                               Você
                             </span>
                           )}
@@ -652,7 +652,7 @@ export default function Account() {
                         <button
                           type="button"
                           onClick={() => startRename(item)}
-                          className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-[#FFF8F6] text-[#7A6862] hover:text-[#241916] border border-[#E8D5CF]"
+                          className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-surface-variant text-text-muted hover:text-text-primary border border-border-subtle"
                         >
                           <Pencil className="w-3.5 h-3.5" /> Renomear
                         </button>
@@ -661,14 +661,14 @@ export default function Account() {
                             <button
                               type="button"
                               onClick={() => openReissue(item)}
-                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-[#005869]/15 text-[#005869] hover:bg-[#005869]/25 border border-[#005869]/20"
+                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-info/15 text-info-text hover:bg-info/25 border border-info/20"
                             >
                               <KeyRound className="w-3.5 h-3.5" /> Reemitir credenciais
                             </button>
                             <button
                               type="button"
                               onClick={() => void handleToggleActive(item, !item.active)}
-                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-[#B45309]/15 text-[#B45309] hover:bg-[#B45309]/25 border border-[#B45309]/20"
+                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-warning/15 text-warning-text hover:bg-warning/25 border border-warning/20"
                             >
                               <RefreshCw className="w-3.5 h-3.5" />
                               {item.active ? 'Desativar' : 'Reativar'}
@@ -676,7 +676,7 @@ export default function Account() {
                             <button
                               type="button"
                               onClick={() => void handleDelete(item)}
-                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-error/15 text-error hover:bg-error/25 border border-error/20"
+                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-error/15 text-error-text hover:bg-error/25 border border-error/20"
                             >
                               <Trash2 className="w-3.5 h-3.5" /> Apagar
                             </button>
@@ -703,7 +703,7 @@ export default function Account() {
 
       <Card className="p-6">
         <h2 className="text-lg font-semibold text-text-primary flex items-center gap-2">
-          <Download className="w-5 h-5 text-primary" />
+          <Download className="w-5 h-5 text-accent" />
           Backup dos dados
         </h2>
         <p className="text-sm text-text-muted mt-2 max-w-3xl">
@@ -712,8 +712,8 @@ export default function Account() {
             : 'Exporte um backup JSON dos registos visíveis para o seu perfil.'}
         </p>
 
-        {dataError && <p className="mt-4 text-sm text-error">{dataError}</p>}
-        {dataMessage && <p className="mt-4 text-sm text-success">{dataMessage}</p>}
+        {dataError && <p className="mt-4 text-sm text-error-text">{dataError}</p>}
+        {dataMessage && <p className="mt-4 text-sm text-success-text">{dataMessage}</p>}
 
         <div className="mt-5 flex flex-col sm:flex-row gap-3">
           <Button type="button" onClick={handleExport} disabled={dataLoading}>
@@ -747,7 +747,7 @@ export default function Account() {
         <Card className="p-6 border-2 border-error/20 bg-error/5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <h2 className="text-lg font-semibold text-error flex items-center gap-2">
+              <h2 className="text-lg font-semibold text-error-text flex items-center gap-2">
                 <AlertTriangle className="w-5 h-5" />
                 Zona de perigo
               </h2>
@@ -774,12 +774,12 @@ export default function Account() {
 
       {/* Create profile modal */}
       {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
-          <Card className="w-full max-w-md p-6 border border-[#E8D5CF] bg-[#FFF0EE] shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <Card className="w-full max-w-md p-6 border border-border-subtle bg-surface shadow-2xl">
             <div className="flex items-start justify-between gap-4 mb-5">
               <div>
-                <h2 className="text-xl font-display font-semibold text-[#241916] flex items-center gap-2">
-                  <UserCog className="w-5 h-5 text-primary" />
+                <h2 className="text-xl font-display font-semibold text-text-primary flex items-center gap-2">
+                  <UserCog className="w-5 h-5 text-accent" />
                   Novo perfil
                 </h2>
                 <p className="text-xs text-text-muted mt-1">
@@ -789,7 +789,7 @@ export default function Account() {
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="p-1.5 rounded-lg text-[#7A6862] hover:text-[#241916] hover:bg-[#FFF8F6]"
+                className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-variant"
                 aria-label="Fechar"
               >
                 <X className="w-5 h-5" />
@@ -803,7 +803,7 @@ export default function Account() {
                   type="text"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                   placeholder="Ex: Maria Silva"
                   maxLength={80}
                   required
@@ -816,7 +816,7 @@ export default function Account() {
                   type="text"
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
-                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                   placeholder="ex: maria.silva"
                   autoCapitalize="none"
                   autoCorrect="off"
@@ -831,7 +831,7 @@ export default function Account() {
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                   placeholder="Mínimo 6 caracteres"
                   autoComplete="new-password"
                   minLength={6}
@@ -845,14 +845,14 @@ export default function Account() {
                   type="password"
                   value={newConfirm}
                   onChange={(e) => setNewConfirm(e.target.value)}
-                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                   placeholder="Repita a palavra-passe"
                   autoComplete="new-password"
                   minLength={6}
                   required
                 />
               </div>
-              {createError && <p className="text-sm text-error">{createError}</p>}
+              {createError && <p className="text-sm text-error-text">{createError}</p>}
               <div className="flex justify-end gap-3 pt-2">
                 <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>Cancelar</Button>
                 <Button type="submit" disabled={createLoading}>
@@ -866,12 +866,12 @@ export default function Account() {
 
       {/* Reissue credentials modal */}
       {reissueProfile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
-          <Card className="w-full max-w-md p-6 border border-[#E8D5CF] bg-[#FFF0EE] shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <Card className="w-full max-w-md p-6 border border-border-subtle bg-surface shadow-2xl">
             <div className="flex items-start justify-between gap-4 mb-5">
               <div>
-                <h2 className="text-xl font-display font-semibold text-[#241916] flex items-center gap-2">
-                  <KeyRound className="w-5 h-5 text-primary" />
+                <h2 className="text-xl font-display font-semibold text-text-primary flex items-center gap-2">
+                  <KeyRound className="w-5 h-5 text-accent" />
                   Reemitir credenciais
                 </h2>
                 <p className="text-xs text-text-muted mt-1">
@@ -883,7 +883,7 @@ export default function Account() {
               <button
                 type="button"
                 onClick={() => setReissueProfile(null)}
-                className="p-1.5 rounded-lg text-[#7A6862] hover:text-[#241916] hover:bg-[#FFF8F6]"
+                className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-variant"
                 aria-label="Fechar"
               >
                 <X className="w-5 h-5" />
@@ -897,7 +897,7 @@ export default function Account() {
                   type="text"
                   value={reissueName}
                   onChange={(e) => setReissueName(e.target.value)}
-                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                   maxLength={80}
                   required
                 />
@@ -909,7 +909,7 @@ export default function Account() {
                   type="text"
                   value={reissueUsername}
                   onChange={(e) => setReissueUsername(e.target.value)}
-                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                   placeholder="Tem de ser diferente do antigo"
                   autoCapitalize="none"
                   autoCorrect="off"
@@ -924,7 +924,7 @@ export default function Account() {
                   type="password"
                   value={reissuePassword}
                   onChange={(e) => setReissuePassword(e.target.value)}
-                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                   placeholder="Mínimo 6 caracteres"
                   autoComplete="new-password"
                   minLength={6}
@@ -938,13 +938,13 @@ export default function Account() {
                   type="password"
                   value={reissueConfirm}
                   onChange={(e) => setReissueConfirm(e.target.value)}
-                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                   autoComplete="new-password"
                   minLength={6}
                   required
                 />
               </div>
-              {reissueError && <p className="text-sm text-error">{reissueError}</p>}
+              {reissueError && <p className="text-sm text-error-text">{reissueError}</p>}
               <div className="flex justify-end gap-3 pt-2">
                 <Button type="button" variant="secondary" onClick={() => setReissueProfile(null)}>Cancelar</Button>
                 <Button type="submit" disabled={reissueLoading}>
@@ -958,18 +958,18 @@ export default function Account() {
 
       {/* Reset confirmation modal */}
       {resetOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 border-2 border-error/50 shadow-2xl">
-            <div className="flex items-center gap-3 text-error mb-4">
+            <div className="flex items-center gap-3 text-error-text mb-4">
               <AlertTriangle className="w-8 h-8" />
-              <h2 className="text-xl font-display font-bold text-[#241916]">Confirmar eliminação</h2>
+              <h2 className="text-xl font-display font-bold text-text-primary">Confirmar eliminação</h2>
             </div>
             <p className="text-sm text-text-muted mb-5">
               Esta ação é irreversível. Escreva <strong>APAGAR</strong> para limpar todos os dados
               financeiros da família.
             </p>
             {resetError && (
-              <div className="mb-4 p-3 bg-error/10 border border-error/30 rounded-lg text-sm text-error">
+              <div className="mb-4 p-3 bg-error/10 border border-error/30 rounded-lg text-sm text-error-text">
                 {resetError}
               </div>
             )}
@@ -981,7 +981,7 @@ export default function Account() {
                   type="text"
                   value={resetConfirmation}
                   onChange={(e) => setResetConfirmation(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-error transition-colors"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-error transition-colors"
                   placeholder="APAGAR"
                   required
                 />

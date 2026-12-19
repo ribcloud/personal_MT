@@ -357,7 +357,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           role="status"
           aria-live="polite"
         >
-          <div className="w-10 h-10 rounded-full border-4 border-primary/30 border-t-primary animate-spin" />
+          <div className="w-10 h-10 rounded-full border-4 border-accent/30 border-t-accent animate-spin" />
           <p className="text-sm text-text-muted">A carregar a sua conta...</p>
         </div>
       ) : (

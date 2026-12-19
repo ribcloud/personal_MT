@@ -32,7 +32,7 @@ export function SyncIndicator() {
   if (!status.online) {
     return (
       <span
-        className="inline-flex items-center gap-1.5 rounded-full border border-warning/30 bg-warning/10 px-2.5 py-1 text-[11px] font-semibold text-warning"
+        className="inline-flex items-center gap-1.5 rounded-full border border-warning/30 bg-warning/10 px-2.5 py-1 text-[11px] font-semibold text-warning-text"
         role="status"
         title="Sem ligação. As alterações ficam guardadas neste dispositivo e são enviadas quando a internet voltar."
       >
@@ -45,7 +45,7 @@ export function SyncIndicator() {
   if (status.pending > 0 || status.syncing) {
     return (
       <span
-        className="inline-flex items-center gap-1.5 rounded-full border border-info/30 bg-info/10 px-2.5 py-1 text-[11px] font-semibold text-info"
+        className="inline-flex items-center gap-1.5 rounded-full border border-info/30 bg-info/10 px-2.5 py-1 text-[11px] font-semibold text-info-text"
         role="status"
         title="A enviar operações guardadas localmente para o servidor."
       >
@@ -57,7 +57,7 @@ export function SyncIndicator() {
 
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-2.5 py-1 text-[11px] font-semibold text-success"
+      className="inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-2.5 py-1 text-[11px] font-semibold text-success-text"
       role="status"
       title={lastSync ? `Última sincronização às ${lastSync}` : 'Tudo sincronizado'}
     >

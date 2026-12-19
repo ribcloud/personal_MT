@@ -23,7 +23,7 @@ export function Button({
   const variants = {
     primary: "bg-primary hover:bg-primary-dark text-white shadow-lg shadow-primary/20",
     secondary: "bg-transparent border border-border-subtle hover:bg-surface-variant text-text-secondary",
-    danger: "bg-error/10 text-error hover:bg-error/20 border border-error/50"
+    danger: "bg-error/10 text-error-text hover:bg-error/20 border border-error/50"
   };
 
   return (

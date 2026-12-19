@@ -125,7 +125,7 @@ export default function Recurrents() {
           <select
             value={profileFilter}
             onChange={(e) => setProfileFilter(e.target.value)}
-            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-primary"
+            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
             aria-label="Filtrar recorrências por perfil"
           >
             <option value="all">Todas as recorrências visíveis</option>
@@ -171,7 +171,7 @@ export default function Recurrents() {
                           <ArrowDownRight className="w-4 h-4" /> Despesa
                         </div>
                       ) : (
-                        <div className="flex items-center gap-1 text-success">
+                        <div className="flex items-center gap-1 text-success-text">
                           <ArrowUpRight className="w-4 h-4" /> Receita
                         </div>
                       )}
@@ -188,22 +188,22 @@ export default function Recurrents() {
                       </span>
                     </td>
                     <td className="px-6 py-4 text-text-muted">{t.recurrenceType}</td>
-                    <td className={`px-6 py-4 text-right font-semibold ${t.isExpense ? 'text-expense' : 'text-success'}`}>
+                    <td className={`px-6 py-4 text-right font-semibold ${t.isExpense ? 'text-expense' : 'text-success-text'}`}>
                       {t.isExpense ? '-' : '+'}MT {t.amount.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
                     <td className="px-6 py-4 text-right flex items-center justify-end gap-1.5">
                       <button 
                         onClick={() => handleLaunchManual(t)} 
-                        className="p-1 px-2.5 bg-primary/10 hover:bg-primary/20 rounded text-xs font-semibold text-[#932C17] transition-colors flex items-center gap-1"
+                        className="p-1 px-2.5 bg-primary/10 hover:bg-primary/20 rounded text-xs font-semibold text-accent transition-colors flex items-center gap-1"
                         title="Acionar transação manualmente"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         Lançar
                       </button>
-                      <button onClick={() => openEditModal(t)} className="p-2 text-text-muted hover:text-primary transition-colors" title="Editar">
+                      <button onClick={() => openEditModal(t)} className="p-2 text-text-muted hover:text-accent transition-colors" title="Editar">
                         <Edit2 className="w-4 h-4" />
                       </button>
-                      <button onClick={() => handleDelete(t.id)} className="p-2 text-text-muted hover:text-error transition-colors" title="Apagar">
+                      <button onClick={() => handleDelete(t.id)} className="p-2 text-text-muted hover:text-error-text transition-colors" title="Apagar">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </td>
@@ -216,7 +216,7 @@ export default function Recurrents() {
       </Card>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               {editingId !== null ? 'Editar Recorrente' : 'Nova Recorrente'}
@@ -224,11 +224,11 @@ export default function Recurrents() {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="flex gap-4 mb-4">
                 <label className="flex items-center gap-2 text-sm text-text-primary cursor-pointer">
-                  <input type="radio" checked={isExpense} onChange={() => setIsExpense(true)} className="text-primary focus:ring-primary bg-surface-variant border-border-subtle" />
+                  <input type="radio" checked={isExpense} onChange={() => setIsExpense(true)} className="text-accent focus:ring-accent bg-surface-variant border-border-subtle" />
                   Despesa
                 </label>
                 <label className="flex items-center gap-2 text-sm text-text-primary cursor-pointer">
-                  <input type="radio" checked={!isExpense} onChange={() => setIsExpense(false)} className="text-primary focus:ring-primary bg-surface-variant border-border-subtle" />
+                  <input type="radio" checked={!isExpense} onChange={() => setIsExpense(false)} className="text-accent focus:ring-accent bg-surface-variant border-border-subtle" />
                   Receita
                 </label>
               </div>
@@ -239,7 +239,7 @@ export default function Recurrents() {
                   type="text" 
                   value={description}
                   onChange={e => setDescription(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                   placeholder="Ex: Renda"
                   required
                 />
@@ -252,7 +252,7 @@ export default function Recurrents() {
                   min="0.01"
                   value={amount}
                   onChange={e => setAmount(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                   placeholder="0.00"
                   required
                 />
@@ -272,7 +272,7 @@ export default function Recurrents() {
                 <select 
                   value={recurrenceType}
                   onChange={e => setRecurrenceType(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-primary transition-colors"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-accent transition-colors"
                 >
                   <option value="Semanal">Semanal</option>
                   <option value="Mensal">Mensal</option>

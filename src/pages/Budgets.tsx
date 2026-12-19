@@ -103,7 +103,7 @@ export default function Budgets() {
           <select
             value={profileFilter}
             onChange={(e) => setProfileFilter(e.target.value)}
-            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-primary"
+            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
             aria-label="Filtrar orçamentos por perfil"
           >
             <option value="all">Todos os orçamentos visíveis</option>
@@ -127,17 +127,17 @@ export default function Budgets() {
           const isOverLimit = currentSpent > b.limitAmount;
 
           return (
-            <Card key={b.id} className={`p-6 border transition-all ${isOverLimit ? 'border-error shadow-[0_0_15px_rgba(186,26,26,0.1)]' : 'border-border-subtle hover:border-primary/50'}`}>
+            <Card key={b.id} className={`p-6 border transition-all ${isOverLimit ? 'border-error shadow-[0_0_15px_rgba(186,26,26,0.1)]' : 'border-border-subtle hover:border-accent/50'}`}>
               <div className="flex justify-between items-start mb-4">
                 <div>
                   <h3 className="font-semibold text-lg text-text-primary">{b.category}</h3>
                   <p className="text-xs text-text-muted">{profileMap[b.profileId || '']?.name || 'Sem perfil'}</p>
                 </div>
                 <div className="flex gap-1.5">
-                  <button onClick={() => openEditModal(b)} className="p-1.5 text-text-muted hover:text-primary transition-colors" title="Editar">
+                  <button onClick={() => openEditModal(b)} className="p-1.5 text-text-muted hover:text-accent transition-colors" title="Editar">
                     <Edit2 className="w-4 h-4" />
                   </button>
-                  <button onClick={() => handleDelete(b.id)} className="p-1.5 text-text-muted hover:text-error transition-colors" title="Apagar">
+                  <button onClick={() => handleDelete(b.id)} className="p-1.5 text-text-muted hover:text-error-text transition-colors" title="Apagar">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
@@ -146,7 +146,7 @@ export default function Budgets() {
               <div className="space-y-2">
                 <div className="flex justify-between text-sm items-end pb-1">
                   <span className="font-medium text-text-primary">Gasto (mês atual)</span>
-                  <span className={`font-semibold ${isOverLimit ? 'text-error' : 'text-text-muted'}`}>
+                  <span className={`font-semibold ${isOverLimit ? 'text-error-text' : 'text-text-muted'}`}>
                     MT {currentSpent.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / MT {b.limitAmount.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                 </div>
@@ -177,7 +177,7 @@ export default function Budgets() {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               {editingId !== null ? 'Editar Orçamento' : 'Novo Orçamento'}
@@ -202,7 +202,7 @@ export default function Budgets() {
                   min="0.01"
                   value={limitAmount}
                   onChange={e => setLimitAmount(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder-text-muted focus:outline-none focus:border-primary transition-colors"
+                  className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                   placeholder="300.00"
                   required
                 />
