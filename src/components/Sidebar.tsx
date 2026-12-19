@@ -51,32 +51,11 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     };
   }, [currentUser]);
 
-  // Aggregate values. The quick summary is monthly; the CSV/report uses
-  // all-time totals so the labels match the exported data.
-  const monthStart = new Date();
-  monthStart.setDate(1);
-  monthStart.setHours(0, 0, 0, 0);
-  const nextMonthStart = new Date(monthStart);
-  nextMonthStart.setMonth(nextMonthStart.getMonth() + 1);
-  const inCurrentMonth = (timestamp: number) =>
-    timestamp >= monthStart.getTime() && timestamp < nextMonthStart.getTime();
-
-  const monthlyIncome = incomes
-    .filter(item => inCurrentMonth(item.timestamp) && !item.isTransfer && item.category !== 'Transferência')
-    .reduce((sum, item) => sum + item.amount, 0);
-  const monthlyExpense = expenses
-    .filter(item => inCurrentMonth(item.timestamp) && !item.isTransfer && item.category !== 'Transferência')
-    .reduce((sum, item) => sum + item.amount, 0);
-
-  const calculatedIncome = incomes.reduce((sum, item) => sum + item.amount, 0);
-  const calculatedExpense = expenses.reduce((sum, item) => sum + item.amount, 0);
-  const calculatedDebt = debts.filter(d => !d.isCompleted).reduce((sum, d) => sum + (d.totalAmount - d.paidAmount), 0);
-
-  const totalIncome = calculatedIncome;
-  const totalExpense = calculatedExpense;
+  // All-time totals used by the CSV/report so the labels match exported data.
+  const totalIncome = incomes.reduce((sum, item) => sum + item.amount, 0);
+  const totalExpense = expenses.reduce((sum, item) => sum + item.amount, 0);
   const balance = totalIncome - totalExpense;
-  const monthlyBalance = monthlyIncome - monthlyExpense;
-  const totalDebt = calculatedDebt;
+  const totalDebt = debts.filter(d => !d.isCompleted).reduce((sum, d) => sum + (d.totalAmount - d.paidAmount), 0);
 
   const handleLogout = () => {
     signOut(auth);
@@ -312,39 +291,6 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
           <span className="text-sm tracking-wide">Relatórios</span>
         </button>
       </nav>
-
-      {/* Quick Summary Box: Resumo rápido (exactly matches the image) */}
-      <div className="mx-4 my-2 p-4 bg-[#2A1B16] border border-[#3B2721] rounded-xl space-y-3.5">
-        <h3 className="text-xs font-semibold text-[#D8C8C1] uppercase tracking-wider">
-          Resumo rápido
-        </h3>
-        <div className="space-y-2 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[#D8C8C1]">Ganhos (mês)</span>
-            <span className="font-semibold text-[#7CC7A8] font-mono">
-              MT {monthlyIncome.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}
-            </span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-[#D8C8C1]">Gastos (mês)</span>
-            <span className="font-semibold text-[#E8927A] font-mono">
-              MT {monthlyExpense.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}
-            </span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-[#D8C8C1]">Saldo líquido</span>
-            <span className="font-semibold text-[#7FC7D1] font-mono">
-              MT {monthlyBalance.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}
-            </span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-[#D8C8C1]">Dívida ativa</span>
-            <span className="font-semibold text-[#F0B35A] font-mono">
-              MT {totalDebt.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}
-            </span>
-          </div>
-        </div>
-      </div>
 
       {/* Account Footer */}
       <div className="p-4 border-t border-[#3B2721] mt-auto relative bg-[#1B110E]">
