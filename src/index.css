@@ -14,6 +14,7 @@
   --color-success-text: #1D6A51;
   --color-on-success: #FFFFFF;
   --color-expense: #932C17;
+  --color-expense-bg: #932C17;
   --color-info: #005869;
   --color-info-text: #005869;
   --color-warning: #B45309;
@@ -63,6 +64,7 @@
   --color-success: #1D6A51;
   --color-success-text: #7CC7A8;
   --color-expense: #F09A82;
+  --color-expense-bg: #B03A21;
   --color-info: #005869;
   --color-info-text: #7FC7D1;
   --color-warning: #B45309;
@@ -111,6 +113,7 @@
   --color-success-text: #00D28A;
   --color-on-success: #13152C;
   --color-expense: #FF2E93;
+  --color-expense-bg: #FF2E93;
   --color-info: #2D60FF;
   --color-info-text: #00C4FF;
   --color-warning: #FFB300;

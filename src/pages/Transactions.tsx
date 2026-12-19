@@ -368,7 +368,7 @@ export default function Transactions({ type }: TransactionsProps) {
         </Link>
         <Link 
           to="/expenses" 
-          className={`flex-1 py-1.5 text-center text-xs font-bold tracking-wide uppercase rounded-lg transition-all ${type === 'expenses' ? 'bg-primary/20 text-accent border border-accent/30 font-extrabold shadow-sm' : 'text-text-muted hover:text-text-primary hover:bg-surface-variant'}`}
+          className={`flex-1 py-1.5 text-center text-xs font-bold tracking-wide uppercase rounded-lg transition-all ${type === 'expenses' ? 'bg-expense/20 text-expense border border-expense/30 font-extrabold shadow-sm' : 'text-text-muted hover:text-text-primary hover:bg-surface-variant'}`}
         >
           Saídas (Gastos)
         </Link>

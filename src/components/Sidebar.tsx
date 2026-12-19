@@ -376,7 +376,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
 
             <div className="border-t border-border-subtle mt-5 pt-4 space-y-2 text-sm text-text-secondary font-mono">
               <div className="flex justify-between"><span>Ganhos totais:</span><span className="text-success-text">MT {totalIncome.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}</span></div>
-              <div className="flex justify-between"><span>Gastos totais:</span><span className="text-accent">MT {totalExpense.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}</span></div>
+              <div className="flex justify-between"><span>Gastos totais:</span><span className="text-expense">MT {totalExpense.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}</span></div>
               <div className="flex justify-between"><span>Dívida ativa:</span><span className="text-warning-text">MT {totalDebt.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}</span></div>
               <div className="flex justify-between border-t border-border-subtle/60 pt-2 font-bold"><span>Saldo líquido:</span><span className="text-info-text">MT {balance.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}</span></div>
             </div>

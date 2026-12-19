@@ -374,7 +374,7 @@ export default function Dashboard() {
   // Bar chart rendering data matching visual mock layout
   const barChartData = [
     { name: 'Entradas', valor: totalIncome, fill: 'var(--color-success-text)' },
-    { name: 'Saídas', valor: totalExpense, fill: 'var(--color-accent)' }
+    { name: 'Saídas', valor: totalExpense, fill: 'var(--color-expense)' }
   ];
 
   // Daily evolution chart real data
@@ -555,7 +555,7 @@ export default function Dashboard() {
               className="relative p-3 bg-surface border border-border-subtle hover:border-accent/50 hover:bg-surface-variant rounded-xl transition-all cursor-pointer"
             >
               <Bell className="w-4 h-4 text-text-primary" />
-              <span className="absolute -top-1 -right-1 w-5 h-5 bg-primary text-[10px] text-white font-bold rounded-full flex items-center justify-center shadow-lg shadow-primary/30">
+              <span className="absolute -top-1 -right-1 w-5 h-5 bg-expense-bg text-[10px] text-white font-bold rounded-full flex items-center justify-center shadow-lg shadow-expense-bg/30">
                 3
               </span>
             </button>
@@ -571,7 +571,7 @@ export default function Dashboard() {
                   {notificationAlerts.map((n, i) => (
                     <div key={i} className="text-xs space-y-1 hover:bg-surface-variant/30 p-1.5 rounded-lg transition-colors">
                       <div className="flex items-center justify-between font-bold">
-                        <span className={n.type === 'error' ? 'text-accent' : n.type === 'warning' ? 'text-warning-text' : 'text-info-text'}>{n.title}</span>
+                        <span className={n.type === 'error' ? 'text-expense' : n.type === 'warning' ? 'text-warning-text' : 'text-info-text'}>{n.title}</span>
                         <span className="text-[9px] text-text-muted">{n.time}</span>
                       </div>
                       <p className="text-text-muted leading-normal">{n.desc}</p>
@@ -626,15 +626,15 @@ export default function Dashboard() {
                   </div>
                   <div className="text-center rounded-xl bg-surface border border-border-subtle px-4 py-2 flex flex-col justify-center items-center">
                     <span className="text-text-muted text-[10px] font-semibold uppercase tracking-wider mb-0.5">Saldo Líquido</span>
-                    <span className={`text-[22px] font-semibold font-mono ${(totalIncome - totalExpense) >= 0 ? 'text-success-text' : 'text-accent'}`}>
+                    <span className={`text-[22px] font-semibold font-mono ${(totalIncome - totalExpense) >= 0 ? 'text-success-text' : 'text-expense'}`}>
                       {(totalIncome - totalExpense) >= 0 ? '+' : ''}{formatMT(totalIncome - totalExpense)}
                     </span>
-                    <span className={`inline-block px-2 mt-1 py-0.5 rounded-full text-[10px] font-bold ${(totalIncome - totalExpense) >= 0 ? 'bg-success/15 text-success-text' : 'bg-primary/15 text-accent'}`}>
+                    <span className={`inline-block px-2 mt-1 py-0.5 rounded-full text-[10px] font-bold ${(totalIncome - totalExpense) >= 0 ? 'bg-success/15 text-success-text' : 'bg-expense/15 text-expense'}`}>
                       {relativeGainsPercentage}% { (totalIncome - totalExpense) >= 0 ? 'positivo' : 'negativo'}
                     </span>
                   </div>
                   <div className="text-right md:text-right">
-                    <span className="text-accent text-xs font-semibold block uppercase tracking-wider mb-1">Saídas</span>
+                    <span className="text-expense text-xs font-semibold block uppercase tracking-wider mb-1">Saídas</span>
                     <span className="text-[22px] font-semibold font-mono">{formatMT(totalExpense)}</span>
                   </div>
                 </div>
@@ -702,7 +702,7 @@ export default function Dashboard() {
                     <span className="text-[22px] font-semibold font-mono">{formatMT(chartViewportData.reduce((acc, v) => acc + v.ganhos, 0))}</span>
                   </div>
                   <div className="text-right">
-                    <span className="text-accent text-xs font-semibold block mb-0.5">Gastos do Período</span>
+                    <span className="text-expense text-xs font-semibold block mb-0.5">Gastos do Período</span>
                     <span className="text-[22px] font-semibold font-mono">{formatMT(chartViewportData.reduce((acc, v) => acc + v.gastos, 0))}</span>
                   </div>
                 </div>
@@ -729,8 +729,8 @@ export default function Dashboard() {
                             <stop offset="95%" stopColor="var(--color-success-text)" stopOpacity={0}/>
                           </linearGradient>
                           <linearGradient id="colorGastos" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="var(--color-accent)" stopOpacity={0.3}/>
-                            <stop offset="95%" stopColor="var(--color-accent)" stopOpacity={0}/>
+                            <stop offset="5%" stopColor="var(--color-expense)" stopOpacity={0.3}/>
+                            <stop offset="95%" stopColor="var(--color-expense)" stopOpacity={0}/>
                           </linearGradient>
                         </defs>
                         <XAxis dataKey="name" stroke="var(--color-text-muted)" tickLine={false} axisLine={false} dy={10} />
@@ -744,7 +744,7 @@ export default function Dashboard() {
                           wrapperStyle={{ fontSize: '11px', paddingTop: '15px' }}
                         />
                         <Area type="monotone" dataKey="ganhos" name="Ganhos" stroke="var(--color-success-text)" strokeWidth={3} fillOpacity={1} fill="url(#colorGanhos)" dot={{ stroke: 'var(--color-surface)', strokeWidth: 2, r: 4, fill: 'var(--color-success-text)' }} activeDot={{ r: 6 }} />
-                        <Area type="monotone" dataKey="gastos" name="Gastos" stroke="var(--color-accent)" strokeWidth={3} fillOpacity={1} fill="url(#colorGastos)" dot={{ stroke: 'var(--color-surface)', strokeWidth: 2, r: 4, fill: 'var(--color-accent)' }} activeDot={{ r: 6 }} />
+                        <Area type="monotone" dataKey="gastos" name="Gastos" stroke="var(--color-expense)" strokeWidth={3} fillOpacity={1} fill="url(#colorGastos)" dot={{ stroke: 'var(--color-surface)', strokeWidth: 2, r: 4, fill: 'var(--color-expense)' }} activeDot={{ r: 6 }} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
@@ -774,7 +774,7 @@ export default function Dashboard() {
                 
                 if (alert.type === 'error') {
                   Icon = AlertCircle;
-                  colorClass = "bg-primary/15 text-accent";
+                  colorClass = "bg-expense/15 text-expense";
                 } else if (alert.type === 'warning') {
                   Icon = Calendar;
                   colorClass = "bg-warning/15 text-warning-text";
@@ -836,13 +836,13 @@ export default function Dashboard() {
 
         {/* KPI 2: Expenses */}
         <Card className="p-4 flex items-center gap-4 hover:border-accent/40 transition-colors">
-          <div className="p-3 bg-primary/10 text-accent rounded-xl">
+          <div className="p-3 bg-expense/10 text-expense rounded-xl">
             <TrendingDown className="w-5 h-5" />
           </div>
           <div>
             <span className="text-xs text-text-muted block">Gastos do mês</span>
             <span className="text-[22px] font-semibold font-mono mt-0.5 block">{formatMT(totalExpense)}</span>
-            <span className="text-[10px] text-accent font-semibold flex items-center gap-0.5 mt-1">
+            <span className="text-[10px] text-expense font-semibold flex items-center gap-0.5 mt-1">
               {expenseChange === null ? '—' : `${expenseChange >= 0 ? '↗' : '↘'} ${Math.abs(expenseChange).toFixed(1)}%`}{' '}
               <span className="text-text-muted font-normal">vs mês anterior</span>
             </span>
@@ -911,7 +911,7 @@ export default function Dashboard() {
 
                   const rawPct = b.limitAmount > 0 ? (categorySpent / b.limitAmount) * 100 : 0;
                   const pct = Math.min(100, Math.round(rawPct));
-                  const progressColor = rawPct >= 100 ? 'var(--color-accent)' : rawPct >= 80 ? 'var(--color-warning-text)' : 'var(--color-success-text)';
+                  const progressColor = rawPct >= 100 ? 'var(--color-expense)' : rawPct >= 80 ? 'var(--color-warning-text)' : 'var(--color-success-text)';
 
                   return (
                     <div key={b.id} className="space-y-1">
@@ -964,7 +964,7 @@ export default function Dashboard() {
                 recurrents.map((r) => (
                   <div key={r.id} className="flex items-center justify-between p-2.5 bg-surface-variant/30 rounded-xl border border-border-subtle hover:border-accent/30 transition-all">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-2 h-2 rounded-full" style={{ backgroundColor: r.isExpense ? 'var(--color-accent)' : 'var(--color-success-text)' }} />
+                      <div className="w-2 h-2 rounded-full" style={{ backgroundColor: r.isExpense ? 'var(--color-expense)' : 'var(--color-success-text)' }} />
                       <div>
                         <span className="text-xs font-semibold text-text-primary block truncate max-w-[120px]">{r.description}</span>
                         <span className="text-[10px] text-text-muted uppercase block">{r.isExpense ? 'Saída' : 'Entrada'} • {r.recurrenceType}</span>
@@ -1018,7 +1018,7 @@ export default function Dashboard() {
                 debts.filter(d => !d.isCompleted).map((d) => {
                   const pct = Math.min(100, Math.round((d.paidAmount / d.totalAmount) * 100)) || 0;
                   const leftAmount = d.totalAmount - d.paidAmount;
-                  const progressColor = pct >= 80 ? 'var(--color-success-text)' : pct >= 50 ? 'var(--color-warning-text)' : 'var(--color-accent)';
+                  const progressColor = pct >= 80 ? 'var(--color-success-text)' : pct >= 50 ? 'var(--color-warning-text)' : 'var(--color-expense)';
 
                   return (
                     <div key={d.id} className="space-y-1.5 text-xs">
@@ -1058,9 +1058,9 @@ export default function Dashboard() {
           {/* Action 1 */}
           <button 
             onClick={() => setActiveModal('expense')}
-            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-surface border border-border-subtle hover:border-accent/60 hover:bg-primary/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
+            className="flex items-center justify-center gap-2 py-3.5 px-3 bg-surface border border-border-subtle hover:border-expense/60 hover:bg-expense/5 rounded-xl transition-all cursor-pointer text-xs font-semibold tracking-wide"
           >
-            <Plus className="w-4 h-4 text-accent" />
+            <Plus className="w-4 h-4 text-expense" />
             <span>Novo Gasto</span>
           </button>
 
