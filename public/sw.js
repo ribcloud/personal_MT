@@ -1,7 +1,7 @@
 // Offline app shell for Finanças MT.
 // Static same-origin assets are cached at runtime; navigations fall back to the
 // cached index.html. Firebase and other origins are never intercepted.
-const CACHE_NAME = 'financas-mt-shell-v3';
+const CACHE_NAME = 'financas-mt-shell-v4';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
