@@ -98,9 +98,9 @@ function VisibilityEditor({
   };
 
   return (
-    <div className="mt-3 pt-3 border-t border-[#1D203D] space-y-2.5">
+    <div className="mt-3 pt-3 border-t border-[#E8D5CF] space-y-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#94A3B8] uppercase tracking-wide">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7A6862] uppercase tracking-wide">
           <Eye className="w-3.5 h-3.5 text-primary" />
           Visibilidade
         </span>
@@ -111,18 +111,18 @@ function VisibilityEditor({
             const mode = e.target.value === 'all' ? 'all' : 'restricted';
             void apply(mode, mode === 'restricted' ? selectedIds : []);
           }}
-          className="bg-[#1B1D39] border border-[#1D203D] rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#7E3FF2]"
+          className="bg-[#FFF8F6] border border-[#E8D5CF] rounded-lg px-2.5 py-1.5 text-xs text-[#241916] focus:outline-none focus:border-[#932C17]"
           aria-label={`Visibilidade de ${target.name}`}
         >
           <option value="restricted">Apenas perfis selecionados</option>
           <option value="all">Toda a família</option>
         </select>
-        {saving && <span className="text-[11px] text-[#94A3B8]">A guardar...</span>}
+        {saving && <span className="text-[11px] text-[#7A6862]">A guardar...</span>}
       </div>
       {value.mode === 'restricted' && (
         <div className="flex flex-wrap gap-2">
           {candidates.length === 0 ? (
-            <span className="text-xs text-[#94A3B8]">Ainda não há outros perfis.</span>
+            <span className="text-xs text-[#7A6862]">Ainda não há outros perfis.</span>
           ) : (
             candidates.map((item) => {
               const checked = selectedIds.includes(item.id);
@@ -131,8 +131,8 @@ function VisibilityEditor({
                   key={item.id}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs cursor-pointer transition-colors ${
                     checked
-                      ? 'border-[#7E3FF2]/50 bg-[#7E3FF2]/20 text-white'
-                      : 'border-[#1D203D] bg-[#1B1D39] text-[#94A3B8] hover:text-white'
+                      ? 'border-[#932C17]/50 bg-[#932C17]/20 text-[#241916]'
+                      : 'border-[#E8D5CF] bg-[#FFF8F6] text-[#7A6862] hover:text-[#241916]'
                   }`}
                 >
                   <input
@@ -140,7 +140,7 @@ function VisibilityEditor({
                     checked={checked}
                     disabled={saving}
                     onChange={() => toggle(item.id)}
-                    className="accent-[#7E3FF2]"
+                    className="accent-[#932C17]"
                   />
                   {item.name}
                   {item.role === 'admin' ? ' (admin)' : ''}
@@ -150,7 +150,7 @@ function VisibilityEditor({
           )}
         </div>
       )}
-      <p className="text-[11px] text-[#94A3B8]">
+      <p className="text-[11px] text-[#7A6862]">
         Os registos do próprio perfil são sempre visíveis. O administrador vê toda a família.
       </p>
       {error && <p className="text-xs text-error">{error}</p>}
@@ -486,7 +486,7 @@ export default function Account() {
             {visibleProfiles.map((item) => (
               <span
                 key={item.id}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#13152C] border border-[#1D203D] text-xs text-[#94A3B8]"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FFF0EE] border border-[#E8D5CF] text-xs text-[#7A6862]"
               >
                 {item.name}
                 {item.role === 'admin' ? ' (admin)' : ''}
@@ -577,8 +577,8 @@ export default function Account() {
                   key={item.id}
                   className={`p-4 rounded-xl border ${
                     item.deleted
-                      ? 'border-[#1D203D] bg-[#13152C]/40 opacity-70'
-                      : 'border-[#1D203D] bg-[#13152C]/70'
+                      ? 'border-[#E8D5CF] bg-[#FFF0EE]/40 opacity-70'
+                      : 'border-[#E8D5CF] bg-[#FFF0EE]/70'
                   }`}
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -596,7 +596,7 @@ export default function Account() {
                             value={renameValue}
                             onChange={(e) => setRenameValue(e.target.value)}
                             maxLength={80}
-                            className="bg-[#1B1D39] border border-[#1D203D] rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-[#7E3FF2]"
+                            className="bg-[#FFF8F6] border border-[#E8D5CF] rounded-lg px-3 py-1.5 text-sm text-[#241916] focus:outline-none focus:border-[#932C17]"
                             aria-label="Novo nome do perfil"
                             required
                           />
@@ -620,7 +620,7 @@ export default function Account() {
                             className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border ${
                               item.role === 'admin'
                                 ? 'text-primary border-primary/40 bg-primary/10'
-                                : 'text-[#94A3B8] border-[#1D203D] bg-[#1B1D39]'
+                                : 'text-[#7A6862] border-[#E8D5CF] bg-[#FFF8F6]'
                             }`}
                           >
                             {item.role === 'admin' ? 'Admin' : 'Membro'}
@@ -639,7 +639,7 @@ export default function Account() {
                             </span>
                           )}
                           {isOwn && (
-                            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border text-[#94A3B8] border-[#1D203D]">
+                            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border text-[#7A6862] border-[#E8D5CF]">
                               Você
                             </span>
                           )}
@@ -652,7 +652,7 @@ export default function Account() {
                         <button
                           type="button"
                           onClick={() => startRename(item)}
-                          className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-[#1B1D39] text-[#94A3B8] hover:text-white border border-[#1D203D]"
+                          className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-[#FFF8F6] text-[#7A6862] hover:text-[#241916] border border-[#E8D5CF]"
                         >
                           <Pencil className="w-3.5 h-3.5" /> Renomear
                         </button>
@@ -661,14 +661,14 @@ export default function Account() {
                             <button
                               type="button"
                               onClick={() => openReissue(item)}
-                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-[#00C4FF]/15 text-[#00C4FF] hover:bg-[#00C4FF]/25 border border-[#00C4FF]/20"
+                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-[#005869]/15 text-[#005869] hover:bg-[#005869]/25 border border-[#005869]/20"
                             >
                               <KeyRound className="w-3.5 h-3.5" /> Reemitir credenciais
                             </button>
                             <button
                               type="button"
                               onClick={() => void handleToggleActive(item, !item.active)}
-                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-[#FFB300]/15 text-[#FFB300] hover:bg-[#FFB300]/25 border border-[#FFB300]/20"
+                              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-[#B45309]/15 text-[#B45309] hover:bg-[#B45309]/25 border border-[#B45309]/20"
                             >
                               <RefreshCw className="w-3.5 h-3.5" />
                               {item.active ? 'Desativar' : 'Reativar'}
@@ -774,11 +774,11 @@ export default function Account() {
 
       {/* Create profile modal */}
       {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/85 backdrop-blur-sm">
-          <Card className="w-full max-w-md p-6 border border-[#1D203D] bg-[#13152C] shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
+          <Card className="w-full max-w-md p-6 border border-[#E8D5CF] bg-[#FFF0EE] shadow-2xl">
             <div className="flex items-start justify-between gap-4 mb-5">
               <div>
-                <h2 className="text-xl font-display font-semibold text-white flex items-center gap-2">
+                <h2 className="text-xl font-display font-semibold text-[#241916] flex items-center gap-2">
                   <UserCog className="w-5 h-5 text-primary" />
                   Novo perfil
                 </h2>
@@ -789,7 +789,7 @@ export default function Account() {
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="p-1.5 rounded-lg text-[#94A3B8] hover:text-white hover:bg-[#1B1D39]"
+                className="p-1.5 rounded-lg text-[#7A6862] hover:text-[#241916] hover:bg-[#FFF8F6]"
                 aria-label="Fechar"
               >
                 <X className="w-5 h-5" />
@@ -803,7 +803,7 @@ export default function Account() {
                   type="text"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
                   placeholder="Ex: Maria Silva"
                   maxLength={80}
                   required
@@ -816,7 +816,7 @@ export default function Account() {
                   type="text"
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
-                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
                   placeholder="ex: maria.silva"
                   autoCapitalize="none"
                   autoCorrect="off"
@@ -831,7 +831,7 @@ export default function Account() {
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
                   placeholder="Mínimo 6 caracteres"
                   autoComplete="new-password"
                   minLength={6}
@@ -845,7 +845,7 @@ export default function Account() {
                   type="password"
                   value={newConfirm}
                   onChange={(e) => setNewConfirm(e.target.value)}
-                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
                   placeholder="Repita a palavra-passe"
                   autoComplete="new-password"
                   minLength={6}
@@ -866,11 +866,11 @@ export default function Account() {
 
       {/* Reissue credentials modal */}
       {reissueProfile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/85 backdrop-blur-sm">
-          <Card className="w-full max-w-md p-6 border border-[#1D203D] bg-[#13152C] shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
+          <Card className="w-full max-w-md p-6 border border-[#E8D5CF] bg-[#FFF0EE] shadow-2xl">
             <div className="flex items-start justify-between gap-4 mb-5">
               <div>
-                <h2 className="text-xl font-display font-semibold text-white flex items-center gap-2">
+                <h2 className="text-xl font-display font-semibold text-[#241916] flex items-center gap-2">
                   <KeyRound className="w-5 h-5 text-primary" />
                   Reemitir credenciais
                 </h2>
@@ -883,7 +883,7 @@ export default function Account() {
               <button
                 type="button"
                 onClick={() => setReissueProfile(null)}
-                className="p-1.5 rounded-lg text-[#94A3B8] hover:text-white hover:bg-[#1B1D39]"
+                className="p-1.5 rounded-lg text-[#7A6862] hover:text-[#241916] hover:bg-[#FFF8F6]"
                 aria-label="Fechar"
               >
                 <X className="w-5 h-5" />
@@ -897,7 +897,7 @@ export default function Account() {
                   type="text"
                   value={reissueName}
                   onChange={(e) => setReissueName(e.target.value)}
-                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
                   maxLength={80}
                   required
                 />
@@ -909,7 +909,7 @@ export default function Account() {
                   type="text"
                   value={reissueUsername}
                   onChange={(e) => setReissueUsername(e.target.value)}
-                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
                   placeholder="Tem de ser diferente do antigo"
                   autoCapitalize="none"
                   autoCorrect="off"
@@ -924,7 +924,7 @@ export default function Account() {
                   type="password"
                   value={reissuePassword}
                   onChange={(e) => setReissuePassword(e.target.value)}
-                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
                   placeholder="Mínimo 6 caracteres"
                   autoComplete="new-password"
                   minLength={6}
@@ -938,7 +938,7 @@ export default function Account() {
                   type="password"
                   value={reissueConfirm}
                   onChange={(e) => setReissueConfirm(e.target.value)}
-                  className="w-full bg-[#1B1D39] border border-[#1D203D] rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-[#7E3FF2]"
+                  className="w-full bg-[#FFF8F6] border border-[#E8D5CF] rounded-xl px-4 py-2.5 text-[#241916] focus:outline-none focus:border-[#932C17]"
                   autoComplete="new-password"
                   minLength={6}
                   required
@@ -958,11 +958,11 @@ export default function Account() {
 
       {/* Reset confirmation modal */}
       {resetOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 border-2 border-error/50 shadow-2xl">
             <div className="flex items-center gap-3 text-error mb-4">
               <AlertTriangle className="w-8 h-8" />
-              <h2 className="text-xl font-display font-bold text-white">Confirmar eliminação</h2>
+              <h2 className="text-xl font-display font-bold text-[#241916]">Confirmar eliminação</h2>
             </div>
             <p className="text-sm text-text-muted mb-5">
               Esta ação é irreversível. Escreva <strong>APAGAR</strong> para limpar todos os dados

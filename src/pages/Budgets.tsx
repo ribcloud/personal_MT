@@ -127,7 +127,7 @@ export default function Budgets() {
           const isOverLimit = currentSpent > b.limitAmount;
 
           return (
-            <Card key={b.id} className={`p-6 border transition-all ${isOverLimit ? 'border-error shadow-[0_0_15px_rgba(239,68,68,0.1)]' : 'border-border-subtle hover:border-primary/50'}`}>
+            <Card key={b.id} className={`p-6 border transition-all ${isOverLimit ? 'border-error shadow-[0_0_15px_rgba(186,26,26,0.1)]' : 'border-border-subtle hover:border-primary/50'}`}>
               <div className="flex justify-between items-start mb-4">
                 <div>
                   <h3 className="font-semibold text-lg text-text-primary">{b.category}</h3>
@@ -177,7 +177,7 @@ export default function Budgets() {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               {editingId !== null ? 'Editar Orçamento' : 'Novo Orçamento'}

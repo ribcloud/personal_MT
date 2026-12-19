@@ -1,27 +1,44 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Proza+Libre:ital,wght@0,400;0,600;0,700;1,400&family=Red+Hat+Mono:wght@500;600&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --color-background: #090A1A;
-  --color-surface: #13152C;
-  --color-surface-variant: #1B1D39;
-  --color-border-subtle: #1D203D;
+  --color-background: #FFF8F6;
+  --color-surface: #FFF0EE;
+  --color-surface-variant: #FFF8F6;
+  --color-border-subtle: #E8D5CF;
 
-  --color-primary: #7E3FF2;
-  --color-primary-dark: #5A4CF6;
-  --color-success: #00D28A;
-  --color-expense: #FF2E93;
-  --color-info: #00C4FF;
-  --color-warning: #FFB300;
-  --color-error: #EF4444;
+  --color-primary: #932C17;
+  --color-primary-dark: #7A2311;
+  --color-success: #1D6A51;
+  --color-expense: #932C17;
+  --color-info: #005869;
+  --color-warning: #B45309;
+  --color-error: #BA1A1A;
 
-  --color-text-base: #F1F5F9;
-  --color-text-muted: #94A3B8;
+  --color-text-base: #241916;
+  --color-text-primary: #241916;
+  --color-text-secondary: #4A3A35;
+  --color-text-muted: #7A6862;
 
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --color-dark-surface: #1B110E;
+  --color-dark-surface-variant: #2A1B16;
+  --color-dark-border: #3B2721;
+
+  --font-sans: "Proza Libre", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-mono: "Red Hat Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 body {
   @apply bg-background text-text-base font-sans antialiased;
+  font-size: 14px;
+}
+
+.font-display {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.font-mono {
+  font-variant-numeric: tabular-nums;
 }

@@ -195,7 +195,7 @@ export default function Debts() {
                   {!d.isCompleted && (
                     <button
                       onClick={() => openAmortizeModal(d)}
-                      className="text-xs bg-[#7E3FF2]/20 hover:bg-[#7E3FF2]/30 text-white font-medium px-2.5 py-1.5 rounded-lg transition-colors"
+                      className="text-xs bg-[#932C17]/20 hover:bg-[#932C17]/30 text-[#241916] font-medium px-2.5 py-1.5 rounded-lg transition-colors"
                       title="Amortizar Dívida"
                     >
                       Amortizar
@@ -222,7 +222,7 @@ export default function Debts() {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               {editingId !== null ? 'Editar Dívida' : 'Nova Dívida'}
@@ -301,7 +301,7 @@ export default function Debts() {
 
       {/* Amortize / Deposit Modal */}
       {isAmortizeModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               Amortizar Dívida

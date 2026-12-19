@@ -194,7 +194,7 @@ export default function Recurrents() {
                     <td className="px-6 py-4 text-right flex items-center justify-end gap-1.5">
                       <button 
                         onClick={() => handleLaunchManual(t)} 
-                        className="p-1 px-2.5 bg-primary/10 hover:bg-primary/20 rounded text-xs font-semibold text-[#a855f7] transition-colors flex items-center gap-1"
+                        className="p-1 px-2.5 bg-primary/10 hover:bg-primary/20 rounded text-xs font-semibold text-[#932C17] transition-colors flex items-center gap-1"
                         title="Acionar transação manualmente"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
@@ -216,7 +216,7 @@ export default function Recurrents() {
       </Card>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               {editingId !== null ? 'Editar Recorrente' : 'Nova Recorrente'}

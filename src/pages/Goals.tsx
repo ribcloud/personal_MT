@@ -150,7 +150,7 @@ export default function Goals() {
           const isCompleted = g.currentAmount >= g.targetAmount;
           
           return (
-            <Card key={g.id} className={`p-6 border ${isCompleted ? 'border-info/50 shadow-[0_0_15px_rgba(0,196,255,0.15)] bg-surface-variant' : 'border-border-subtle'} `}>
+            <Card key={g.id} className={`p-6 border ${isCompleted ? 'border-info/50 shadow-[0_0_15px_rgba(0,88,105,0.15)] bg-surface-variant' : 'border-border-subtle'} `}>
               <div className="flex justify-between items-start mb-6">
                 <div>
                   <h3 className="font-semibold text-xl text-text-primary mb-1">{g.title}</h3>
@@ -181,7 +181,7 @@ export default function Goals() {
                 
                 <div className="h-3 w-full bg-surface-variant/80 rounded-full overflow-hidden border border-border-subtle">
                   <div 
-                    className={`h-full transition-all duration-1000 ${isCompleted ? 'bg-success shadow-[0_0_8px_rgba(0,210,138,0.8)]' : 'bg-info shadow-[0_0_8px_rgba(0,196,255,0.5)]'}`}
+                    className={`h-full transition-all duration-1000 ${isCompleted ? 'bg-success shadow-[0_0_8px_rgba(29,106,81,0.8)]' : 'bg-info shadow-[0_0_8px_rgba(0,88,105,0.5)]'}`}
                     style={{ width: `${progress}%` }}
                   />
                 </div>
@@ -214,7 +214,7 @@ export default function Goals() {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               {editingId !== null ? 'Editar Meta' : 'Nova Meta'}
@@ -279,7 +279,7 @@ export default function Goals() {
 
       {/* Fund / Deposit Modal */}
       {isFundModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B110E]/55 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               Depositar Valor no Objetivo

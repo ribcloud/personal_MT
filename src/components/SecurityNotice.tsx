@@ -20,7 +20,7 @@ const SEVERITY_CLASS: Record<SecuritySeverity, string> = {
   high: 'bg-error/15 text-error border-error/40',
   medium: 'bg-warning/15 text-warning border-warning/40',
   low: 'bg-info/15 text-info border-info/40',
-  info: 'bg-[#1B1D39] text-[#94A3B8] border-[#1D203D]',
+  info: 'bg-[#FFF8F6] text-[#7A6862] border-[#E8D5CF]',
 };
 
 export function SecurityNotice() {
@@ -40,15 +40,15 @@ export function SecurityNotice() {
       {open && (
         <section
           aria-label="Avisos de segurança"
-          className="w-[min(92vw,390px)] max-h-[72vh] overflow-y-auto rounded-2xl border border-[#1D203D] bg-[#13152C] shadow-2xl"
+          className="w-[min(92vw,390px)] max-h-[72vh] overflow-y-auto rounded-2xl border border-[#E8D5CF] bg-[#FFF0EE] shadow-2xl"
         >
-          <header className="sticky top-0 flex items-start justify-between gap-3 border-b border-[#1D203D] bg-[#13152C] p-4">
+          <header className="sticky top-0 flex items-start justify-between gap-3 border-b border-[#E8D5CF] bg-[#FFF0EE] p-4">
             <div>
-              <h2 className="flex items-center gap-2 font-display text-sm font-bold text-white">
+              <h2 className="flex items-center gap-2 font-display text-sm font-bold text-[#241916]">
                 <ShieldAlert className="w-4 h-4 text-warning" />
                 Segurança — modo desenvolvimento
               </h2>
-              <p className="mt-1 text-[11px] leading-relaxed text-[#94A3B8]">
+              <p className="mt-1 text-[11px] leading-relaxed text-[#7A6862]">
                 Checklist para quando este projeto passar a produção. {counts.high} crítico(s),{' '}
                 {counts.medium} atenção.
               </p>
@@ -56,14 +56,14 @@ export function SecurityNotice() {
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="rounded-lg p-1.5 text-[#94A3B8] transition-colors hover:bg-[#1B1D39] hover:text-white"
+              className="rounded-lg p-1.5 text-[#7A6862] transition-colors hover:bg-[#FFF8F6] hover:text-[#241916]"
               aria-label="Fechar avisos de segurança"
             >
               <X className="w-4 h-4" />
             </button>
           </header>
 
-          <ul className="divide-y divide-[#1D203D]">
+          <ul className="divide-y divide-[#E8D5CF]">
             {findings.map((finding) => (
               <li key={finding.id} className="p-4">
                 <div className="flex items-center gap-2">
@@ -72,11 +72,11 @@ export function SecurityNotice() {
                   >
                     {SEVERITY_LABEL[finding.severity]}
                   </span>
-                  <h3 className="text-xs font-semibold text-white">{finding.title}</h3>
+                  <h3 className="text-xs font-semibold text-[#241916]">{finding.title}</h3>
                 </div>
-                <p className="mt-2 text-[11px] leading-relaxed text-[#94A3B8]">{finding.detail}</p>
-                <p className="mt-2 text-[11px] leading-relaxed text-[#CBD5E1]">
-                  <span className="font-semibold text-[#7E3FF2]">Para produção: </span>
+                <p className="mt-2 text-[11px] leading-relaxed text-[#7A6862]">{finding.detail}</p>
+                <p className="mt-2 text-[11px] leading-relaxed text-[#4A3A35]">
+                  <span className="font-semibold text-[#932C17]">Para produção: </span>
                   {finding.productionAction}
                 </p>
               </li>
@@ -91,7 +91,7 @@ export function SecurityNotice() {
         aria-expanded={open}
         aria-label={`Avisos de segurança: ${counts.high} críticos, ${counts.medium} atenção`}
         title="Avisos de segurança (modo desenvolvimento)"
-        className="flex items-center gap-2 rounded-full border border-[#1D203D] bg-[#13152C] px-3.5 py-2 text-xs font-semibold text-white shadow-xl transition-colors hover:border-warning/60"
+        className="flex items-center gap-2 rounded-full border border-[#E8D5CF] bg-[#FFF0EE] px-3.5 py-2 text-xs font-semibold text-[#241916] shadow-xl transition-colors hover:border-warning/60"
       >
         <ShieldAlert className="w-4 h-4 text-warning" />
         <span className="hidden sm:inline">Segurança</span>
@@ -100,7 +100,7 @@ export function SecurityNotice() {
             {counts.high} crítico{counts.high > 1 ? 's' : ''}
           </span>
         ) : (
-          <span className="rounded-full bg-[#1B1D39] px-1.5 py-0.5 text-[10px] font-bold text-[#94A3B8]">
+          <span className="rounded-full bg-[#FFF8F6] px-1.5 py-0.5 text-[10px] font-bold text-[#7A6862]">
             {counts.total}
           </span>
         )}

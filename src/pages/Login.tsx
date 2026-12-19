@@ -100,7 +100,7 @@ export default function Login() {
       <Card className="w-full max-w-md p-8 shadow-2xl">
         <div className="flex flex-col flex-wrap items-center justify-center mb-8 gap-3">
           <div className="bg-surface-variant p-4 rounded-full">
-            <WalletIcon className="w-10 h-10 text-primary drop-shadow-[0_0_15px_rgba(126,63,242,0.8)]" />
+            <WalletIcon className="w-10 h-10 text-primary drop-shadow-[0_0_15px_rgba(147,44,23,0.8)]" />
           </div>
           <h1 className="text-3xl font-display font-bold text-center">{title}</h1>
           <p className="text-text-muted text-center text-sm">{subtitle}</p>
