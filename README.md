@@ -131,7 +131,8 @@ families/principal/
   members/{uid} = { profileId, role, active, username, createdAt, updatedAt? }
   profiles/{profileId} = { name, username, role, active, deleted, createdAt, updatedAt? }
   visibility/{profileId} = { mode: 'all' | 'restricted', profileIds?: { [id]: true }, updatedAt }
-  configOps/{opId} = op de administrador (wallet.create, wallet.delete, system.reset, snapshot.merge)
+  configOps/{opId} = op de administrador (wallet.create, wallet.delete, system.reset)
+  ops/{adminProfileId}/{opId} = snapshot.merge (importação admin, visível conforme a visibilidade)
   ops/{actorProfileId}/{opId} = op de membro
 ```
 
