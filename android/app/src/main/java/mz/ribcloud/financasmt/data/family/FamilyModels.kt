@@ -10,7 +10,7 @@ const val ROLE_MEMBER = "member"
 const val TRANSACTION_EDIT_WINDOW_MS = 60L * 60L * 1000L
 
 val CONFIG_OP_TYPES = setOf(
-    "wallet.create", "wallet.delete", "system.reset", "snapshot.merge"
+    "wallet.create", "wallet.delete", "system.reset"
 )
 
 val MEMBER_OP_TYPES = setOf(
@@ -25,6 +25,7 @@ val MEMBER_OP_TYPES = setOf(
 
 fun isConfigOpType(type: String): Boolean = type in CONFIG_OP_TYPES
 fun isMemberOpType(type: String): Boolean = type in MEMBER_OP_TYPES
+fun isAdminOnlyOpType(type: String): Boolean = isConfigOpType(type) || type == "snapshot.merge"
 
 data class FamilyProfile(
     val id: String,

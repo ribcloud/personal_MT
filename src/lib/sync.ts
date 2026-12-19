@@ -17,6 +17,7 @@ import {
   type ProjectionState,
 } from './ops';
 import {
+  isAdminOnlyOpType,
   isConfigOpType,
   isMemberOpType,
   type FamilyRole,
@@ -297,7 +298,10 @@ function attachConfigListener(rt: Runtime): void {
     const unsub = onChildAdded(
       ref(db, `families/${rt.session.familyId}/configOps`),
       (snapshot) => {
-        handleRemoteOp(rt, snapshot.val());
+        const raw = snapshot.val();
+        // Legacy imports stored in configOps were readable by every member; ignore them.
+        if (raw && typeof raw === 'object' && (raw as { type?: unknown }).type === 'snapshot.merge') return;
+        handleRemoteOp(rt, raw);
       },
       (error) => {
         console.warn('Falha ao receber operações de configuração:', error);
@@ -519,7 +523,7 @@ function flush(rt: Runtime): Promise<void> {
 
       for (const entry of pending) {
         if (!rt.online || runtimes.get(rt.uid) !== rt) break;
-        if (isConfigOpType(entry.op.type) && rt.session.role !== 'admin') {
+        if (isAdminOnlyOpType(entry.op.type) && rt.session.role !== 'admin') {
           console.warn('Operação de administrador ignorada para membro:', entry.op.opId);
           continue;
         }
@@ -575,10 +579,10 @@ export async function appendOp(
   if (!session) throw new Error('Sessão não iniciada. Inicie sessão novamente.');
 
   const config = isConfigOpType(type);
-  if (config && session.role !== 'admin') {
-    throw new Error('Apenas o administrador pode gerir carteiras ou repor dados.');
+  if (isAdminOnlyOpType(type) && session.role !== 'admin') {
+    throw new Error('Apenas o administrador pode gerir carteiras, importar ou repor dados.');
   }
-  if (!config && !isMemberOpType(type)) {
+  if (!config && !isMemberOpType(type) && type !== 'snapshot.merge') {
     throw new Error('Operação não suportada.');
   }
 
@@ -741,6 +745,7 @@ export async function getProjectionState(
         const raw = snapshot.val();
         if (!raw || typeof raw !== 'object') continue;
         for (const item of Object.values(raw)) {
+          if (actor === undefined && (item as { type?: unknown })?.type === 'snapshot.merge') continue;
           const result = ingestRemoteOp(rt, item, actor);
           if (!result) continue;
           toStore.push(result.op);

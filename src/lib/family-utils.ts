@@ -57,7 +57,6 @@ export const CONFIG_OP_TYPES = [
   'wallet.create',
   'wallet.delete',
   'system.reset',
-  'snapshot.merge',
 ] as const;
 
 export const MEMBER_OP_TYPES = [
@@ -93,6 +92,11 @@ export function isConfigOpType(type: string): boolean {
 
 export function isMemberOpType(type: string): boolean {
   return MEMBER_OP_SET.has(type);
+}
+
+/** Admin-only ops: config ops plus snapshot.merge, which is stored in the admin's own ops path. */
+export function isAdminOnlyOpType(type: string): boolean {
+  return isConfigOpType(type) || type === 'snapshot.merge';
 }
 
 export function normalizeUsername(raw: string): string {

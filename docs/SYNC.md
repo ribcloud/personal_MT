@@ -27,7 +27,12 @@ de referência está em `src/lib/ops.ts`, `src/lib/sync.ts` e
 ## 2. Operações append-only
 
 - **Config/admin:** `families/principal/configOps/{opId}` — `wallet.create`,
-  `wallet.delete`, `system.reset`, `snapshot.merge`. Só o admin escreve.
+  `wallet.delete`, `system.reset`. Legível por todos os membros ativos; só o
+  admin escreve.
+- **Importação (admin):** `snapshot.merge` é escrito em
+  `families/principal/ops/{adminProfileId}/{opId}` (não em `configOps`), para
+  respeitar a visibilidade definida pelo admin; as regras só aceitam
+  `snapshot.merge` com `actorRole === 'admin'`.
 - **Membros:** `families/principal/ops/{actorProfileId}/{opId}` — restantes
   tipos. O caminho tem de corresponder ao `actorProfileId` da sessão.
 - **Regras RTDB (`database.rules.json`):** escrita apenas com `!data.exists()`
@@ -69,7 +74,7 @@ A op de baseline/import usa `lamport = 0` (ou o valor indicado).
 
 | type | payload | efeito na projeção |
 |---|---|---|
-| `snapshot.merge` | `{ collections: { expenses?: [], incomes?: [], wallets?: [], debts?: [], goals?: [], recurrents?: [], budgets?: [] } }` | Upsert de entidades por `id` sem recalcular saldos; origens de transações só são registadas se a op tiver `actorProfileId` |
+| `snapshot.merge` | `{ collections: { expenses?: [], incomes?: [], wallets?: [], debts?: [], goals?: [], recurrents?: [], budgets?: [] } }` | Só admin, em `ops/{adminProfileId}`. Upsert de entidades por `id` sem recalcular saldos; origens de transações só são registadas se a op tiver `actorProfileId` |
 | `system.reset` | `{ resetAt }` | Limpa todas as coleções e origens; ops anteriores ao reset são descartadas/pruned |
 | `wallet.create` | `{ wallet }` | Upsert da carteira (admin) |
 | `wallet.delete` | `{ id }` | `isDeleted = true` (admin) |

@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import mz.ribcloud.financasmt.data.family.ROLE_ADMIN
 import mz.ribcloud.financasmt.data.family.TransactionOriginInfo
+import mz.ribcloud.financasmt.data.family.isAdminOnlyOpType
 import mz.ribcloud.financasmt.data.family.isConfigOpType
 import mz.ribcloud.financasmt.data.family.isMemberOpType
 import mz.ribcloud.financasmt.data.local.AppDatabase
@@ -324,6 +325,8 @@ object SyncManager {
         val config = object : ChildEventListener {
             override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
                 val op = DataOp.fromFirebaseValue(snapshot.value) ?: return
+                // Legacy imports in configOps were visible to every member; ignore them.
+                if (op.type == "snapshot.merge") return
                 val active = session ?: return
                 if (active.familyId != s.familyId || active.profileId != s.profileId) return
                 handleRemoteOp(active, op, null)
@@ -465,10 +468,10 @@ object SyncManager {
         if (!sameSession(session, s)) throw Exception("Sessão não iniciada. Inicie sessão novamente.")
 
         val config = isConfigOpType(type)
-        if (config && s.role != ROLE_ADMIN) {
-            throw Exception("Apenas o administrador pode gerir carteiras ou repor dados.")
+        if (isAdminOnlyOpType(type) && s.role != ROLE_ADMIN) {
+            throw Exception("Apenas o administrador pode gerir carteiras, importar ou repor dados.")
         }
-        if (!config && !isMemberOpType(type)) {
+        if (!config && !isMemberOpType(type) && type != "snapshot.merge") {
             throw Exception("Operação não suportada.")
         }
 
@@ -524,7 +527,7 @@ object SyncManager {
                 var failed = false
                 for (op in pending) {
                     if (!online || !sameSession(session, s)) break
-                    if (isConfigOpType(op.type) && s.role != ROLE_ADMIN) continue
+                    if (isAdminOnlyOpType(op.type) && s.role != ROLE_ADMIN) continue
                     val database = FirebaseDatabase.getInstance()
                     val ref = if (isConfigOpType(op.type)) {
                         database.getReference("families").child(s.familyId)

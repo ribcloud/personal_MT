@@ -5,6 +5,9 @@ import mz.ribcloud.financasmt.data.family.ROLE_MEMBER
 import mz.ribcloud.financasmt.data.family.TRANSACTION_EDIT_WINDOW_MS
 import mz.ribcloud.financasmt.data.family.TransactionOriginInfo
 import mz.ribcloud.financasmt.data.family.checkTransactionMutable
+import mz.ribcloud.financasmt.data.family.isAdminOnlyOpType
+import mz.ribcloud.financasmt.data.family.isConfigOpType
+import mz.ribcloud.financasmt.data.family.isMemberOpType
 import mz.ribcloud.financasmt.data.family.normalizeUsername
 import mz.ribcloud.financasmt.data.family.parseFamilyProfiles
 import mz.ribcloud.financasmt.data.family.parseFamilyVisibility
@@ -131,5 +134,14 @@ class FamilyModelsTest {
                 ROLE_ADMIN
             ).allowed
         )
+    }
+
+    @Test
+    fun snapshotMergeIsAdminOnlyAndStoredInActorOps() {
+        assertFalse(isConfigOpType("snapshot.merge"))
+        assertTrue(isAdminOnlyOpType("snapshot.merge"))
+        assertFalse(isMemberOpType("snapshot.merge"))
+        assertTrue(isConfigOpType("wallet.create"))
+        assertFalse(isAdminOnlyOpType("expense.create"))
     }
 }

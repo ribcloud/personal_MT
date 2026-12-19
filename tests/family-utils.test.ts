@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {
   TRANSACTION_EDIT_WINDOW_MS,
   checkTransactionMutable,
+  isAdminOnlyOpType,
+  isConfigOpType,
+  isMemberOpType,
   normalizeUsername,
   normalizeVisibility,
   resolveAllowedActorIds,
@@ -160,4 +163,12 @@ test('checkTransactionMutable gates ownership, 1h window and transfers', () => {
     ).allowed,
     false
   );
+});
+
+test('snapshot.merge is admin-only and lives in actor ops, not configOps', () => {
+  assert.equal(isConfigOpType('snapshot.merge'), false);
+  assert.equal(isAdminOnlyOpType('snapshot.merge'), true);
+  assert.equal(isMemberOpType('snapshot.merge'), false);
+  assert.equal(isConfigOpType('wallet.create'), true);
+  assert.equal(isAdminOnlyOpType('expense.create'), false);
 });
