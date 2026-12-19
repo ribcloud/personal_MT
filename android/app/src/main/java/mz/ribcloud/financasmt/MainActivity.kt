@@ -58,6 +58,7 @@ import mz.ribcloud.financasmt.ui.screens.LoginScreen
 import mz.ribcloud.financasmt.ui.screens.MoreScreen
 import mz.ribcloud.financasmt.ui.screens.RecurrentsScreen
 import mz.ribcloud.financasmt.ui.screens.TransactionsScreen
+import mz.ribcloud.financasmt.ui.theme.AppThemeState
 import mz.ribcloud.financasmt.ui.theme.Background
 import mz.ribcloud.financasmt.ui.theme.ErrorRed
 import mz.ribcloud.financasmt.ui.theme.FinancasTheme
@@ -74,6 +75,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppThemeState.load(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {

@@ -3,6 +3,7 @@ package mz.ribcloud.financasmt.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,11 +65,19 @@ import mz.ribcloud.financasmt.ui.components.ProgressBar
 import mz.ribcloud.financasmt.ui.components.SectionTitle
 import mz.ribcloud.financasmt.ui.components.SyncBadge
 import mz.ribcloud.financasmt.ui.components.formatDate
+import mz.ribcloud.financasmt.ui.theme.AppTheme
+import mz.ribcloud.financasmt.ui.theme.AppThemeState
 import mz.ribcloud.financasmt.ui.theme.BorderSubtle
+import mz.ribcloud.financasmt.ui.theme.BrandPrimary
+import mz.ribcloud.financasmt.ui.theme.ErrorButton
 import mz.ribcloud.financasmt.ui.theme.ErrorRed
+import mz.ribcloud.financasmt.ui.theme.OnBrandPrimary
+import mz.ribcloud.financasmt.ui.theme.OnSuccessButton
 import mz.ribcloud.financasmt.ui.theme.PrimaryPurple
+import mz.ribcloud.financasmt.ui.theme.SuccessButton
 import mz.ribcloud.financasmt.ui.theme.SuccessGreen
 import mz.ribcloud.financasmt.ui.theme.SurfaceDark
+import mz.ribcloud.financasmt.ui.theme.SurfaceVariantDark
 import mz.ribcloud.financasmt.ui.theme.TextMutedColor
 import mz.ribcloud.financasmt.ui.theme.TextPrimaryColor
 import mz.ribcloud.financasmt.ui.theme.WarningYellow
@@ -84,6 +93,45 @@ fun MoreScreen(viewModel: AppViewModel, navController: NavHostController) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { SectionTitle("Mais") }
+        item {
+            FinancasCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Tema", color = TextPrimaryColor, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(
+                        "Escolha o aspeto da app. A preferência fica guardada neste dispositivo.",
+                        color = TextMutedColor,
+                        fontSize = 12.sp
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val context = LocalContext.current
+                        AppTheme.entries.forEach { option ->
+                            val selected = AppThemeState.current == option
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) BrandPrimary else SurfaceVariantDark)
+                                    .border(
+                                        1.dp,
+                                        if (selected) BrandPrimary else BorderSubtle,
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { AppThemeState.select(context, option) }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    option.label,
+                                    color = if (selected) OnBrandPrimary else TextPrimaryColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         item {
             FinancasCard(Modifier.fillMaxWidth(), padding = 0) {
                 Column {
@@ -299,7 +347,7 @@ fun AccountScreen(viewModel: AppViewModel) {
                             modifier = Modifier
                                 .size(52.dp)
                                 .clip(CircleShape)
-                                .background(PrimaryPurple),
+                                .background(BrandPrimary),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(profileInitials(profile?.name ?: "U"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
@@ -501,8 +549,7 @@ fun AccountScreen(viewModel: AppViewModel) {
                                     error = "Não foi possível abrir o seletor de ficheiros."
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = PrimaryPurple
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
@@ -523,7 +570,7 @@ fun AccountScreen(viewModel: AppViewModel) {
                             text = "Apagar todos os dados",
                             onClick = { resetText = ""; dialogError = null; resetOpen = true },
                             modifier = Modifier.fillMaxWidth(),
-                            color = ErrorRed
+                            color = ErrorButton
                         )
                     }
                 }
@@ -583,7 +630,8 @@ fun AccountScreen(viewModel: AppViewModel) {
                                     text = "Instalar APK",
                                     onClick = { viewModel.installDownloaded() },
                                     modifier = Modifier.fillMaxWidth(),
-                                    color = SuccessGreen
+                                    color = SuccessButton,
+                                    contentColor = OnSuccessButton
                                 )
                             } else {
                                 PrimaryButton(
@@ -649,7 +697,7 @@ fun AccountScreen(viewModel: AppViewModel) {
                 text = "Terminar sessão",
                 onClick = { showLogout = true },
                 modifier = Modifier.fillMaxWidth(),
-                color = ErrorRed
+                color = ErrorButton
             )
         }
     }

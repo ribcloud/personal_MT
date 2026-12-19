@@ -38,9 +38,12 @@ import mz.ribcloud.financasmt.ui.components.money
 import mz.ribcloud.financasmt.ui.theme.BorderSubtle
 import mz.ribcloud.financasmt.ui.theme.ExpensePink
 import mz.ribcloud.financasmt.ui.theme.InfoBlue
+import mz.ribcloud.financasmt.ui.theme.OnSuccessButton
+import mz.ribcloud.financasmt.ui.theme.SuccessButton
 import mz.ribcloud.financasmt.ui.theme.SuccessGreen
 import mz.ribcloud.financasmt.ui.theme.TextMutedColor
 import mz.ribcloud.financasmt.ui.theme.TextPrimaryColor
+import mz.ribcloud.financasmt.ui.theme.WarningYellow
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -148,7 +151,7 @@ fun DashboardScreen(viewModel: AppViewModel, navController: NavHostController) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SummaryCard("Saldo líquido", money(balance), if (balance >= 0) InfoBlue else ExpensePink, Modifier.weight(1f))
-                SummaryCard("Dívida ativa", money(totalDebt), Color(0xFFFFB300), Modifier.weight(1f))
+                SummaryCard("Dívida ativa", money(totalDebt), WarningYellow, Modifier.weight(1f))
             }
         }
 
@@ -210,7 +213,8 @@ fun DashboardScreen(viewModel: AppViewModel, navController: NavHostController) {
                     text = "Registar Ganho",
                     onClick = { navController.navigate("transactions") },
                     modifier = Modifier.weight(1f),
-                    color = SuccessGreen
+                    color = SuccessButton,
+                    contentColor = OnSuccessButton
                 )
             }
         }

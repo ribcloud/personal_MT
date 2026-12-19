@@ -60,7 +60,10 @@ import mz.ribcloud.financasmt.ui.components.formatDate
 import mz.ribcloud.financasmt.ui.components.money
 import mz.ribcloud.financasmt.ui.theme.ExpensePink
 import mz.ribcloud.financasmt.ui.theme.InfoBlue
+import mz.ribcloud.financasmt.ui.theme.InfoButton
+import mz.ribcloud.financasmt.ui.theme.OnSuccessButton
 import mz.ribcloud.financasmt.ui.theme.PrimaryPurple
+import mz.ribcloud.financasmt.ui.theme.SuccessButton
 import mz.ribcloud.financasmt.ui.theme.SuccessGreen
 import mz.ribcloud.financasmt.ui.theme.SurfaceDark
 import mz.ribcloud.financasmt.ui.theme.SurfaceVariantDark
@@ -238,7 +241,7 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                                     transferFrom = null; transferTo = null; transferAmount = ""; transferError = null
                                     showTransfer = true
                                 },
-                                color = InfoBlue
+                                color = InfoButton
                             )
                             if (isAdmin) {
                                 PrimaryButton(text = "Adicionar", onClick = {
@@ -293,7 +296,8 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                                         text = "Depositar",
                                         onClick = { depositWallet = wallet; depositAmount = "" },
                                         modifier = Modifier.fillMaxWidth(),
-                                        color = SuccessGreen
+                                        color = SuccessButton,
+                                        contentColor = OnSuccessButton
                                     )
                                 }
                             }

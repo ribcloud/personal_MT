@@ -1,7 +1,8 @@
 # Android — Finanças MT
 
-App nativa em Kotlin + Jetpack Compose (tema Cosmic Dark), offline-first, com o
-mesmo modelo familiar e log de operações da web (`docs/SYNC.md`).
+App nativa em Kotlin + Jetpack Compose (temas Claro, Escuro e Clássico, com
+Space Grotesk), offline-first, com o mesmo modelo familiar e log de operações
+da web (`docs/SYNC.md`).
 
 - **Pacote:** `mz.ribcloud.financasmt`
 - **minSdk:** 26 (Android 8.0) · **targetSdk/compileSdk:** 35
@@ -13,7 +14,8 @@ mesmo modelo familiar e log de operações da web (`docs/SYNC.md`).
   - `data/sync/SyncManager.kt` — sync write-once em `families/principal/{configOps,ops/{actorProfileId}}/{opId}`, listeners filtrados pela visibilidade
   - `data/repo/Commands.kt` — comandos que emitem ops (mesmos tipos/payloads da web), verificação de mutabilidade e backup/reset
   - `update/UpdateRepository.kt` — verificação, download, SHA-256 e instalação do APK
-  - `ui/screens/*` — Login (username/bootstrap), Dashboard (filtro por perfil), Transações/Carteiras (atribuição + regras de edição), Dívidas, Metas, Orçamentos, Recorrentes, Conta (perfis/visibilidade/backup/checklist)
+  - `ui/theme/Theme.kt` + `Type.kt` — paletas Claro/Escuro (identidade v2) e Clássico (cores originais), tema persistido em SharedPreferences, tipografia Space Grotesk
+  - `ui/screens/*` — Login (username/bootstrap), Dashboard (filtro por perfil), Transações/Carteiras (atribuição + regras de edição), Dívidas, Metas, Orçamentos, Recorrentes, Mais (seletor de tema), Conta (perfis/visibilidade/backup/checklist)
 - **Testes:** `OpsProjectionTest.kt` (projeção, autoria/janela de 1h, transferências admin) e `FamilyModelsTest.kt` (usernames, visibilidade, mutabilidade).
 
 ## Atualização in-app (fora da Play Store)

@@ -44,8 +44,10 @@ import mz.ribcloud.financasmt.data.family.FamilyProfile
 import mz.ribcloud.financasmt.data.sync.SyncStatus
 import mz.ribcloud.financasmt.ui.theme.Background
 import mz.ribcloud.financasmt.ui.theme.BorderSubtle
+import mz.ribcloud.financasmt.ui.theme.BrandPrimary
 import mz.ribcloud.financasmt.ui.theme.ErrorRed
 import mz.ribcloud.financasmt.ui.theme.InfoBlue
+import mz.ribcloud.financasmt.ui.theme.OnBrandPrimary
 import mz.ribcloud.financasmt.ui.theme.PrimaryPurple
 import mz.ribcloud.financasmt.ui.theme.SuccessGreen
 import mz.ribcloud.financasmt.ui.theme.SurfaceDark
@@ -224,14 +226,15 @@ fun PrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    color: Color = PrimaryPurple
+    color: Color = BrandPrimary,
+    contentColor: Color = OnBrandPrimary
 ) {
     Button(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
         shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White)
+        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = contentColor)
     ) {
         Text(text, fontWeight = FontWeight.SemiBold)
     }
