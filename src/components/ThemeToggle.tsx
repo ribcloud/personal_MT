@@ -10,7 +10,8 @@ export function ThemeToggle({ compact = false, surface = false }: ThemeTogglePro
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === 'dark';
   const label = isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro';
-  const Icon = isDark ? Sun : Moon;
+  const ActionIcon = isDark ? Sun : Moon;
+  const CurrentIcon = isDark ? Moon : Sun;
 
   if (compact) {
     return (
@@ -25,7 +26,7 @@ export function ThemeToggle({ compact = false, surface = false }: ThemeTogglePro
             : 'p-2 rounded-lg text-nav-muted hover:text-nav-text hover:bg-nav-hover-bg transition-colors'
         }
       >
-        <Icon className="w-4 h-4" />
+        <ActionIcon className="w-4 h-4" />
       </button>
     );
   }
@@ -39,8 +40,8 @@ export function ThemeToggle({ compact = false, surface = false }: ThemeTogglePro
       className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-nav-muted hover:text-nav-text hover:bg-nav-hover-bg transition-colors"
     >
       <span className="flex items-center gap-2.5">
-        <Icon className="w-4 h-4 text-nav-accent" />
-        {isDark ? 'Tema claro' : 'Tema escuro'}
+        <CurrentIcon className="w-4 h-4 text-nav-accent" />
+        Tema
       </span>
       <span className="text-[10px] font-semibold uppercase tracking-wider text-nav-accent">
         {isDark ? 'Escuro' : 'Claro'}
