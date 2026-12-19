@@ -622,11 +622,11 @@ export default function Dashboard() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center mb-6">
                   <div>
                     <span className="text-[#1D6A51] text-xs font-semibold block uppercase tracking-wider mb-1">Entradas</span>
-                    <span className="text-2xl font-bold font-display">{formatMT(totalIncome)}</span>
+                    <span className="text-[22px] font-semibold font-mono">{formatMT(totalIncome)}</span>
                   </div>
                   <div className="text-center rounded-xl bg-[#FFF0EE] border border-[#E8D5CF] px-4 py-2 flex flex-col justify-center items-center">
                     <span className="text-[#7A6862] text-[10px] font-semibold uppercase tracking-wider mb-0.5">Saldo Líquido</span>
-                    <span className={`text-xl font-bold font-display ${(totalIncome - totalExpense) >= 0 ? 'text-[#1D6A51]' : 'text-[#932C17]'}`}>
+                    <span className={`text-[22px] font-semibold font-mono ${(totalIncome - totalExpense) >= 0 ? 'text-[#1D6A51]' : 'text-[#932C17]'}`}>
                       {(totalIncome - totalExpense) >= 0 ? '+' : ''}{formatMT(totalIncome - totalExpense)}
                     </span>
                     <span className={`inline-block px-2 mt-1 py-0.5 rounded-full text-[10px] font-bold ${(totalIncome - totalExpense) >= 0 ? 'bg-[#1D6A51]/15 text-[#1D6A51]' : 'bg-[#932C17]/15 text-[#932C17]'}`}>
@@ -635,7 +635,7 @@ export default function Dashboard() {
                   </div>
                   <div className="text-right md:text-right">
                     <span className="text-[#932C17] text-xs font-semibold block uppercase tracking-wider mb-1">Saídas</span>
-                    <span className="text-2xl font-bold font-display">{formatMT(totalExpense)}</span>
+                    <span className="text-[22px] font-semibold font-mono">{formatMT(totalExpense)}</span>
                   </div>
                 </div>
 
@@ -699,11 +699,11 @@ export default function Dashboard() {
                 <div className="flex justify-between items-center mb-6">
                   <div>
                     <span className="text-[#1D6A51] text-xs font-semibold block mb-0.5">Ganhos do Período</span>
-                    <span className="text-xl font-bold font-display">{formatMT(chartViewportData.reduce((acc, v) => acc + v.ganhos, 0))}</span>
+                    <span className="text-[22px] font-semibold font-mono">{formatMT(chartViewportData.reduce((acc, v) => acc + v.ganhos, 0))}</span>
                   </div>
                   <div className="text-right">
                     <span className="text-[#932C17] text-xs font-semibold block mb-0.5">Gastos do Período</span>
-                    <span className="text-xl font-bold font-display">{formatMT(chartViewportData.reduce((acc, v) => acc + v.gastos, 0))}</span>
+                    <span className="text-[22px] font-semibold font-mono">{formatMT(chartViewportData.reduce((acc, v) => acc + v.gastos, 0))}</span>
                   </div>
                 </div>
 
@@ -826,7 +826,7 @@ export default function Dashboard() {
           </div>
           <div>
             <span className="text-xs text-[#7A6862] block">Ganhos do mês</span>
-            <span className="text-xl font-bold font-display mt-0.5 block">{formatMT(totalIncome)}</span>
+            <span className="text-[22px] font-semibold font-mono mt-0.5 block">{formatMT(totalIncome)}</span>
             <span className="text-[10px] text-[#1D6A51] font-semibold flex items-center gap-0.5 mt-1">
               {incomeChange === null ? '—' : `${incomeChange >= 0 ? '↗' : '↘'} ${Math.abs(incomeChange).toFixed(1)}%`}{' '}
               <span className="text-[#7A6862] font-normal">vs mês anterior</span>
@@ -841,7 +841,7 @@ export default function Dashboard() {
           </div>
           <div>
             <span className="text-xs text-[#7A6862] block">Gastos do mês</span>
-            <span className="text-xl font-bold font-display mt-0.5 block">{formatMT(totalExpense)}</span>
+            <span className="text-[22px] font-semibold font-mono mt-0.5 block">{formatMT(totalExpense)}</span>
             <span className="text-[10px] text-[#932C17] font-semibold flex items-center gap-0.5 mt-1">
               {expenseChange === null ? '—' : `${expenseChange >= 0 ? '↗' : '↘'} ${Math.abs(expenseChange).toFixed(1)}%`}{' '}
               <span className="text-[#7A6862] font-normal">vs mês anterior</span>
@@ -856,7 +856,7 @@ export default function Dashboard() {
           </div>
           <div>
             <span className="text-xs text-[#7A6862] block">Saldo Líquido</span>
-            <span className="text-xl font-bold font-display mt-0.5 block">{formatMT(balance)}</span>
+            <span className="text-[22px] font-semibold font-mono mt-0.5 block">{formatMT(balance)}</span>
             <span className="text-[10px] text-[#1D6A51] font-semibold flex items-center gap-0.5 mt-1">
               {balanceChange === null ? '—' : `${balanceChange >= 0 ? '↗' : '↘'} ${Math.abs(balanceChange).toFixed(1)}%`}{' '}
               <span className="text-[#7A6862] font-normal">vs mês anterior</span>
@@ -871,7 +871,7 @@ export default function Dashboard() {
           </div>
           <div>
             <span className="text-xs text-[#7A6862] block">Dívida Ativa</span>
-            <span className="text-xl font-bold font-display mt-0.5 block">{formatMT(totalDebt)}</span>
+            <span className="text-[22px] font-semibold font-mono mt-0.5 block">{formatMT(totalDebt)}</span>
             <span className="text-[10px] text-[#B45309] font-semibold flex items-center gap-0.5 mt-1">
               {activeDebtCount} {activeDebtCount === 1 ? 'dívida pendente' : 'dívidas pendentes'}
             </span>
