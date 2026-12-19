@@ -9,8 +9,11 @@
     <link rel="apple-touch-icon" href="/icon.svg" />
     <script>
       try {
-        if (localStorage.getItem('financas-mt-theme') === 'dark') {
+        var storedTheme = localStorage.getItem('financas-mt-theme');
+        if (storedTheme === 'dark') {
           document.documentElement.classList.add('dark');
+        } else if (storedTheme === 'classic') {
+          document.documentElement.classList.add('classic');
         }
       } catch (e) {}
     </script>

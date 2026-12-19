@@ -12,6 +12,7 @@
   --color-accent: #932C17;
   --color-success: #1D6A51;
   --color-success-text: #1D6A51;
+  --color-on-success: #FFFFFF;
   --color-expense: #932C17;
   --color-info: #005869;
   --color-info-text: #005869;
@@ -97,11 +98,56 @@
   color-scheme: dark;
 }
 
+.classic {
+  --color-background: #090A1A;
+  --color-surface: #13152C;
+  --color-surface-variant: #1B1D39;
+  --color-border-subtle: #1D203D;
+
+  --color-primary: #7E3FF2;
+  --color-primary-dark: #5A4CF6;
+  --color-accent: #7E3FF2;
+  --color-success: #00D28A;
+  --color-success-text: #00D28A;
+  --color-on-success: #13152C;
+  --color-expense: #FF2E93;
+  --color-info: #2D60FF;
+  --color-info-text: #00C4FF;
+  --color-warning: #FFB300;
+  --color-warning-text: #FFB300;
+  --color-error: #EF4444;
+  --color-error-text: #EF4444;
+
+  --color-text-base: #F1F5F9;
+  --color-text-primary: #F1F5F9;
+  --color-text-secondary: #CBD5E1;
+  --color-text-muted: #94A3B8;
+
+  --color-nav-bg: #090A1A;
+  --color-nav-border: #1D203D;
+  --color-nav-text: #FFFFFF;
+  --color-nav-muted: #94A3B8;
+  --color-nav-icon: #94A3B8;
+  --color-nav-hover-bg: #13152C;
+  --color-nav-active-bg: #24174D;
+  --color-nav-active-text: #FFFFFF;
+  --color-nav-accent: #7E3FF2;
+  --color-nav-logo: #FFFFFF;
+  --color-nav-logo-bg: #24174D;
+  --color-nav-popover: #13152C;
+  --color-nav-popover-hover: #1B1D39;
+  --color-nav-avatar-bg: #7E3FF2;
+  --color-nav-avatar-text: #FFFFFF;
+
+  color-scheme: dark;
+}
+
 html {
   color-scheme: light;
 }
 
-html.dark {
+html.dark,
+html.classic {
   color-scheme: dark;
 }
 

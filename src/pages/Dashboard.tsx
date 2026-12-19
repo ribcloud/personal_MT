@@ -974,7 +974,7 @@ export default function Dashboard() {
                       <span className="text-xs font-bold text-text-primary font-mono">{formatMT(r.amount)}</span>
                       <button 
                         onClick={() => handleLaunchRecurringNow(r.description, r.amount, r.category, r.isExpense)}
-                        className="px-2.5 py-1 text-[10px] bg-success/10 text-success-text border border-success/35 rounded hover:bg-success hover:text-white transition-colors cursor-pointer font-semibold"
+                        className="px-2.5 py-1 text-[10px] bg-success/10 text-success-text border border-success/35 rounded hover:bg-success hover:text-on-success transition-colors cursor-pointer font-semibold"
                       >
                         Lançar agora
                       </button>

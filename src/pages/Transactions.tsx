@@ -730,7 +730,7 @@ export default function Transactions({ type }: TransactionsProps) {
 
               <div className="flex justify-end gap-3 pt-4">
                 <Button type="button" variant="secondary" onClick={() => setIsDepositModalOpen(false)}>Cancelar</Button>
-                <Button type="submit" className="bg-success hover:bg-success/80 text-white">Confirmar</Button>
+                <Button type="submit" className="bg-success hover:bg-success/80 text-on-success">Confirmar</Button>
               </div>
             </form>
           </Card>
