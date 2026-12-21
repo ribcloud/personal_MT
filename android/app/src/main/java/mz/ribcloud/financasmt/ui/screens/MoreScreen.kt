@@ -270,6 +270,14 @@ fun AccountScreen(viewModel: AppViewModel) {
     var reissuePassword by remember { mutableStateOf("") }
     var reissueConfirm by remember { mutableStateOf("") }
 
+    var adminCredsOpen by remember { mutableStateOf(false) }
+    var adminFamilyName by remember { mutableStateOf("") }
+    var adminName by remember { mutableStateOf("") }
+    var adminUsername by remember { mutableStateOf("") }
+    var adminCurrentPassword by remember { mutableStateOf("") }
+    var adminNewPassword by remember { mutableStateOf("") }
+    var adminConfirmPassword by remember { mutableStateOf("") }
+
     var toggleTarget by remember { mutableStateOf<Pair<FamilyProfile, Boolean>?>(null) }
     var deleteTarget by remember { mutableStateOf<FamilyProfile?>(null) }
 
@@ -378,6 +386,19 @@ fun AccountScreen(viewModel: AppViewModel) {
                                 .padding(horizontal = 6.dp, vertical = 3.dp)
                         )
                     }
+                    if (isAdmin) {
+                        Spacer(Modifier.height(4.dp))
+                        SmallAction("Alterar credenciais") {
+                            adminFamilyName = session.familyName
+                            adminName = profile?.name ?: ""
+                            adminUsername = profile?.username ?: ""
+                            adminCurrentPassword = ""
+                            adminNewPassword = ""
+                            adminConfirmPassword = ""
+                            dialogError = null
+                            adminCredsOpen = true
+                        }
+                    }
                 }
             }
         }
@@ -446,6 +467,18 @@ fun AccountScreen(viewModel: AppViewModel) {
                                         if (!item.deleted) {
                                             SmallAction("Renomear") {
                                                 renameTarget = item; renameValue = item.name; dialogError = null
+                                            }
+                                        }
+                                        if (isOwn && item.isAdmin && !item.deleted) {
+                                            SmallAction("Alterar credenciais") {
+                                                adminFamilyName = session.familyName
+                                                adminName = profile?.name ?: ""
+                                                adminUsername = profile?.username ?: ""
+                                                adminCurrentPassword = ""
+                                                adminNewPassword = ""
+                                                adminConfirmPassword = ""
+                                                dialogError = null
+                                                adminCredsOpen = true
                                             }
                                         }
                                         if (!isOwn && !item.isAdmin && !item.deleted) {
@@ -901,6 +934,52 @@ fun AccountScreen(viewModel: AppViewModel) {
                 color = TextMutedColor,
                 fontSize = 11.sp
             )
+            dialogError?.let { Text(it, color = ErrorRed, fontSize = 12.sp) }
+        }
+    }
+
+    if (adminCredsOpen) {
+        FormDialog(
+            title = "Credenciais do administrador",
+            onDismiss = { adminCredsOpen = false },
+            confirmLabel = if (busy) "A guardar..." else "Guardar alterações",
+            confirmEnabled = !busy && adminFamilyName.trim().length >= 2 &&
+                adminName.trim().length >= 2 && adminUsername.isNotBlank() &&
+                adminCurrentPassword.isNotBlank() &&
+                (adminNewPassword.isBlank() || (adminNewPassword.length >= 6 && adminNewPassword == adminConfirmPassword)),
+            onConfirm = {
+                busy = true
+                dialogError = null
+                viewModel.updateAdminCredentials(
+                    adminFamilyName,
+                    adminName,
+                    adminUsername,
+                    adminCurrentPassword,
+                    adminNewPassword,
+                    adminConfirmPassword
+                ) { err ->
+                    busy = false
+                    if (err != null) {
+                        dialogError = err
+                    } else {
+                        adminCredsOpen = false
+                        error = null
+                        message = "Credenciais do administrador atualizadas. Use os novos dados no próximo início de sessão."
+                    }
+                }
+            }
+        ) {
+            Text(
+                "Atualize o nome da família, o nome do perfil, o utilizador ou a palavra-passe. Se alterar o nome de utilizador, o nome antigo fica reservado no Firebase Auth e não pode ser reutilizado.",
+                color = TextMutedColor,
+                fontSize = 11.sp
+            )
+            LabeledField("Nome da família", adminFamilyName, { adminFamilyName = it })
+            LabeledField("Nome do administrador", adminName, { adminName = it })
+            LabeledField("Nome de utilizador", adminUsername, { adminUsername = it }, keyboardType = KeyboardType.Ascii)
+            LabeledField("Palavra-passe atual", adminCurrentPassword, { adminCurrentPassword = it }, keyboardType = KeyboardType.Password)
+            LabeledField("Nova palavra-passe (opcional)", adminNewPassword, { adminNewPassword = it }, keyboardType = KeyboardType.Password)
+            LabeledField("Confirmar nova palavra-passe", adminConfirmPassword, { adminConfirmPassword = it }, keyboardType = KeyboardType.Password)
             dialogError?.let { Text(it, color = ErrorRed, fontSize = 12.sp) }
         }
     }

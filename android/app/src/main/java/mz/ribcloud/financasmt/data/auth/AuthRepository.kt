@@ -2,6 +2,7 @@ package mz.ribcloud.financasmt.data.auth
 
 import android.content.Context
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
@@ -26,6 +27,7 @@ fun familyErrorMessage(error: Throwable?, fallback: String = "Não foi possível
     return when {
         code == "ERROR_EMAIL_ALREADY_IN_USE" -> "Este nome de utilizador já está em uso. Escolha outro."
         code == "ERROR_WEAK_PASSWORD" -> "A palavra-passe deve ter pelo menos 6 caracteres."
+        code == "ERROR_REQUIRES_RECENT_LOGIN" -> "Por segurança, termine sessão e volte a iniciar sessão antes de alterar as credenciais."
         code in setOf(
             "ERROR_INVALID_EMAIL", "ERROR_USER_NOT_FOUND", "ERROR_WRONG_PASSWORD",
             "ERROR_INVALID_CREDENTIAL", "ERROR_INVALID_LOGIN_CREDENTIALS"
@@ -405,6 +407,131 @@ class AuthRepository(private val context: Context) {
             throw Exception(familyErrorMessage(e))
         } finally {
             cleanupSecondary(app, secondaryAuth)
+        }
+    }
+
+    suspend fun updateAdminCredentials(
+        familyName: String,
+        name: String,
+        username: String,
+        currentPassword: String,
+        newPassword: String
+    ) {
+        val trimmedFamily = familyName.trim()
+        if (trimmedFamily.length < 2) throw Exception("Indique um nome para a família.")
+        val trimmedName = name.trim()
+        validateProfileName(trimmedName)?.let { throw Exception(it) }
+        validateUsername(username)?.let { throw Exception(it) }
+        if (currentPassword.isBlank()) throw Exception("Indique a palavra-passe atual.")
+        if (newPassword.isNotBlank()) validatePassword(newPassword)?.let { throw Exception(it) }
+
+        val user = auth.currentUser ?: throw Exception("Sessão expirada. Inicie sessão novamente.")
+        val currentEmail = user.email ?: throw Exception("A sessão não tem e-mail associado.")
+        val profileId = currentAdminProfileId()
+        val normalized = normalizeUsername(username)
+        val newEmail = usernameToEmail(normalized)
+        val finalPassword = newPassword.ifBlank { currentPassword }
+        validatePassword(finalPassword)?.let { throw Exception(it) }
+
+        try {
+            val credential = EmailAuthProvider.getCredential(currentEmail, currentPassword)
+            user.reauthenticate(credential).await()
+        } catch (e: Exception) {
+            val code = (e as? FirebaseAuthException)?.errorCode.orEmpty()
+            if (code in setOf(
+                    "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL", "ERROR_INVALID_LOGIN_CREDENTIALS"
+                )
+            ) {
+                throw Exception("Palavra-passe atual incorreta.")
+            }
+            throw Exception(familyErrorMessage(e))
+        }
+
+        val needsNewAuth = !user.email.equals(newEmail, ignoreCase = true)
+        if (needsNewAuth) {
+            // Firebase requires e-mail verification before updateEmail(); synthetic
+            // usernames cannot receive e-mail, so reissue the admin auth user while
+            // keeping the same profileId/history.
+            val oldUid = user.uid
+            val (app, secondaryAuth) = createSecondaryAuth()
+            var createdUser: FirebaseUser? = null
+            try {
+                val credential = secondaryAuth.createUserWithEmailAndPassword(newEmail, finalPassword).await()
+                createdUser = credential.user ?: throw Exception("Não foi possível criar o novo utilizador.")
+                updateDisplayName(createdUser, trimmedName)
+                val newUid = createdUser.uid
+                val now = System.currentTimeMillis()
+                val updates = hashMapOf<String, Any?>(
+                    "families/$FAMILY_ID/meta/name" to trimmedFamily,
+                    "families/$FAMILY_ID/meta/adminUid" to newUid,
+                    "families/$FAMILY_ID/profiles/$profileId/name" to trimmedName,
+                    "families/$FAMILY_ID/profiles/$profileId/username" to normalized,
+                    "families/$FAMILY_ID/profiles/$profileId/updatedAt" to now,
+                    "families/$FAMILY_ID/members/$newUid" to mapOf(
+                        "profileId" to profileId,
+                        "role" to "admin",
+                        "active" to true,
+                        "username" to normalized,
+                        "createdAt" to now
+                    ),
+                    "userIndex/$newUid" to mapOf(
+                        "familyId" to FAMILY_ID,
+                        "profileId" to profileId,
+                        "role" to "admin",
+                        "active" to true,
+                        "username" to normalized,
+                        "createdAt" to now
+                    ),
+                    "families/$FAMILY_ID/members/$oldUid" to null,
+                    "userIndex/$oldUid" to null
+                )
+                FirebaseDatabase.getInstance().reference.updateChildren(updates).await()
+            } catch (e: Exception) {
+                if (createdUser != null) {
+                    try { secondaryAuth.currentUser?.delete()?.await() } catch (_: Exception) {}
+                }
+                throw Exception(familyErrorMessage(e))
+            } finally {
+                cleanupSecondary(app, secondaryAuth)
+            }
+            try {
+                auth.signOut()
+                auth.signInWithEmailAndPassword(newEmail, finalPassword).await()
+            } catch (e: Exception) {
+                throw Exception(
+                    familyErrorMessage(
+                        e,
+                        "Credenciais alteradas, mas não foi possível renovar a sessão. Inicie sessão com os novos dados."
+                    )
+                )
+            }
+            return
+        }
+
+        try {
+            if (newPassword.isNotBlank()) {
+                user.updatePassword(newPassword).await()
+            }
+            updateDisplayName(user, trimmedName)
+        } catch (e: Exception) {
+            throw Exception(familyErrorMessage(e))
+        }
+
+        val now = System.currentTimeMillis()
+        val updates = hashMapOf<String, Any?>(
+            "families/$FAMILY_ID/meta/name" to trimmedFamily,
+            "families/$FAMILY_ID/profiles/$profileId/name" to trimmedName,
+            "families/$FAMILY_ID/profiles/$profileId/username" to normalized,
+            "families/$FAMILY_ID/profiles/$profileId/updatedAt" to now,
+            "families/$FAMILY_ID/members/${user.uid}/username" to normalized,
+            "families/$FAMILY_ID/members/${user.uid}/updatedAt" to now,
+            "userIndex/${user.uid}/username" to normalized,
+            "userIndex/${user.uid}/updatedAt" to now
+        )
+        try {
+            FirebaseDatabase.getInstance().reference.updateChildren(updates).await()
+        } catch (e: Exception) {
+            throw Exception(familyErrorMessage(e))
         }
     }
 

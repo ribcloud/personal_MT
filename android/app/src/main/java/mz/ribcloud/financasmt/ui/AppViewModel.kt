@@ -470,6 +470,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateAdminCredentials(
+        familyName: String,
+        name: String,
+        username: String,
+        currentPassword: String,
+        newPassword: String,
+        confirm: String,
+        onResult: (String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            if (newPassword.isNotEmpty()) {
+                validatePassword(newPassword)?.let {
+                    onResult(it); return@launch
+                }
+                if (newPassword != confirm) {
+                    onResult("As palavras-passe não coincidem."); return@launch
+                }
+            }
+            try {
+                authRepo.updateAdminCredentials(familyName, name, username, currentPassword, newPassword)
+                onResult(null)
+            } catch (e: Exception) {
+                onResult(familyErrorMessage(e))
+            }
+        }
+    }
+
     fun setProfileVisibility(
         profileId: String,
         mode: String,

@@ -15,7 +15,7 @@ da web (`docs/SYNC.md`).
   - `data/repo/Commands.kt` — comandos que emitem ops (mesmos tipos/payloads da web), verificação de mutabilidade e backup/reset
   - `update/UpdateRepository.kt` — verificação, download, SHA-256 e instalação do APK
   - `ui/theme/Theme.kt` + `Type.kt` — paletas Claro/Escuro (identidade v2) e Clássico (cores originais), tema persistido em SharedPreferences, tipografia Space Grotesk
-  - `ui/screens/*` — Login (username/bootstrap), Dashboard (filtro por perfil), Transações/Carteiras (atribuição + regras de edição), Dívidas, Metas, Orçamentos, Recorrentes, Mais (seletor de tema), Conta (perfis/visibilidade/backup/checklist)
+  - `ui/screens/*` — Login (username/bootstrap), Dashboard (filtro por perfil), Transações/Carteiras (atribuição + regras de edição), Dívidas, Metas, Orçamentos, Recorrentes, Mais (seletor de tema), Conta (perfis/visibilidade/backup/checklist e alteração de credenciais do administrador)
 - **Testes:** `OpsProjectionTest.kt` (projeção, autoria/janela de 1h, transferências admin) e `FamilyModelsTest.kt` (usernames, visibilidade, mutabilidade).
 
 ## Atualização in-app (fora da Play Store)
