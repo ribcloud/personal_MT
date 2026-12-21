@@ -12,7 +12,6 @@ import {
   reauthenticateWithCredential,
   signInWithEmailAndPassword,
   signOut,
-  updateEmail,
   updatePassword,
   updateProfile,
   type Auth,
@@ -472,8 +471,14 @@ export async function updateAdminCredentials(input: AdminCredentialsInput): Prom
   }
 
   const profileId = await currentAdminProfileId();
+  const profileSnapshot = await get(ref(db, `families/${FAMILY_ID}/profiles/${profileId}`));
+  if (!profileSnapshot.exists()) throw new Error('Perfil de administrador não encontrado.');
+
   const normalized = normalizeUsername(input.username);
   const email = usernameToEmail(normalized);
+  const finalPassword = input.newPassword || input.currentPassword;
+  const finalPasswordError = validatePassword(finalPassword);
+  if (finalPasswordError) throw new Error(finalPasswordError);
   const now = Date.now();
 
   try {
@@ -484,16 +489,72 @@ export async function updateAdminCredentials(input: AdminCredentialsInput): Prom
       typeof error === 'object' && error !== null && 'code' in error
         ? String((error as { code?: unknown }).code ?? '')
         : '';
-    if (code === 'auth/wrong-password' || code === 'auth/invalid-credential' || code === 'auth/invalid-login-credentials') {
+    if (
+      code === 'auth/wrong-password' ||
+      code === 'auth/invalid-credential' ||
+      code === 'auth/invalid-login-credentials'
+    ) {
       throw new Error('Palavra-passe atual incorreta.');
     }
     throw translateFamilyError(error);
   }
 
-  try {
-    if (user.email.toLowerCase() !== email) {
-      await updateEmail(user, email);
+  const needsNewAuth = user.email.toLowerCase() !== email;
+  if (needsNewAuth) {
+    // This Firebase project requires e-mail verification before updateEmail(),
+    // which is impossible for synthetic family usernames. Reissue the admin
+    // auth account instead, keeping the same profileId/history.
+    const { app, secondaryAuth } = createSecondaryAuth();
+    let createdUser: User | null = null;
+    try {
+      const credential = await createUserWithEmailAndPassword(secondaryAuth, email, finalPassword);
+      createdUser = credential.user;
+      await updateProfile(createdUser, { displayName: name });
+      const newUid = createdUser.uid;
+      const updates: Record<string, unknown> = {
+        [`families/${FAMILY_ID}/meta/name`]: familyName,
+        [`families/${FAMILY_ID}/meta/adminUid`]: newUid,
+        [`families/${FAMILY_ID}/profiles/${profileId}/name`]: name,
+        [`families/${FAMILY_ID}/profiles/${profileId}/username`]: normalized,
+        [`families/${FAMILY_ID}/profiles/${profileId}/updatedAt`]: now,
+        [`families/${FAMILY_ID}/members/${newUid}`]: {
+          profileId,
+          role: 'admin',
+          active: true,
+          username: normalized,
+          createdAt: now,
+        },
+        [`userIndex/${newUid}`]: {
+          familyId: FAMILY_ID,
+          profileId,
+          role: 'admin',
+          active: true,
+          username: normalized,
+          createdAt: now,
+        },
+        [`families/${FAMILY_ID}/members/${user.uid}`]: null,
+        [`userIndex/${user.uid}`]: null,
+      };
+      await update(ref(db), updates);
+    } catch (error) {
+      if (createdUser) await deleteUser(createdUser).catch(() => undefined);
+      throw translateFamilyError(error);
+    } finally {
+      await cleanupSecondary(app, secondaryAuth);
     }
+    try {
+      await signOut(auth);
+      await signInWithEmailAndPassword(auth, email, finalPassword);
+    } catch (error) {
+      throw translateFamilyError(
+        error,
+        'Credenciais alteradas, mas não foi possível renovar a sessão. Inicie sessão com os novos dados.'
+      );
+    }
+    return;
+  }
+
+  try {
     if (input.newPassword) {
       await updatePassword(user, input.newPassword);
     }

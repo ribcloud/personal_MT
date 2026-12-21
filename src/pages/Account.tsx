@@ -1041,7 +1041,8 @@ export default function Account() {
                 </h2>
                 <p className="text-xs text-text-muted mt-1">
                   Atualize o nome da família, o nome do perfil, o utilizador ou a palavra-passe.
-                  A sessão atual mantém-se ativa; use os novos dados no próximo início de sessão.
+                  Se alterar o nome de utilizador, o nome antigo fica reservado no Firebase Auth e
+                  não pode ser reutilizado; use os novos dados no próximo início de sessão.
                 </p>
               </div>
               <button
