@@ -5,11 +5,15 @@
 
 import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app';
 import {
+  EmailAuthProvider,
   createUserWithEmailAndPassword,
   deleteUser,
   getAuth,
+  reauthenticateWithCredential,
   signInWithEmailAndPassword,
   signOut,
+  updateEmail,
+  updatePassword,
   updateProfile,
   type Auth,
   type User,
@@ -51,6 +55,8 @@ export function translateFamilyError(
     case 'auth/invalid-credential':
     case 'auth/invalid-login-credentials':
       return new Error('Utilizador ou palavra-passe incorretos.');
+    case 'auth/requires-recent-login':
+      return new Error('Por segurança, termine sessão e volte a iniciar sessão antes de alterar as credenciais.');
     case 'auth/too-many-requests':
       return new Error('Demasiadas tentativas. Aguarde alguns minutos e tente novamente.');
     case 'auth/network-request-failed':
@@ -431,6 +437,85 @@ export async function reissueFamilyCredentials(
     throw translateFamilyError(error);
   } finally {
     await cleanupSecondary(app, secondaryAuth);
+  }
+}
+
+
+export interface AdminCredentialsInput {
+  familyName: string;
+  name: string;
+  username: string;
+  currentPassword: string;
+  newPassword: string;
+}
+
+/**
+ * Admin self-service: updates the admin's own Auth credentials and profile data
+ * in place (keeps the same uid/profileId so all history stays attributed).
+ */
+export async function updateAdminCredentials(input: AdminCredentialsInput): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sessão expirada. Inicie sessão novamente.');
+  if (!user.email) throw new Error('A sessão não tem e-mail associado.');
+
+  const familyName = input.familyName.trim();
+  if (familyName.length < 2) throw new Error('Indique um nome para a família.');
+  const name = input.name.trim();
+  const nameError = validateProfileName(name);
+  if (nameError) throw new Error(nameError);
+  const usernameError = validateUsername(input.username);
+  if (usernameError) throw new Error(usernameError);
+  if (!input.currentPassword) throw new Error('Indique a palavra-passe atual.');
+  if (input.newPassword) {
+    const passwordError = validatePassword(input.newPassword);
+    if (passwordError) throw new Error(passwordError);
+  }
+
+  const profileId = await currentAdminProfileId();
+  const normalized = normalizeUsername(input.username);
+  const email = usernameToEmail(normalized);
+  const now = Date.now();
+
+  try {
+    const credential = EmailAuthProvider.credential(user.email, input.currentPassword);
+    await reauthenticateWithCredential(user, credential);
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code ?? '')
+        : '';
+    if (code === 'auth/wrong-password' || code === 'auth/invalid-credential' || code === 'auth/invalid-login-credentials') {
+      throw new Error('Palavra-passe atual incorreta.');
+    }
+    throw translateFamilyError(error);
+  }
+
+  try {
+    if (user.email.toLowerCase() !== email) {
+      await updateEmail(user, email);
+    }
+    if (input.newPassword) {
+      await updatePassword(user, input.newPassword);
+    }
+    await updateProfile(user, { displayName: name });
+  } catch (error) {
+    throw translateFamilyError(error);
+  }
+
+  const updates: Record<string, unknown> = {
+    [`families/${FAMILY_ID}/meta/name`]: familyName,
+    [`families/${FAMILY_ID}/profiles/${profileId}/name`]: name,
+    [`families/${FAMILY_ID}/profiles/${profileId}/username`]: normalized,
+    [`families/${FAMILY_ID}/profiles/${profileId}/updatedAt`]: now,
+    [`families/${FAMILY_ID}/members/${user.uid}/username`]: normalized,
+    [`families/${FAMILY_ID}/members/${user.uid}/updatedAt`]: now,
+    [`userIndex/${user.uid}/username`]: normalized,
+    [`userIndex/${user.uid}/updatedAt`]: now,
+  };
+  try {
+    await update(ref(db), updates);
+  } catch (error) {
+    throw translateFamilyError(error);
   }
 }
 

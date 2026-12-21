@@ -43,6 +43,7 @@ import {
   setFamilyProfileActive,
   setProfileVisibility,
   translateFamilyError,
+  updateAdminCredentials,
 } from '../lib/family-service';
 
 function errorMessage(error: unknown): string {
@@ -196,6 +197,17 @@ export default function Account() {
   const [reissueConfirm, setReissueConfirm] = useState('');
   const [reissueError, setReissueError] = useState('');
   const [reissueLoading, setReissueLoading] = useState(false);
+
+  // Own admin credentials modal
+  const [adminCredsOpen, setAdminCredsOpen] = useState(false);
+  const [adminFamilyName, setAdminFamilyName] = useState('');
+  const [adminName, setAdminName] = useState('');
+  const [adminUsername, setAdminUsername] = useState('');
+  const [adminCurrentPassword, setAdminCurrentPassword] = useState('');
+  const [adminNewPassword, setAdminNewPassword] = useState('');
+  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
+  const [adminCredsError, setAdminCredsError] = useState('');
+  const [adminCredsLoading, setAdminCredsLoading] = useState(false);
 
   // Backup / reset
   const [dataLoading, setDataLoading] = useState(false);
@@ -351,6 +363,47 @@ export default function Account() {
     }
   };
 
+  const openAdminCredentials = () => {
+    setAdminFamilyName(familyName);
+    setAdminName(profile?.name ?? '');
+    setAdminUsername(profile?.username ?? '');
+    setAdminCurrentPassword('');
+    setAdminNewPassword('');
+    setAdminConfirmPassword('');
+    setAdminCredsError('');
+    setAdminCredsOpen(true);
+  };
+
+  const handleAdminCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminCredsError('');
+    if (adminNewPassword && adminNewPassword.length < 6) {
+      setAdminCredsError('A nova palavra-passe deve ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (adminNewPassword !== adminConfirmPassword) {
+      setAdminCredsError('As palavras-passe não coincidem.');
+      return;
+    }
+    setAdminCredsLoading(true);
+    try {
+      await updateAdminCredentials({
+        familyName: adminFamilyName,
+        name: adminName,
+        username: adminUsername,
+        currentPassword: adminCurrentPassword,
+        newPassword: adminNewPassword,
+      });
+      setAdminCredsOpen(false);
+      setPageError('');
+      setPageMessage('Credenciais do administrador atualizadas. Use os novos dados no próximo início de sessão.');
+    } catch (err) {
+      setAdminCredsError(errorMessage(err));
+    } finally {
+      setAdminCredsLoading(false);
+    }
+  };
+
   const handleExport = async () => {
     setDataError('');
     setDataMessage('');
@@ -494,15 +547,26 @@ export default function Account() {
             ))}
           </div>
 
-          <Button
-            type="button"
-            variant="secondary"
-            className="mt-5"
-            onClick={() => void signOut(auth)}
-          >
-            <LogOut className="w-4 h-4 mr-2" />
-            Terminar sessão
-          </Button>
+          <div className="mt-5 flex flex-wrap gap-2">
+            {isAdmin && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={openAdminCredentials}
+              >
+                <KeyRound className="w-4 h-4 mr-2" />
+                Alterar credenciais
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => void signOut(auth)}
+            >
+              <LogOut className="w-4 h-4 mr-2" />
+              Terminar sessão
+            </Button>
+          </div>
         </Card>
 
         <Card className="p-6">
@@ -656,6 +720,15 @@ export default function Account() {
                         >
                           <Pencil className="w-3.5 h-3.5" /> Renomear
                         </button>
+                        {isOwn && item.role === 'admin' && (
+                          <button
+                            type="button"
+                            onClick={openAdminCredentials}
+                            className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-info/15 text-info-text hover:bg-info/25 border border-info/20"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" /> Alterar credenciais
+                          </button>
+                        )}
                         {!isOwn && item.role !== 'admin' && (
                           <>
                             <button
@@ -949,6 +1022,118 @@ export default function Account() {
                 <Button type="button" variant="secondary" onClick={() => setReissueProfile(null)}>Cancelar</Button>
                 <Button type="submit" disabled={reissueLoading}>
                   {reissueLoading ? 'A reemitir...' : 'Reemitir credenciais'}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {/* Own admin credentials modal */}
+      {adminCredsOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <Card className="w-full max-w-md p-6 border border-border-subtle bg-surface shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-4 mb-5">
+              <div>
+                <h2 className="text-xl font-display font-semibold text-text-primary flex items-center gap-2">
+                  <KeyRound className="w-5 h-5 text-accent" />
+                  Credenciais do administrador
+                </h2>
+                <p className="text-xs text-text-muted mt-1">
+                  Atualize o nome da família, o nome do perfil, o utilizador ou a palavra-passe.
+                  A sessão atual mantém-se ativa; use os novos dados no próximo início de sessão.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdminCredsOpen(false)}
+                className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-variant"
+                aria-label="Fechar"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleAdminCredentials} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="admin-family">Nome da família</label>
+                <input
+                  id="admin-family"
+                  type="text"
+                  value={adminFamilyName}
+                  onChange={(e) => setAdminFamilyName(e.target.value)}
+                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
+                  maxLength={80}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="admin-name">Nome do administrador</label>
+                <input
+                  id="admin-name"
+                  type="text"
+                  value={adminName}
+                  onChange={(e) => setAdminName(e.target.value)}
+                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
+                  maxLength={80}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="admin-username">Nome de utilizador</label>
+                <input
+                  id="admin-username"
+                  type="text"
+                  value={adminUsername}
+                  onChange={(e) => setAdminUsername(e.target.value)}
+                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="admin-current-password">Palavra-passe atual</label>
+                <input
+                  id="admin-current-password"
+                  type="password"
+                  value={adminCurrentPassword}
+                  onChange={(e) => setAdminCurrentPassword(e.target.value)}
+                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
+                  autoComplete="current-password"
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="admin-new-password">Nova palavra-passe</label>
+                <input
+                  id="admin-new-password"
+                  type="password"
+                  value={adminNewPassword}
+                  onChange={(e) => setAdminNewPassword(e.target.value)}
+                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
+                  placeholder="Deixe vazio para manter a atual"
+                  autoComplete="new-password"
+                  minLength={6}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary" htmlFor="admin-confirm-password">Confirmar nova palavra-passe</label>
+                <input
+                  id="admin-confirm-password"
+                  type="password"
+                  value={adminConfirmPassword}
+                  onChange={(e) => setAdminConfirmPassword(e.target.value)}
+                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
+                  placeholder="Repita a nova palavra-passe"
+                  autoComplete="new-password"
+                />
+              </div>
+              {adminCredsError && <p className="text-sm text-error-text">{adminCredsError}</p>}
+              <div className="flex justify-end gap-3 pt-2">
+                <Button type="button" variant="secondary" onClick={() => setAdminCredsOpen(false)}>Cancelar</Button>
+                <Button type="submit" disabled={adminCredsLoading}>
+                  {adminCredsLoading ? 'A guardar...' : 'Guardar alterações'}
                 </Button>
               </div>
             </form>
