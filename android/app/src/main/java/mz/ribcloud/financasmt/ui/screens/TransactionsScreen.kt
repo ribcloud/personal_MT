@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -292,7 +293,7 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                                             if (isAdmin) {
                                                 IconButton(
                                                     onClick = { deleteWallet = wallet },
-                                                    modifier = Modifier.width(28.dp)
+                                                    modifier = Modifier.size(48.dp)
                                                 ) {
                                                     Icon(Icons.Default.Delete, contentDescription = "Apagar carteira", tint = TextMutedColor)
                                                 }
@@ -360,11 +361,11 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
-                        Row {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             IconButton(
                                 onClick = { openEdit(row) },
                                 enabled = canMutate,
-                                modifier = Modifier.width(34.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     Icons.Default.Edit,
@@ -385,7 +386,7 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                                     }
                                 },
                                 enabled = canMutate,
-                                modifier = Modifier.width(34.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     Icons.Default.Delete,
