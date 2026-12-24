@@ -2,7 +2,8 @@ package mz.ribcloud.financasmt.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -195,6 +199,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
                     val selected = directionFilter == value
                     Box(
                         modifier = Modifier
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) activeColor else SurfaceVariantDark)
                             .border(
@@ -202,8 +207,12 @@ fun DebtsScreen(viewModel: AppViewModel) {
                                 if (selected) activeColor else BorderSubtle,
                                 RoundedCornerShape(10.dp)
                             )
-                            .clickable { directionFilter = value }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .selectable(
+                                selected = selected,
+                                role = Role.RadioButton,
+                                onClick = { directionFilter = value }
+                            )
+                            .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -389,6 +398,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
                         Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (selected) activeColor else SurfaceVariantDark)
                                 .border(
@@ -396,12 +406,16 @@ fun DebtsScreen(viewModel: AppViewModel) {
                                     if (selected) activeColor else BorderSubtle,
                                     RoundedCornerShape(10.dp)
                                 )
-                                .clickable {
-                                    direction = value
-                                    formError = null
-                                    if (value == "owed") paid = ""
-                                }
-                                .padding(vertical = 9.dp),
+                                .selectable(
+                                    selected = selected,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        direction = value
+                                        formError = null
+                                        if (value == "owed") paid = ""
+                                    }
+                                )
+                                .padding(horizontal = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -458,10 +472,17 @@ fun DebtsScreen(viewModel: AppViewModel) {
             if (editingId != null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { completed = !completed }
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .toggleable(
+                            value = completed,
+                            role = Role.Checkbox,
+                            onValueChange = { completed = it }
+                        )
                 ) {
                     Text(if (completed) "☑" else "☐", color = PrimaryPurple, fontSize = 18.sp)
-                    Spacer(Modifier.padding(4.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("Marcar como concluída", color = TextPrimaryColor, fontSize = 13.sp)
                 }
             }
