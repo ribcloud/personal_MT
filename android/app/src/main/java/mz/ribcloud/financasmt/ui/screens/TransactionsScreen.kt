@@ -438,7 +438,8 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                 options = walletOptions,
                 selected = selectedWallet,
                 optionLabel = { it?.name ?: "Nenhuma / Sem carteira" },
-                onSelect = { txWalletId = it?.id ?: "" }
+                onSelect = { txWalletId = it?.id ?: "" },
+                placeholder = "Nenhuma / Sem carteira"
             )
         }
     }
