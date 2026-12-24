@@ -38,6 +38,8 @@ import mz.ribcloud.financasmt.data.family.profileLabel
 import mz.ribcloud.financasmt.data.repo.Commands
 import mz.ribcloud.financasmt.ui.AppViewModel
 import mz.ribcloud.financasmt.ui.components.CATEGORY_OPTIONS
+import mz.ribcloud.financasmt.ui.components.CategoryField
+import mz.ribcloud.financasmt.ui.components.buildCategoryOptions
 import mz.ribcloud.financasmt.ui.components.ConfirmDialog
 import mz.ribcloud.financasmt.ui.components.DropdownField
 import mz.ribcloud.financasmt.ui.components.EmptyState
@@ -65,6 +67,9 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
     val uid = session.profile?.id
     var profileFilter by remember { mutableStateOf("all") }
     val recurrents = if (profileFilter == "all") projection.recurrents else projection.recurrents.filter { it.profileId == profileFilter }
+    val categoryOptions = remember(projection.expenses, projection.incomes, projection.budgets, projection.recurrents) {
+        buildCategoryOptions(projection.expenses, projection.incomes, projection.budgets, projection.recurrents)
+    }
 
     var showDialog by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<String?>(null) }
@@ -171,7 +176,7 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
         FormDialog(
             title = if (editingId == null) "Nova Recorrente" else "Editar Recorrente",
             onDismiss = { showDialog = false },
-            confirmEnabled = description.isNotBlank() && (amount.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0,
+            confirmEnabled = description.isNotBlank() && category.isNotBlank() && (amount.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0,
             onConfirm = {
                 val amountValue = amount.replace(',', '.').toDoubleOrNull() ?: 0.0
                 scope.launch {
@@ -204,7 +209,7 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
             }
             LabeledField("Descrição", description, { description = it })
             LabeledField("Valor (MT)", amount, { amount = it }, keyboardType = KeyboardType.Decimal)
-            DropdownField("Categoria", CATEGORY_OPTIONS, category, { it }, { category = it })
+            CategoryField(value = category, onValueChange = { category = it }, categories = categoryOptions)
             DropdownField("Periodicidade", RECURRENCE_TYPES, recurrenceType, { it }, { recurrenceType = it })
         }
     }

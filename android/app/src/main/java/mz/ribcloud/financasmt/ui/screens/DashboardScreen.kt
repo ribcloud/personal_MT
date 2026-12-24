@@ -298,61 +298,66 @@ private fun FlowPeriodContent(
         Spacer(Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("ENTRADAS", color = SuccessGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+                Text("ENTRADAS", color = SuccessGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
                 Spacer(Modifier.height(2.dp))
-                Text(money(totalIncome), color = TextPrimaryColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1.15f)
-                    .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
-                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
                 Text(
-                    "SALDO LÍQUIDO",
-                    color = TextMutedColor,
-                    fontSize = 8.sp,
+                    money(totalIncome),
+                    color = TextPrimaryColor,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.4.sp,
                     maxLines = 1
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    (if (positive) "+" else "") + money(balance),
-                    color = balanceColor,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "$relativeGainsPercentage% ${if (positive) "positivo" else "negativo"}",
-                    color = balanceColor,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .background(balanceColor.copy(alpha = 0.15f), RoundedCornerShape(50))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                Text("SAÍDAS", color = ExpensePink, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+                Text("SAÍDAS", color = ExpensePink, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
                 Spacer(Modifier.height(2.dp))
                 Text(
                     money(totalExpense),
                     color = TextPrimaryColor,
-                    fontSize = 14.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.End,
                     maxLines = 1
                 )
             }
+        }
+        Spacer(Modifier.height(10.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
+                .padding(vertical = 10.dp, horizontal = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                "SALDO LÍQUIDO",
+                color = TextMutedColor,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.5.sp
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                (if (positive) "+" else "") + money(balance),
+                color = balanceColor,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Spacer(Modifier.height(5.dp))
+            Text(
+                "$relativeGainsPercentage% ${if (positive) "positivo" else "negativo"}",
+                color = balanceColor,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier
+                    .background(balanceColor.copy(alpha = 0.15f), RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            )
         }
         Spacer(Modifier.height(14.dp))
         FlowBarChart(totalIncome, totalExpense, Modifier.fillMaxWidth().height(215.dp))

@@ -216,16 +216,23 @@ object Commands {
         totalAmount: Double,
         paidAmount: Double,
         dueDateMillis: Long,
-        profileId: String?
+        profileId: String?,
+        direction: String = "owe",
+        walletId: String? = null
     ) {
+        val normalizedDirection = if (direction == "owed") "owed" else "owe"
+        val normalizedPaid = if (normalizedDirection == "owed") 0.0 else paidAmount
+        val normalizedWallet = if (normalizedDirection == "owe") walletId else null
         val debt = jsonObjectOf(
             "id" to newId(),
             "title" to title,
             "totalAmount" to totalAmount,
-            "paidAmount" to paidAmount,
+            "paidAmount" to normalizedPaid,
             "dueDateMillis" to dueDateMillis,
-            "isCompleted" to (paidAmount >= totalAmount),
+            "isCompleted" to (normalizedDirection == "owe" && normalizedPaid >= totalAmount),
             "profileId" to sessionProfileId(),
+            "direction" to normalizedDirection,
+            "walletId" to normalizedWallet,
             "isDeleted" to false,
             "updatedAt" to now(),
             "source" to SOURCE_ANDROID
@@ -240,14 +247,16 @@ object Commands {
         paidAmount: Double,
         dueDateMillis: Long,
         isCompleted: Boolean,
-        profileId: String?
+        profileId: String?,
+        walletId: String? = null
     ) {
         val patch = jsonObjectOf(
             "title" to title,
             "totalAmount" to totalAmount,
             "paidAmount" to paidAmount,
             "dueDateMillis" to dueDateMillis,
-            "isCompleted" to isCompleted
+            "isCompleted" to isCompleted,
+            "walletId" to walletId
         )
         SyncManager.appendOp("debt.update", jsonObjectOf("id" to id, "patch" to patch))
     }

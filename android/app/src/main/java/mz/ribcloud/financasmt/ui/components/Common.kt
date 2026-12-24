@@ -41,6 +41,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardOptions
 import mz.ribcloud.financasmt.data.family.FamilyProfile
+import mz.ribcloud.financasmt.data.model.CategoryBudget
+import mz.ribcloud.financasmt.data.model.Expense
+import mz.ribcloud.financasmt.data.model.Income
+import mz.ribcloud.financasmt.data.model.RecurringTransaction
 import mz.ribcloud.financasmt.data.sync.SyncStatus
 import mz.ribcloud.financasmt.ui.theme.Background
 import mz.ribcloud.financasmt.ui.theme.BorderSubtle
@@ -64,6 +68,22 @@ val CATEGORY_OPTIONS = listOf(
     "Alimentação", "Casa", "Lazer", "Família", "Trabalho",
     "Salário", "Saúde", "Combustível", "Transporte", "Outros"
 )
+
+private const val ADD_CATEGORY_OPTION = "__add_category__"
+
+fun buildCategoryOptions(
+    expenses: List<Expense> = emptyList(),
+    incomes: List<Income> = emptyList(),
+    budgets: List<CategoryBudget> = emptyList(),
+    recurrents: List<RecurringTransaction> = emptyList()
+): List<String> {
+    val set = LinkedHashSet(CATEGORY_OPTIONS)
+    expenses.forEach { if (it.category.isNotBlank()) set.add(it.category) }
+    incomes.forEach { if (it.category.isNotBlank()) set.add(it.category) }
+    budgets.forEach { if (it.category.isNotBlank()) set.add(it.category) }
+    recurrents.forEach { if (it.category.isNotBlank()) set.add(it.category) }
+    return set.toList().sortedWith(String.CASE_INSENSITIVE_ORDER)
+}
 
 private val ptLocale = Locale("pt", "PT")
 
@@ -186,6 +206,75 @@ fun <T> DropdownField(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun CategoryField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    categories: List<String>,
+    modifier: Modifier = Modifier,
+    label: String = "Categoria"
+) {
+    var isCustom by remember { mutableStateOf(false) }
+    var customValue by remember { mutableStateOf("") }
+    var previousValue by remember { mutableStateOf(value) }
+    if (isCustom) {
+        Column(modifier = modifier) {
+            LabeledField(
+                label = "Nova categoria",
+                value = customValue,
+                onValueChange = {
+                    customValue = it
+                    onValueChange(it.trim())
+                }
+            )
+            Spacer(Modifier.height(2.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    val trimmed = customValue.trim()
+                    if (trimmed.isNotEmpty()) {
+                        onValueChange(trimmed)
+                    } else {
+                        onValueChange(previousValue)
+                    }
+                    isCustom = false
+                    customValue = ""
+                }) {
+                    Text("Usar categoria", color = PrimaryPurple, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(onClick = {
+                    isCustom = false
+                    customValue = ""
+                    onValueChange(previousValue)
+                }) {
+                    Text("Cancelar", color = TextMutedColor, fontSize = 12.sp)
+                }
+            }
+        }
+    } else {
+        val options = ArrayList<String>()
+        options.addAll(categories)
+        if (value.isNotBlank() && !options.contains(value)) options.add(value)
+        options.add(ADD_CATEGORY_OPTION)
+        DropdownField(
+            label = label,
+            options = options,
+            selected = value,
+            optionLabel = { if (it == ADD_CATEGORY_OPTION) "+ Adicionar nova categoria..." else it },
+            onSelect = { selected ->
+                if (selected == ADD_CATEGORY_OPTION) {
+                    previousValue = value
+                    customValue = ""
+                    isCustom = true
+                    onValueChange("")
+                } else {
+                    onValueChange(selected)
+                }
+            },
+            modifier = modifier
+        )
     }
 }
 

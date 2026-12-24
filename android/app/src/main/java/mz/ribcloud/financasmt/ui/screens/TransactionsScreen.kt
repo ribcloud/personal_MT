@@ -47,6 +47,8 @@ import mz.ribcloud.financasmt.data.repo.Commands
 import mz.ribcloud.financasmt.data.sync.SyncManager
 import mz.ribcloud.financasmt.ui.AppViewModel
 import mz.ribcloud.financasmt.ui.components.CATEGORY_OPTIONS
+import mz.ribcloud.financasmt.ui.components.CategoryField
+import mz.ribcloud.financasmt.ui.components.buildCategoryOptions
 import mz.ribcloud.financasmt.ui.components.ConfirmDialog
 import mz.ribcloud.financasmt.ui.components.DropdownField
 import mz.ribcloud.financasmt.ui.components.EmptyState
@@ -109,6 +111,9 @@ fun TransactionsScreen(viewModel: AppViewModel) {
     var tab by remember { mutableStateOf("expenses") }
     var profileFilter by remember { mutableStateOf("all") }
     val wallets = projection.wallets
+    val categoryOptions = remember(projection.expenses, projection.incomes, projection.budgets, projection.recurrents) {
+        buildCategoryOptions(projection.expenses, projection.incomes, projection.budgets, projection.recurrents)
+    }
     val rows: List<TxRow> = remember(projection.expenses, projection.incomes, tab, profileFilter) {
         val source = if (tab == "expenses") {
             projection.expenses.map {
@@ -400,7 +405,7 @@ fun TransactionsScreen(viewModel: AppViewModel) {
             },
             onDismiss = { showTxDialog = false },
             confirmLabel = "Guardar",
-            confirmEnabled = txDesc.isNotBlank() && (txAmount.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0,
+            confirmEnabled = txDesc.isNotBlank() && txCategory.isNotBlank() && (txAmount.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0,
             onConfirm = {
                 val amount = txAmount.replace(',', '.').toDoubleOrNull() ?: 0.0
                 runCommand(onSuccess = { showTxDialog = false }) {
@@ -422,7 +427,7 @@ fun TransactionsScreen(viewModel: AppViewModel) {
         ) {
             LabeledField("Descrição", txDesc, { txDesc = it })
             LabeledField("Valor (MT)", txAmount, { txAmount = it }, keyboardType = KeyboardType.Decimal)
-            DropdownField("Categoria", CATEGORY_OPTIONS, txCategory, { it }, { txCategory = it })
+            CategoryField(value = txCategory, onValueChange = { txCategory = it }, categories = categoryOptions)
             val walletOptions: List<Wallet?> = listOf<Wallet?>(null) + wallets
             val selectedWallet = wallets.find { it.id == txWalletId }
             DropdownField(

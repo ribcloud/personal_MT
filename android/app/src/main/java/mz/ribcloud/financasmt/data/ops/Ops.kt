@@ -223,6 +223,74 @@ private fun adjustWallet(maps: EntityMaps, walletId: Any?, delta: Double) {
     maps.wallets[id] = updated
 }
 
+private fun debtDirectionOf(debt: JSONObject): String =
+    if (debt.str("direction") == "owed") "owed" else "owe"
+
+private fun normalizeDebtFields(entity: JSONObject) {
+    val direction = debtDirectionOf(entity)
+    entity.put("direction", direction)
+    if (direction == "owed") {
+        entity.put("walletId", JSONObject.NULL)
+    } else {
+        val walletId = entity.nstr("walletId")
+        if (walletId.isNullOrBlank()) entity.put("walletId", JSONObject.NULL)
+    }
+}
+
+private fun debtWalletEffect(debt: JSONObject): Pair<String?, Double> {
+    val walletId = debt.nstr("walletId")
+    if (walletId.isNullOrBlank() || debtDirectionOf(debt) == "owed") return null to 0.0
+    val total = debt.dbl("totalAmount")
+    val paid = debt.dbl("paidAmount")
+    return walletId to maxOf(0.0, total - paid)
+}
+
+private fun applyDebtCreate(maps: EntityMaps, raw: Any?, op: DataOp) {
+    val entity = normalizeEntity(raw, op) ?: return
+    normalizeDebtFields(entity)
+    maps.debts[entity.str("id")] = entity
+    val (walletId, delta) = debtWalletEffect(entity)
+    adjustWallet(maps, walletId, delta)
+}
+
+private fun applyDebtUpdate(maps: EntityMaps, payload: JSONObject, op: DataOp) {
+    val id = payload.nstr("id") ?: return
+    val old = maps.debts[id] ?: return
+    val patch = payload.optJSONObject("patch") ?: JSONObject()
+    val merged = old.copyJson()
+    val keys = patch.keys()
+    while (keys.hasNext()) {
+        val key = keys.next()
+        if (key == "id" || key == "profileId" || key == "isDeleted" || key == "isTransfer") continue
+        merged.put(key, patch.opt(key))
+    }
+    merged.put("id", id)
+    merged.put("profileId", old.opt("profileId") ?: JSONObject.NULL)
+    merged.put("isDeleted", old.bool("isDeleted"))
+    merged.put("updatedAt", op.clientTs)
+    merged.put("source", op.source)
+    val next = normalizeEntity(merged, op) ?: return
+    normalizeDebtFields(next)
+    val oldEffect = debtWalletEffect(old)
+    val newEffect = debtWalletEffect(next)
+    if (oldEffect.first != null && oldEffect.first == newEffect.first) {
+        adjustWallet(maps, oldEffect.first, newEffect.second - oldEffect.second)
+    } else {
+        if (oldEffect.first != null) adjustWallet(maps, oldEffect.first, -oldEffect.second)
+        if (newEffect.first != null) adjustWallet(maps, newEffect.first, newEffect.second)
+    }
+    maps.debts[id] = next
+}
+
+private fun applyDebtDelete(maps: EntityMaps, origins: TxOrigins, payload: JSONObject, op: DataOp) {
+    val old = payload.nstr("id")?.let { maps.debts[it] }
+    if (old != null) {
+        val (walletId, delta) = debtWalletEffect(old)
+        adjustWallet(maps, walletId, -delta)
+    }
+    softDelete(maps, origins, "debts", payload, op)
+}
+
 private fun txDelta(entity: JSONObject, kind: String): Double {
     if (entity.bool("isDeleted")) return 0.0
     val amount = entity.dbl("amount")
@@ -353,6 +421,7 @@ fun matchTransactionOriginOp(op: DataOp, kind: String, entityId: String): Boolea
         when (op.type) {
             "income.create" -> payload.optJSONObject("entity")?.nstr("id") == entityId
             "transfer" -> payload.optJSONObject("income")?.nstr("id") == entityId
+            "debt.amortize" -> payload.nstr("expenseId") == entityId
             else -> false
         }
     }
@@ -409,9 +478,9 @@ private fun applyOp(maps: EntityMaps, origins: TxOrigins, op: DataOp) {
             createTx(maps, origins, "expense", withActorProfile(payload.opt("expense"), op), op)
             createTx(maps, origins, "income", withActorProfile(payload.opt("income"), op), op)
         }
-        "debt.create" -> createEntity(maps, "debts", withActorProfile(payload.opt("debt"), op), op)
-        "debt.update" -> updateEntity(maps, "debts", payload, op)
-        "debt.delete" -> softDelete(maps, origins, "debts", payload, op)
+        "debt.create" -> applyDebtCreate(maps, withActorProfile(payload.opt("debt"), op), op)
+        "debt.update" -> applyDebtUpdate(maps, payload, op)
+        "debt.delete" -> applyDebtDelete(maps, origins, payload, op)
         "debt.amortize" -> applyAmortize(maps, origins, payload, op)
         "goal.create" -> createEntity(maps, "goals", withActorProfile(payload.opt("goal"), op), op)
         "goal.update" -> updateEntity(maps, "goals", payload, op)
@@ -432,6 +501,7 @@ private fun applyAmortize(maps: EntityMaps, origins: TxOrigins, payload: JSONObj
     val debtId = payload.nstr("debtId") ?: ""
     if (amount <= 0.0 || debtId.isEmpty()) return
     val debt = maps.debts[debtId]
+    val isReceivable = if (debt != null) debtDirectionOf(debt) == "owed" else payload.str("direction") == "owed"
     if (debt != null && !debt.bool("isDeleted")) {
         val paid = debt.dbl("paidAmount") + amount
         val total = debt.dbl("totalAmount")
@@ -446,21 +516,39 @@ private fun applyAmortize(maps: EntityMaps, origins: TxOrigins, payload: JSONObj
     val expenseId = payload.nstr("expenseId")
     if (!walletId.isNullOrEmpty() && !expenseId.isNullOrEmpty()) {
         val title = payload.nstr("title") ?: debt?.str("title") ?: ""
-        val description = payload.nstr("description") ?: "Amortização de Dívida: $title"
         val timestamp = if (payload.has("timestamp") && !payload.isNull("timestamp")) payload.lng("timestamp") else op.clientTs
-        val expense = jsonObjectOf(
-            "id" to expenseId,
-            "description" to description,
-            "amount" to amount,
-            "category" to "Outros",
-            "timestamp" to timestamp,
-            "profileId" to (op.actorProfileId ?: payload.nstr("profileId")),
-            "walletId" to walletId,
-            "isDeleted" to false,
-            "updatedAt" to op.clientTs,
-            "source" to op.source
-        )
-        createTx(maps, origins, "expense", expense, op)
+        val profileId = op.actorProfileId ?: payload.nstr("profileId")
+        if (isReceivable) {
+            val description = payload.nstr("description") ?: "Recebimento de Dívida: $title"
+            val income = jsonObjectOf(
+                "id" to expenseId,
+                "description" to description,
+                "amount" to amount,
+                "category" to "Outros",
+                "timestamp" to timestamp,
+                "profileId" to profileId,
+                "walletId" to walletId,
+                "isDeleted" to false,
+                "updatedAt" to op.clientTs,
+                "source" to op.source
+            )
+            createTx(maps, origins, "income", income, op)
+        } else {
+            val description = payload.nstr("description") ?: "Amortização de Dívida: $title"
+            val expense = jsonObjectOf(
+                "id" to expenseId,
+                "description" to description,
+                "amount" to amount,
+                "category" to "Outros",
+                "timestamp" to timestamp,
+                "profileId" to profileId,
+                "walletId" to walletId,
+                "isDeleted" to false,
+                "updatedAt" to op.clientTs,
+                "source" to op.source
+            )
+            createTx(maps, origins, "expense", expense, op)
+        }
     }
 }
 

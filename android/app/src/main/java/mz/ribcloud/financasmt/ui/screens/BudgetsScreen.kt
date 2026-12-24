@@ -33,6 +33,8 @@ import mz.ribcloud.financasmt.data.family.profileLabel
 import mz.ribcloud.financasmt.data.repo.Commands
 import mz.ribcloud.financasmt.ui.AppViewModel
 import mz.ribcloud.financasmt.ui.components.CATEGORY_OPTIONS
+import mz.ribcloud.financasmt.ui.components.CategoryField
+import mz.ribcloud.financasmt.ui.components.buildCategoryOptions
 import mz.ribcloud.financasmt.ui.components.ConfirmDialog
 import mz.ribcloud.financasmt.ui.components.DropdownField
 import mz.ribcloud.financasmt.ui.components.EmptyState
@@ -69,6 +71,9 @@ fun BudgetsScreen(viewModel: AppViewModel) {
     val scope = rememberCoroutineScope()
     val uid = session.profile?.id
     val expenses = projection.expenses
+    val categoryOptions = remember(projection.expenses, projection.incomes, projection.budgets, projection.recurrents) {
+        buildCategoryOptions(projection.expenses, projection.incomes, projection.budgets, projection.recurrents)
+    }
     var profileFilter by remember { mutableStateOf("all") }
     val budgets = if (profileFilter == "all") projection.budgets else projection.budgets.filter { it.profileId == profileFilter }
 
@@ -165,7 +170,7 @@ fun BudgetsScreen(viewModel: AppViewModel) {
         FormDialog(
             title = if (editingId == null) "Novo Orçamento" else "Editar Orçamento",
             onDismiss = { showDialog = false },
-            confirmEnabled = (limit.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0,
+            confirmEnabled = category.isNotBlank() && (limit.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0,
             onConfirm = {
                 val limitValue = limit.replace(',', '.').toDoubleOrNull() ?: 0.0
                 scope.launch {
@@ -178,7 +183,7 @@ fun BudgetsScreen(viewModel: AppViewModel) {
                 }
             }
         ) {
-            DropdownField("Categoria", CATEGORY_OPTIONS, category, { it }, { category = it })
+            CategoryField(value = category, onValueChange = { category = it }, categories = categoryOptions)
             LabeledField("Limite Mensal (MT)", limit, { limit = it }, keyboardType = KeyboardType.Decimal)
         }
     }

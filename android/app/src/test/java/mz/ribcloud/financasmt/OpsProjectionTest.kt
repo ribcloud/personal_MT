@@ -197,6 +197,79 @@ class OpsProjectionTest {
     }
 
     @Test
+    fun payableDebtCreditsWalletAndAdjustsOnUpdatePayDelete() {
+        val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Conta", 500.0))))
+        val create = op(
+            "device-a", 1, "debt.create", jsonObjectOf(
+                "debt" to jsonObjectOf(
+                    "id" to "d-pay", "title" to "Empréstimo", "totalAmount" to 1000.0, "paidAmount" to 100.0,
+                    "dueDateMillis" to 1_800_000_000_000L, "isCompleted" to false, "profileId" to "user-1",
+                    "direction" to "owe", "walletId" to "w1", "isDeleted" to false, "updatedAt" to 1L
+                )
+            )
+        )
+        var state = project(listOf(base, create))
+        assertEquals(1400.0, state.wallets.first().currentBalance, 0.001)
+        assertEquals("owe", state.debts.first().direction)
+        assertEquals("w1", state.debts.first().walletId)
+
+        val update = op("device-a", 2, "debt.update", jsonObjectOf("id" to "d-pay", "patch" to jsonObjectOf("totalAmount" to 1200.0)))
+        state = project(listOf(base, create, update))
+        assertEquals(1600.0, state.wallets.first().currentBalance, 0.001)
+
+        val pay = op(
+            "device-a", 3, "debt.amortize", jsonObjectOf(
+                "debtId" to "d-pay", "title" to "Empréstimo", "amount" to 300.0, "walletId" to "w1",
+                "expenseId" to "exp-pay", "profileId" to "user-1"
+            )
+        )
+        state = project(listOf(base, create, update, pay))
+        assertEquals(1300.0, state.wallets.first().currentBalance, 0.001)
+        assertEquals(400.0, state.debts.first().paidAmount, 0.001)
+        assertEquals("Amortização de Dívida: Empréstimo", state.expenses.first { it.id == "exp-pay" }.description)
+
+        val del = op("device-a", 4, "debt.delete", jsonObjectOf("id" to "d-pay"))
+        state = project(listOf(base, create, update, pay, del))
+        assertEquals(500.0, state.wallets.first().currentBalance, 0.001)
+        assertTrue(state.debts.none { it.id == "d-pay" })
+    }
+
+    @Test
+    fun receivableDebtCreditsWalletWhenPaymentReceived() {
+        val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Conta", 500.0), wallet("w2", "Poupança", 100.0))))
+        val create = op(
+            "device-a", 1, "debt.create", jsonObjectOf(
+                "debt" to jsonObjectOf(
+                    "id" to "d-rec", "title" to "Empréstimo João", "totalAmount" to 800.0, "paidAmount" to 0.0,
+                    "dueDateMillis" to 1_800_000_000_000L, "isCompleted" to false, "profileId" to "user-1",
+                    "direction" to "owed", "walletId" to "w1", "isDeleted" to false, "updatedAt" to 1L
+                )
+            )
+        )
+        var state = project(listOf(base, create))
+        assertEquals(500.0, state.wallets.first { it.id == "w1" }.currentBalance, 0.001)
+        assertEquals(100.0, state.wallets.first { it.id == "w2" }.currentBalance, 0.001)
+        assertEquals("owed", state.debts.first().direction)
+        assertEquals(null, state.debts.first().walletId)
+
+        val receive = op(
+            "device-a", 2, "debt.amortize", jsonObjectOf(
+                "debtId" to "d-rec", "title" to "Empréstimo João", "amount" to 250.0, "walletId" to "w2",
+                "expenseId" to "inc-rec", "profileId" to "user-1", "timestamp" to 1_700_000_000_900L
+            )
+        )
+        state = project(listOf(base, create, receive))
+        assertEquals(350.0, state.wallets.first { it.id == "w2" }.currentBalance, 0.001)
+        assertEquals(500.0, state.wallets.first { it.id == "w1" }.currentBalance, 0.001)
+        assertEquals(250.0, state.debts.first().paidAmount, 0.001)
+        assertEquals(0, state.expenses.size)
+        val received = state.incomes.first { it.id == "inc-rec" }
+        assertEquals("Recebimento de Dívida: Empréstimo João", received.description)
+        assertEquals(250.0, received.amount, 0.001)
+        assertEquals("w2", received.walletId)
+    }
+
+    @Test
     fun baselineKeepsLegacyBalancesAndResetClearsState() {
         val seed = baseline(
             mapOf(

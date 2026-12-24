@@ -53,6 +53,8 @@ data class Debt(
     val dueDateMillis: Long = 0L,
     val isCompleted: Boolean = false,
     val profileId: String? = null,
+    val direction: String = "owe",
+    val walletId: String? = null,
     val isDeleted: Boolean = false,
     val updatedAt: Long = 0L,
     val source: String? = null
@@ -139,6 +141,8 @@ fun JSONObject.toDebt(): Debt = Debt(
     dueDateMillis = lng("dueDateMillis"),
     isCompleted = bool("isCompleted"),
     profileId = nstr("profileId"),
+    direction = nstr("direction") ?: "owe",
+    walletId = nstr("walletId"),
     isDeleted = bool("isDeleted"),
     updatedAt = lng("updatedAt"),
     source = nstr("source")
