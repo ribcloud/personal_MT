@@ -162,6 +162,14 @@ fun DashboardScreen(viewModel: AppViewModel, navController: NavHostController) {
         items.sortedByDescending { it.third }.take(5)
     }
 
+    fun openTransactions() {
+        navController.navigate("transactions") {
+            popUpTo("dashboard") { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -217,12 +225,12 @@ fun DashboardScreen(viewModel: AppViewModel, navController: NavHostController) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PrimaryButton(
                     text = "Registar Gasto",
-                    onClick = { navController.navigate("transactions") },
+                    onClick = { openTransactions() },
                     modifier = Modifier.weight(1f)
                 )
                 PrimaryButton(
                     text = "Registar Ganho",
-                    onClick = { navController.navigate("transactions") },
+                    onClick = { openTransactions() },
                     modifier = Modifier.weight(1f),
                     color = SuccessButton,
                     contentColor = OnSuccessButton
