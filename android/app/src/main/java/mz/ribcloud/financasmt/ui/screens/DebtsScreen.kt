@@ -254,12 +254,12 @@ fun DebtsScreen(viewModel: AppViewModel) {
                                             (if (receivable) InfoBlue else ExpensePink).copy(alpha = 0.15f),
                                             RoundedCornerShape(50)
                                         )
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
                                 ) {
                                     Text(
                                         if (receivable) "Devem-me" else "Eu devo",
                                         color = if (receivable) InfoBlue else ExpensePink,
-                                        fontSize = 9.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
