@@ -194,10 +194,10 @@ fun TransactionsScreen(viewModel: AppViewModel) {
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     SectionTitle("Giro de Caixa")
                     Text("Entradas e saídas associadas a carteiras.", color = TextMutedColor, fontSize = 12.sp)
                 }
