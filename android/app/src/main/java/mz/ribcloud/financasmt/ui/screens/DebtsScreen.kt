@@ -227,7 +227,16 @@ fun DebtsScreen(viewModel: AppViewModel) {
         }
 
         if (debts.isEmpty()) {
-            item { EmptyState("Não existem dívidas registadas.") }
+            val filtered = profileFilter != "all" || directionFilter != "all"
+            item {
+                EmptyState(
+                    if (filtered) {
+                        "Nenhuma dívida corresponde aos filtros selecionados."
+                    } else {
+                        "Ainda não há dívidas registadas. Toque em \"Nova Dívida\" para adicionar a primeira."
+                    }
+                )
+            }
         }
 
         items(debts, key = { it.id }) { debt ->
