@@ -168,10 +168,10 @@ fun DebtsScreen(viewModel: AppViewModel) {
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     SectionTitle("Gestão de Dívidas")
                     Text("Acompanhe o que deves e o que te devem.", color = TextMutedColor, fontSize = 12.sp)
                 }
