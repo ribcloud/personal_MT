@@ -278,7 +278,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
                         }) {
                             Icon(
                                 Icons.Default.CheckCircle,
-                                contentDescription = "Concluir",
+                                contentDescription = if (debt.isCompleted) "Reabrir dívida" else "Concluir dívida",
                                 tint = if (debt.isCompleted) SuccessGreen else TextMutedColor
                             )
                         }
