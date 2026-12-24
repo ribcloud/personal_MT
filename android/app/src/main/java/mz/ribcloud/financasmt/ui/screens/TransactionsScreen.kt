@@ -364,7 +364,6 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             IconButton(
                                 onClick = { openEdit(row) },
-                                enabled = canMutate,
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
@@ -385,7 +384,6 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                                         deleteTx = row
                                     }
                                 },
-                                enabled = canMutate,
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
