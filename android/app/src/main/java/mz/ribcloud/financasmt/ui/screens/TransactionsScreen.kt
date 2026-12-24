@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -263,47 +264,50 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                             fontSize = 12.sp
                         )
                     } else {
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            wallets.forEach { wallet ->
-                                Column(
-                                    modifier = Modifier
-                                        .width(170.dp)
-                                        .background(SurfaceVariantDark, RoundedCornerShape(12.dp))
-                                        .padding(12.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val walletCardWidth = ((maxWidth - 10.dp) / 2).coerceAtLeast(140.dp)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                wallets.forEach { wallet ->
+                                    Column(
+                                        modifier = Modifier
+                                            .width(walletCardWidth)
+                                            .background(SurfaceVariantDark, RoundedCornerShape(12.dp))
+                                            .padding(12.dp)
                                     ) {
-                                        Text(
-                                            wallet.name,
-                                            color = TextPrimaryColor,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
-                                        if (isAdmin) {
-                                            IconButton(
-                                                onClick = { deleteWallet = wallet },
-                                                modifier = Modifier.width(28.dp)
-                                            ) {
-                                                Icon(Icons.Default.Delete, contentDescription = "Apagar carteira", tint = TextMutedColor)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                wallet.name,
+                                                color = TextPrimaryColor,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1
+                                            )
+                                            if (isAdmin) {
+                                                IconButton(
+                                                    onClick = { deleteWallet = wallet },
+                                                    modifier = Modifier.width(28.dp)
+                                                ) {
+                                                    Icon(Icons.Default.Delete, contentDescription = "Apagar carteira", tint = TextMutedColor)
+                                                }
                                             }
                                         }
+                                        Text(money(wallet.currentBalance), color = InfoBlue, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        Spacer(Modifier.height(8.dp))
+                                        PrimaryButton(
+                                            text = "Depositar",
+                                            onClick = { depositWallet = wallet; depositAmount = "" },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            color = SuccessButton,
+                                            contentColor = OnSuccessButton
+                                        )
                                     }
-                                    Text(money(wallet.currentBalance), color = InfoBlue, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                    Spacer(Modifier.height(8.dp))
-                                    PrimaryButton(
-                                        text = "Depositar",
-                                        onClick = { depositWallet = wallet; depositAmount = "" },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        color = SuccessButton,
-                                        contentColor = OnSuccessButton
-                                    )
                                 }
                             }
                         }
