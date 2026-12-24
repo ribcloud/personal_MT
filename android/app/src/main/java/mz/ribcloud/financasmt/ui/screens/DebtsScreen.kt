@@ -141,7 +141,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
         due = dateInput(debt.dueDateMillis)
         completed = debt.isCompleted
         direction = debtDirection(debt)
-        walletId = debt.walletId ?: wallets.firstOrNull()?.id ?: ""
+        walletId = debt.walletId ?: ""
         formError = null
         showDialog = true
     }
@@ -322,7 +322,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
     if (showDialog) {
         val totalValue = total.replace(',', '.').toDoubleOrNull() ?: 0.0
         val selectedWallet = wallets.find { it.id == walletId }
-        val walletRequiredOk = direction == "owed" || (walletId.isNotBlank() && selectedWallet != null)
+        val walletRequiredOk = direction == "owed" || (if (walletId.isBlank()) editingId != null else selectedWallet != null)
         FormDialog(
             title = if (editingId == null) "Nova Dívida" else "Editar Dívida",
             onDismiss = { showDialog = false },
@@ -345,7 +345,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
                                 dueMillis,
                                 uid,
                                 direction,
-                                if (direction == "owe") walletId else null
+                                if (direction == "owe") walletId.ifBlank { null } else null
                             )
                             showDialog = false
                         } catch (e: Exception) {
@@ -370,7 +370,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
                                 dueMillis,
                                 finalCompleted,
                                 uid,
-                                if (direction == "owe") walletId else null
+                                if (direction == "owe") walletId.ifBlank { null } else null
                             )
                             showDialog = false
                         } catch (e: Exception) {

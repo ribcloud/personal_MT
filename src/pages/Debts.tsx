@@ -81,10 +81,6 @@ export default function Debts() {
       const existing = debts.find((d) => d.id === editingId);
       const existingDirection: DebtDirection = existing?.direction === 'owed' ? 'owed' : 'owe';
       const paidValue = existingDirection === 'owed' ? existing?.paidAmount ?? 0 : parseFloat(paidAmount) || 0;
-      if (existingDirection === 'owe' && !walletId) {
-        setFormError('Escolha a carteira ligada à dívida.');
-        return;
-      }
       await updateDebt(currentUser.uid, editingId, {
         title,
         totalAmount: totalValue,
@@ -439,7 +435,7 @@ export default function Debts() {
                     value={walletId}
                     onChange={e => setWalletId(e.target.value)}
                     className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-accent transition-colors"
-                    required
+                    required={editingId === null}
                   >
                     <option value="">Selecione uma carteira</option>
                     {wallets.map((w) => (
