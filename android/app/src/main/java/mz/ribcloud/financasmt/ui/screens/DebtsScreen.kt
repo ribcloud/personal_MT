@@ -294,7 +294,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -303,11 +303,12 @@ fun DebtsScreen(viewModel: AppViewModel) {
                             } else {
                                 "${if (receivable) "Falta receber" else "Faltam pagar"} ${money(debt.totalAmount - debt.paidAmount)}"
                             },
+                            modifier = Modifier.weight(1f),
                             color = if (debt.isCompleted) SuccessGreen else WarningYellow,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
-                        Row {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (!debt.isCompleted) {
                                 PrimaryButton(
                                     if (receivable) "Receber" else "Pagar",
