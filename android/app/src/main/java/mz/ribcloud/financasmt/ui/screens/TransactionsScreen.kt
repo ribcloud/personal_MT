@@ -337,7 +337,9 @@ fun TransactionsScreen(viewModel: AppViewModel) {
         }
 
         if (rows.isEmpty()) {
-            item { EmptyState("Nenhum registo encontrado.") }
+            val kindLabel = if (tab == "expenses") "gastos" else "ganhos"
+            val actionLabel = if (tab == "expenses") "Novo Gasto" else "Novo Ganho"
+            item { EmptyState("Ainda não há $kindLabel registados. Toque em \"$actionLabel\" para adicionar o primeiro.") }
         }
 
         items(rows, key = { it.id }) { row ->
