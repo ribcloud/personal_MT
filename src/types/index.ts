@@ -1,3 +1,5 @@
+export type DebtDirection = 'owe' | 'owed';
+
 export interface Debt {
   id: string;
   title: string;
@@ -6,6 +8,10 @@ export interface Debt {
   dueDateMillis: number;
   isCompleted: boolean;
   profileId: string | null;
+  /** 'owe' = eu devo; 'owed' = devem-me. Omitido em dívidas antigas => 'owe'. */
+  direction?: DebtDirection;
+  /** Carteira ligada (para 'owe': onde o valor entrou). */
+  walletId?: string | null;
   isDeleted: boolean;
   updatedAt: number;
   source?: 'web' | 'android';

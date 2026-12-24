@@ -632,6 +632,7 @@ function matchOrigin(op: DataOp, kind: 'expense' | 'income', entityId: string): 
   }
   if (op.type === 'income.create') return payload.entity?.id === entityId;
   if (op.type === 'transfer') return payload.income?.id === entityId;
+  if (op.type === 'debt.amortize') return payload.expenseId === entityId;
   return false;
 }
 

@@ -56,7 +56,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const totalIncome = incomes.reduce((sum, item) => sum + item.amount, 0);
   const totalExpense = expenses.reduce((sum, item) => sum + item.amount, 0);
   const balance = totalIncome - totalExpense;
-  const totalDebt = debts.filter(d => !d.isCompleted).reduce((sum, d) => sum + (d.totalAmount - d.paidAmount), 0);
+  const totalDebt = debts.filter(d => !d.isCompleted && d.direction !== 'owed').reduce((sum, d) => sum + (d.totalAmount - d.paidAmount), 0);
 
   const handleLogout = () => {
     signOut(auth);
@@ -110,9 +110,10 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       ]),
       [],
       ["Dívidas"],
-      ["Título", "Total (MT)", "Pago (MT)", "Em falta (MT)", "Vencimento", "Estado"],
+      ["Título", "Tipo", "Total (MT)", "Pago (MT)", "Em falta (MT)", "Vencimento", "Estado"],
       ...debts.map((item) => [
         item.title,
+        item.direction === 'owed' ? 'Devem-me' : 'Eu devo',
         item.totalAmount.toFixed(2),
         item.paidAmount.toFixed(2),
         Math.max(0, item.totalAmount - item.paidAmount).toFixed(2),

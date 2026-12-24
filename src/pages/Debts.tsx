@@ -4,11 +4,12 @@ import { format } from 'date-fns';
 import { useAuth } from '../contexts/AuthContext';
 import { subscribeToList, createDebt, updateDebt, deleteDebt, amortizeDebt } from '../lib/api';
 import { Card, Button } from '../components/ui';
-import { Debt, Wallet } from '../types';
+import { Debt, Wallet, type DebtDirection } from '../types';
 
 export default function Debts() {
   const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
   const [profileFilter, setProfileFilter] = useState('all');
+  const [directionFilter, setDirectionFilter] = useState<'all' | DebtDirection>('all');
 
   const [debts, setDebts] = useState<Debt[]>([]);
   const [wallets, setWallets] = useState<Wallet[]>([]);
@@ -20,15 +21,26 @@ export default function Debts() {
   const [paidAmount, setPaidAmount] = useState('');
   const [dueDateString, setDueDateString] = useState('');
   const [isCompleted, setIsCompleted] = useState(false);
+  const [direction, setDirection] = useState<DebtDirection>('owe');
+  const [walletId, setWalletId] = useState('');
+  const [formError, setFormError] = useState('');
 
   // Amortization modal state
   const [isAmortizeModalOpen, setIsAmortizeModalOpen] = useState(false);
   const [amortizeDebtId, setAmortizeDebtId] = useState<string | null>(null);
   const [amortizeAmount, setAmortizeAmount] = useState('');
-  const [amortizeSourceWalletId, setAmortizeSourceWalletId] = useState('');
+  const [amortizeWalletId, setAmortizeWalletId] = useState('');
+  const [amortizeError, setAmortizeError] = useState('');
   const profileMap = Object.fromEntries(profiles.map((p) => [p.id, p]));
-  const visibleDebts = debts.filter((d) => profileFilter === 'all' || d.profileId === profileFilter);
+  const walletMap = Object.fromEntries(wallets.map((w) => [w.id, w]));
+  const visibleDebts = debts.filter(
+    (d) =>
+      (profileFilter === 'all' || d.profileId === profileFilter) &&
+      (directionFilter === 'all' || (d.direction === 'owed' ? 'owed' : 'owe') === directionFilter)
+  );
   const filterProfiles = profiles.filter((p) => allowedActorProfileIds.includes(p.id));
+  const amortizeTarget = amortizeDebtId ? debts.find((d) => d.id === amortizeDebtId) : undefined;
+  const amortizeReceivable = amortizeTarget?.direction === 'owed';
 
   useEffect(() => {
     if (!currentUser) return;
@@ -40,23 +52,66 @@ export default function Debts() {
     };
   }, [currentUser]);
 
+  const openNewModal = () => {
+    setEditingId(null);
+    setTitle('');
+    setTotalAmount('');
+    setPaidAmount('');
+    setDueDateString('');
+    setIsCompleted(false);
+    setDirection('owe');
+    setWalletId(wallets[0]?.id ?? '');
+    setFormError('');
+    setIsModalOpen(true);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) return;
+    setFormError('');
 
-    const payload = {
-      title,
-      totalAmount: parseFloat(totalAmount),
-      paidAmount: parseFloat(paidAmount) || 0,
-      dueDateMillis: new Date(dueDateString).getTime(),
-      isCompleted: isCompleted || (parseFloat(paidAmount) >= parseFloat(totalAmount)),
-      profileId: activeProfile?.id || null,
-    };
+    const totalValue = parseFloat(totalAmount);
+    if (isNaN(totalValue) || totalValue <= 0) {
+      setFormError('Indique um valor total válido.');
+      return;
+    }
+    const dueMillis = new Date(dueDateString).getTime();
 
     if (editingId !== null) {
-      await updateDebt(currentUser.uid, editingId, payload);
+      const existing = debts.find((d) => d.id === editingId);
+      const existingDirection: DebtDirection = existing?.direction === 'owed' ? 'owed' : 'owe';
+      const paidValue = existingDirection === 'owed' ? existing?.paidAmount ?? 0 : parseFloat(paidAmount) || 0;
+      if (existingDirection === 'owe' && !walletId) {
+        setFormError('Escolha a carteira ligada à dívida.');
+        return;
+      }
+      await updateDebt(currentUser.uid, editingId, {
+        title,
+        totalAmount: totalValue,
+        paidAmount: paidValue,
+        dueDateMillis: dueMillis,
+        isCompleted:
+          existingDirection === 'owed'
+            ? existing?.isCompleted || paidValue >= totalValue
+            : isCompleted || paidValue >= totalValue,
+        walletId: existingDirection === 'owe' ? walletId || null : null,
+      });
     } else {
-      await createDebt(currentUser.uid, payload);
+      const paidValue = direction === 'owed' ? 0 : parseFloat(paidAmount) || 0;
+      if (direction === 'owe' && !walletId) {
+        setFormError('Escolha a carteira que recebe o valor da dívida.');
+        return;
+      }
+      await createDebt(currentUser.uid, {
+        title,
+        totalAmount: totalValue,
+        paidAmount: paidValue,
+        dueDateMillis: dueMillis,
+        isCompleted: direction === 'owed' ? false : paidValue >= totalValue,
+        profileId: activeProfile?.id || null,
+        direction,
+        walletId: direction === 'owe' ? walletId : null,
+      });
     }
     closeModal();
   };
@@ -78,38 +133,53 @@ export default function Debts() {
     setPaidAmount(t.paidAmount.toString());
     setDueDateString(format(new Date(t.dueDateMillis), 'yyyy-MM-dd'));
     setIsCompleted(t.isCompleted);
+    setDirection(t.direction === 'owed' ? 'owed' : 'owe');
+    setWalletId(t.walletId || '');
+    setFormError('');
     setIsModalOpen(true);
   };
 
   const openAmortizeModal = (d: Debt) => {
     setAmortizeDebtId(d.id);
     setAmortizeAmount('');
-    setAmortizeSourceWalletId('');
+    const dDirection: DebtDirection = d.direction === 'owed' ? 'owed' : 'owe';
+    setAmortizeWalletId(dDirection === 'owe' ? d.walletId || '' : '');
+    setAmortizeError('');
     setIsAmortizeModalOpen(true);
   };
 
   const handleAmortizeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentUser || !amortizeDebtId) return;
-
-    const d = debts.find(x => x.id === amortizeDebtId);
-    if (!d) return;
+    if (!currentUser || !amortizeTarget) return;
+    setAmortizeError('');
 
     const parsedAmount = parseFloat(amortizeAmount.replace(',', '.'));
-    if (isNaN(parsedAmount) || parsedAmount <= 0) return;
-
-    const sourceWallet = amortizeSourceWalletId
-      ? wallets.find(x => x.id === amortizeSourceWalletId)
-      : undefined;
-    if (sourceWallet && sourceWallet.currentBalance < parsedAmount) {
-      alert("Aviso: A carteira não tem saldo suficiente para esta amortização. Ficará com saldo negativo.");
+    if (isNaN(parsedAmount) || parsedAmount <= 0) {
+      setAmortizeError('Indique um valor válido.');
+      return;
+    }
+    if (!amortizeWalletId) {
+      setAmortizeError(
+        amortizeReceivable
+          ? 'Indique a carteira onde o dinheiro vai entrar.'
+          : 'Indique a carteira de onde o dinheiro vai sair.'
+      );
+      return;
+    }
+    const wallet = wallets.find((x) => x.id === amortizeWalletId);
+    if (!wallet) {
+      setAmortizeError('Carteira não encontrada.');
+      return;
+    }
+    if (!amortizeReceivable && wallet.currentBalance < parsedAmount) {
+      alert('Aviso: A carteira não tem saldo suficiente para este pagamento. Ficará com saldo negativo.');
     }
 
     await amortizeDebt(currentUser.uid, {
-      debtId: d.id,
-      debtTitle: d.title,
+      debtId: amortizeTarget.id,
+      debtTitle: amortizeTarget.title,
       amount: parsedAmount,
-      walletId: sourceWallet ? sourceWallet.id : null,
+      walletId: wallet.id,
       profileId: activeProfile?.id || null,
       timestamp: Date.now(),
     });
@@ -126,13 +196,31 @@ export default function Debts() {
     setPaidAmount('');
     setDueDateString('');
     setIsCompleted(false);
+    setDirection('owe');
+    setWalletId('');
+    setFormError('');
+  };
+
+  const renderDirectionBadge = (d: Debt) => {
+    const receivable = d.direction === 'owed';
+    return (
+      <span
+        className={`text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-full border font-bold ${
+          receivable
+            ? 'bg-info/10 text-info-text border-info/30'
+            : 'bg-expense/10 text-expense border-expense/30'
+        }`}
+      >
+        {receivable ? 'Devem-me' : 'Eu devo'}
+      </span>
+    );
   };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h1 className="text-2xl font-display font-bold text-text-primary">Gestão de Dívidas</h1>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <select
             value={profileFilter}
             onChange={(e) => setProfileFilter(e.target.value)}
@@ -146,72 +234,105 @@ export default function Debts() {
               </option>
             ))}
           </select>
-          <Button onClick={() => setIsModalOpen(true)}>
+          <Button onClick={openNewModal}>
             <Plus className="w-5 h-5 mr-2" />
             Nova Dívida
           </Button>
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        {([
+          ['all', 'Todas'],
+          ['owe', 'Eu devo'],
+          ['owed', 'Devem-me'],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setDirectionFilter(value)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+              directionFilter === value
+                ? 'bg-primary text-white border-primary'
+                : 'bg-surface text-text-muted border-border-subtle hover:text-text-primary'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {visibleDebts.map((d) => (
-          <Card key={d.id} className={`p-6 flex flex-col ${d.isCompleted ? 'opacity-60 border-success/30' : 'border-border-subtle hover:border-accent/50'} transition-all`}>
-            <div className="flex justify-between items-start mb-4">
-              <div>
-                <h3 className={`font-semibold text-lg ${d.isCompleted ? 'line-through text-text-muted' : 'text-text-primary'}`}>{d.title}</h3>
-                <p className="text-xs text-text-muted mt-1">
-                  Vencimento: {format(new Date(d.dueDateMillis), 'dd/MM/yyyy')} · {profileMap[d.profileId || '']?.name || 'Sem perfil'}
-                </p>
-              </div>
-              <button 
-                onClick={() => toggleComplete(d)} 
-                className={`p-1 rounded-full transition-colors ${d.isCompleted ? 'text-success-text' : 'text-text-muted hover:text-success-text'}`}
-                title={d.isCompleted ? "Marcar como pendente" : "Marcar como concluída"}
-              >
-                {d.isCompleted ? <CheckCircle className="w-6 h-6" /> : <Circle className="w-6 h-6" />}
-              </button>
-            </div>
-
-            <div className="mt-auto space-y-3">
-              <div className="flex justify-between text-sm">
-                <span className="text-text-muted">Progresso</span>
-                <span className="font-semibold text-text-primary">
-                  MT {d.paidAmount.toLocaleString('pt-PT', { minimumFractionDigits: 2 })} / MT {d.totalAmount.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}
-                </span>
-              </div>
-              
-              <div className="h-2 w-full bg-surface-variant rounded-full overflow-hidden">
-                <div 
-                  className={`h-full transition-all duration-500 ${d.isCompleted ? 'bg-success' : 'bg-primary'}`}
-                  style={{ width: `${Math.min(100, Math.max(0, (d.paidAmount / d.totalAmount) * 100))}%` }}
-                />
-              </div>
-
-              <div className="flex justify-between items-center pt-3 border-t border-border-subtle mt-4">
-                <span className={`text-sm font-medium ${d.isCompleted ? 'text-success-text' : 'text-error-text'}`}>
-                  {d.isCompleted ? 'Concluída' : `MT ${(d.totalAmount - d.paidAmount).toLocaleString('pt-PT', { minimumFractionDigits: 2 })} pendentes`}
-                </span>
-                <div className="flex items-center gap-2">
-                  {!d.isCompleted && (
-                    <button
-                      onClick={() => openAmortizeModal(d)}
-                      className="text-xs bg-primary/20 hover:bg-primary/30 text-text-primary font-medium px-2.5 py-1.5 rounded-lg transition-colors"
-                      title="Amortizar Dívida"
-                    >
-                      Amortizar
-                    </button>
+        {visibleDebts.map((d) => {
+          const receivable = d.direction === 'owed';
+          const linkedWallet = d.walletId ? walletMap[d.walletId] : undefined;
+          return (
+            <Card key={d.id} className={`p-6 flex flex-col ${d.isCompleted ? 'opacity-60 border-success/30' : 'border-border-subtle hover:border-accent/50'} transition-all`}>
+              <div className="flex justify-between items-start mb-4 gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <h3 className={`font-semibold text-lg ${d.isCompleted ? 'line-through text-text-muted' : 'text-text-primary'}`}>{d.title}</h3>
+                    {renderDirectionBadge(d)}
+                  </div>
+                  <p className="text-xs text-text-muted mt-1">
+                    Vencimento: {format(new Date(d.dueDateMillis), 'dd/MM/yyyy')} · {profileMap[d.profileId || '']?.name || 'Sem perfil'}
+                  </p>
+                  {!receivable && linkedWallet && (
+                    <p className="text-xs text-text-muted mt-0.5">Carteira: {linkedWallet.name}</p>
                   )}
-                  <button onClick={() => openEditModal(d)} className="p-1.5 text-text-muted hover:text-accent transition-colors" title="Editar">
-                    <Edit2 className="w-4 h-4" />
-                  </button>
-                  <button onClick={() => handleDelete(d.id)} className="p-1.5 text-text-muted hover:text-error-text transition-colors" title="Apagar">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                </div>
+                <button 
+                  onClick={() => toggleComplete(d)} 
+                  className={`p-1 rounded-full transition-colors shrink-0 ${d.isCompleted ? 'text-success-text' : 'text-text-muted hover:text-success-text'}`}
+                  title={d.isCompleted ? "Marcar como pendente" : "Marcar como concluída"}
+                >
+                  {d.isCompleted ? <CheckCircle className="w-6 h-6" /> : <Circle className="w-6 h-6" />}
+                </button>
+              </div>
+
+              <div className="mt-auto space-y-3">
+                <div className="flex justify-between text-sm">
+                  <span className="text-text-muted">{receivable ? 'Recebido' : 'Pago'}</span>
+                  <span className="font-semibold text-text-primary">
+                    MT {d.paidAmount.toLocaleString('pt-PT', { minimumFractionDigits: 2 })} / MT {d.totalAmount.toLocaleString('pt-PT', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                
+                <div className="h-2 w-full bg-surface-variant rounded-full overflow-hidden">
+                  <div 
+                    className={`h-full transition-all duration-500 ${d.isCompleted ? 'bg-success' : receivable ? 'bg-info' : 'bg-primary'}`}
+                    style={{ width: `${Math.min(100, Math.max(0, (d.paidAmount / d.totalAmount) * 100))}%` }}
+                  />
+                </div>
+
+                <div className="flex justify-between items-center pt-3 border-t border-border-subtle mt-4 gap-2">
+                  <span className={`text-sm font-medium ${d.isCompleted ? 'text-success-text' : 'text-error-text'}`}>
+                    {d.isCompleted
+                      ? receivable ? 'Recebida' : 'Concluída'
+                      : `${receivable ? 'Falta receber' : 'Faltam pagar'} MT ${(d.totalAmount - d.paidAmount).toLocaleString('pt-PT', { minimumFractionDigits: 2 })}`}
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {!d.isCompleted && (
+                      <button
+                        onClick={() => openAmortizeModal(d)}
+                        className="text-xs bg-primary/20 hover:bg-primary/30 text-text-primary font-medium px-2.5 py-1.5 rounded-lg transition-colors"
+                        title={receivable ? 'Receber Pagamento' : 'Pagar Dívida'}
+                      >
+                        {receivable ? 'Receber' : 'Pagar'}
+                      </button>
+                    )}
+                    <button onClick={() => openEditModal(d)} className="p-1.5 text-text-muted hover:text-accent transition-colors" title="Editar">
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                    <button onClick={() => handleDelete(d.id)} className="p-1.5 text-text-muted hover:text-error-text transition-colors" title="Apagar">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          </Card>
-        ))}
+            </Card>
+          );
+        })}
 
         {visibleDebts.length === 0 && (
           <div className="col-span-full py-12 text-center text-text-muted">
@@ -223,11 +344,46 @@ export default function Debts() {
 
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <Card className="w-full max-w-md p-6 shadow-2xl">
+          <Card className="w-full max-w-md p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-xl font-display font-semibold mb-6">
               {editingId !== null ? 'Editar Dívida' : 'Nova Dívida'}
             </h2>
             <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary">Tipo de dívida</label>
+                {editingId === null ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    {([
+                      ['owe', 'Eu devo'],
+                      ['owed', 'Devem-me'],
+                    ] as const).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => {
+                          setDirection(value);
+                          setFormError('');
+                          if (value === 'owed') setPaidAmount('');
+                        }}
+                        className={`px-3 py-2.5 rounded-lg text-sm font-semibold border transition-colors ${
+                          direction === value
+                            ? value === 'owed'
+                              ? 'bg-info text-white border-info'
+                              : 'bg-primary text-white border-primary'
+                            : 'bg-surface-variant text-text-muted border-border-subtle hover:text-text-primary'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    {renderDirectionBadge({ ...debts.find((d) => d.id === editingId)!, direction })}
+                    <span className="text-xs text-text-muted">O tipo não pode ser alterado depois de criado.</span>
+                  </div>
+                )}
+              </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-secondary">Título</label>
                 <input 
@@ -235,7 +391,7 @@ export default function Debts() {
                   value={title}
                   onChange={e => setTitle(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
-                  placeholder="Ex: Empréstimo Carro"
+                  placeholder={direction === 'owed' ? 'Ex: Empréstimo ao João' : 'Ex: Empréstimo Carro'}
                   required
                 />
               </div>
@@ -253,20 +409,57 @@ export default function Debts() {
                     required
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-text-secondary">Já Pago (MT)</label>
-                  <input 
-                    type="number" 
-                    step="0.01"
-                    min="0"
-                    max={totalAmount || "undefined"}
-                    value={paidAmount}
-                    onChange={e => setPaidAmount(e.target.value)}
-                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
-                    placeholder="0.00"
-                  />
-                </div>
+                {direction === 'owe' ? (
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium text-text-secondary">Já Pago (MT)</label>
+                    <input 
+                      type="number" 
+                      step="0.01"
+                      min="0"
+                      max={totalAmount || "undefined"}
+                      value={paidAmount}
+                      onChange={e => setPaidAmount(e.target.value)}
+                      className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
+                      placeholder="0.00"
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium text-text-secondary">Já Recebido (MT)</label>
+                    <div className="w-full bg-surface-variant/60 border border-border-subtle rounded-lg px-4 py-2.5 text-sm text-text-muted">
+                      {editingId !== null ? `MT ${(debts.find((d) => d.id === editingId)?.paidAmount ?? 0).toLocaleString('pt-PT', { minimumFractionDigits: 2 })}` : 'Use "Receber" após criar'}
+                    </div>
+                  </div>
+                )}
               </div>
+              {direction === 'owe' ? (
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-text-secondary">Carteira que recebe o valor</label>
+                  <select
+                    value={walletId}
+                    onChange={e => setWalletId(e.target.value)}
+                    className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-accent transition-colors"
+                    required
+                  >
+                    <option value="">Selecione uma carteira</option>
+                    {wallets.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name} (Saldo: MT {w.currentBalance.toLocaleString('pt-PT', { minimumFractionDigits: 2 })})
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-text-muted">
+                    O valor em dívida é automaticamente creditado nesta carteira; os pagamentos são deduzidos da carteira escolhida ao pagar.
+                  </p>
+                  {wallets.length === 0 && (
+                    <p className="text-xs text-warning-text">Crie primeiro uma carteira em Giro de Caixa.</p>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs text-text-muted rounded-lg border border-info/20 bg-info/5 p-3">
+                  Quando te pagarem, usa o botão <strong>Receber</strong> e indica a carteira onde o dinheiro vai entrar.
+                </p>
+              )}
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-secondary">Data Limite</label>
                 <input 
@@ -290,28 +483,33 @@ export default function Debts() {
                   </label>
                 </div>
               )}
+              {formError && <p className="text-sm text-error-text">{formError}</p>}
               <div className="flex justify-end gap-3 pt-4">
                 <Button type="button" variant="secondary" onClick={closeModal}>Cancelar</Button>
-                <Button type="submit">Guardar</Button>
+                <Button type="submit" disabled={direction === 'owe' && wallets.length === 0}>Guardar</Button>
               </div>
             </form>
           </Card>
         </div>
       )}
 
-      {/* Amortize / Deposit Modal */}
-      {isAmortizeModalOpen && (
+      {/* Amortize / Receive modal */}
+      {isAmortizeModalOpen && amortizeTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
-            <h2 className="text-xl font-display font-semibold mb-6">
-              Amortizar Dívida
+            <h2 className="text-xl font-display font-semibold mb-2">
+              {amortizeReceivable ? 'Receber Pagamento' : 'Pagar Dívida'}
             </h2>
+            <p className="text-sm text-text-muted mb-5">{amortizeTarget.title}</p>
             <form onSubmit={handleAmortizeSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-text-secondary">Valor a Amortizar (MT)</label>
+                <label className="text-sm font-medium text-text-secondary">
+                  {amortizeReceivable ? 'Valor a Receber (MT)' : 'Valor a Pagar (MT)'}
+                </label>
                 <input 
                   type="number" 
                   step="0.01"
+                  min="0.01"
                   value={amortizeAmount}
                   onChange={e => setAmortizeAmount(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
@@ -320,25 +518,40 @@ export default function Debts() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-text-secondary">Retirar da Carteira (Opcional)</label>
+                <label className="text-sm font-medium text-text-secondary">
+                  {amortizeReceivable ? 'Depositar na Carteira' : 'Retirar da Carteira'}
+                </label>
                 <select 
-                  value={amortizeSourceWalletId}
-                  onChange={e => setAmortizeSourceWalletId(e.target.value)}
+                  value={amortizeWalletId}
+                  onChange={e => {
+                    setAmortizeWalletId(e.target.value);
+                    setAmortizeError('');
+                  }}
                   className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-accent transition-colors"
+                  required
                 >
-                  <option value="">Nenhuma Carteira (Apenas atualizar dívida)</option>
+                  <option value="">Selecione uma carteira</option>
                   {wallets.map(w => (
                     <option key={w.id} value={w.id}>
                       {w.name} (Saldo: MT {w.currentBalance.toLocaleString('pt-PT', { minimumFractionDigits: 2 })})
                     </option>
                   ))}
                 </select>
-                <p className="text-xs text-text-muted">Se selecionar uma carteira, o valor será deduzido dela.</p>
+                <p className="text-xs text-text-muted">
+                  {amortizeReceivable
+                    ? 'O valor recebido será automaticamente adicionado a esta carteira.'
+                    : 'O valor pago será automaticamente deduzido desta carteira.'}
+                </p>
+                {wallets.length === 0 && (
+                  <p className="text-xs text-warning-text">Crie primeiro uma carteira em Giro de Caixa.</p>
+                )}
               </div>
-
+              {amortizeError && <p className="text-sm text-error-text">{amortizeError}</p>}
               <div className="flex justify-end gap-3 pt-4">
                 <Button type="button" variant="secondary" onClick={() => setIsAmortizeModalOpen(false)}>Cancelar</Button>
-                <Button type="submit">Confirmar Amortização</Button>
+                <Button type="submit" disabled={wallets.length === 0}>
+                  {amortizeReceivable ? 'Confirmar Recebimento' : 'Confirmar Pagamento'}
+                </Button>
               </div>
             </form>
           </Card>

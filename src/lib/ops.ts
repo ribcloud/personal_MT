@@ -191,6 +191,57 @@ function withActorProfile(raw: unknown, op: DataOp): unknown {
   return { ...raw, profileId: op.actorProfileId };
 }
 
+function debtDirectionOf(debt: Entity): 'owe' | 'owed' {
+  return debt.direction === 'owed' ? 'owed' : 'owe';
+}
+
+/** Efeito líquido na carteira ligada: 'owe' credita o valor ainda em dívida. */
+function debtWalletEffect(debt: Entity): { walletId: string | null; delta: number } {
+  const walletId = typeof debt.walletId === 'string' && debt.walletId ? debt.walletId : null;
+  if (!walletId || debtDirectionOf(debt) === 'owed') return { walletId: null, delta: 0 };
+  const total = Number(debt.totalAmount) || 0;
+  const paid = Number(debt.paidAmount) || 0;
+  return { walletId, delta: Math.max(0, total - paid) };
+}
+
+function updateDebtEntity(maps: Maps, payload: Record<string, any>, op: DataOp): void {
+  const id = payload.id;
+  if (typeof id !== 'string') return;
+  const old = maps.debts.get(id);
+  if (!old) return;
+  const rawPatch = isRecord(payload.patch) ? payload.patch : {};
+  const patch: Record<string, any> = {};
+  for (const [key, value] of Object.entries(rawPatch)) {
+    if (key === 'id' || key === 'profileId' || key === 'isDeleted' || key === 'isTransfer') continue;
+    patch[key] = value;
+  }
+  const next = normalizeEntity(
+    {
+      ...old,
+      ...patch,
+      id: old.id,
+      profileId: old.profileId ?? null,
+      isDeleted: old.isDeleted === true,
+      updatedAt: op.clientTs,
+      source: op.source ?? 'web',
+    },
+    op
+  );
+  if (!next) return;
+  next.direction = debtDirectionOf(next);
+  if (next.direction === 'owed') next.walletId = null;
+  else if (typeof next.walletId !== 'string' || !next.walletId) next.walletId = null;
+  const oldEffect = debtWalletEffect(old);
+  const newEffect = debtWalletEffect(next);
+  if (oldEffect.walletId && oldEffect.walletId === newEffect.walletId) {
+    adjustWallet(maps, oldEffect.walletId, newEffect.delta - oldEffect.delta);
+  } else {
+    if (oldEffect.walletId) adjustWallet(maps, oldEffect.walletId, -oldEffect.delta);
+    if (newEffect.walletId) adjustWallet(maps, newEffect.walletId, newEffect.delta);
+  }
+  maps.debts.set(id, next);
+}
+
 function createTx(
   maps: Maps,
   origins: TxOrigins,
@@ -360,20 +411,34 @@ function applyOp(maps: Maps, origins: TxOrigins, op: DataOp): void {
       createTx(maps, origins, 'income', withActorProfile(payload.income, op), op);
       return;
     }
-    case 'debt.create':
-      createEntity(maps, 'debts', withActorProfile(payload.debt, op), op);
+    case 'debt.create': {
+      const entity = normalizeEntity(withActorProfile(payload.debt, op), op);
+      if (!entity) return;
+      entity.direction = debtDirectionOf(entity);
+      if (entity.direction === 'owed') entity.walletId = null;
+      else if (typeof entity.walletId !== 'string' || !entity.walletId) entity.walletId = null;
+      maps.debts.set(entity.id, entity);
+      const effect = debtWalletEffect(entity);
+      if (effect.walletId) adjustWallet(maps, effect.walletId, effect.delta);
       return;
+    }
     case 'debt.update':
-      updateEntityGeneric(maps, 'debts', payload, op);
+      updateDebtEntity(maps, payload, op);
       return;
-    case 'debt.delete':
+    case 'debt.delete': {
+      const old = typeof payload.id === 'string' ? maps.debts.get(payload.id) : undefined;
+      if (!old) return;
+      const effect = debtWalletEffect(old);
+      if (effect.walletId) adjustWallet(maps, effect.walletId, -effect.delta);
       softDelete(maps, origins, 'debts', payload, op);
       return;
+    }
     case 'debt.amortize': {
       const amount = Number(payload.amount) || 0;
       const debtId = typeof payload.debtId === 'string' ? payload.debtId : '';
       if (amount <= 0 || !debtId) return;
       const debt = maps.debts.get(debtId);
+      const isReceivable = debt ? debtDirectionOf(debt) === 'owed' : payload.direction === 'owed';
       if (debt && !debt.isDeleted) {
         const paid = (Number(debt.paidAmount) || 0) + amount;
         const total = Number(debt.totalAmount) || 0;
@@ -387,27 +452,52 @@ function applyOp(maps: Maps, origins: TxOrigins, op: DataOp): void {
       }
       if (payload.walletId && typeof payload.expenseId === 'string' && payload.expenseId) {
         const title = typeof payload.title === 'string' ? payload.title : (debt?.title ?? '');
-        createTx(
-          maps,
-          origins,
-          'expense',
-          {
-            id: payload.expenseId,
-            description:
-              typeof payload.description === 'string'
-                ? payload.description
-                : `Amortização de Dívida: ${title}`,
-            amount,
-            category: 'Outros',
-            timestamp: typeof payload.timestamp === 'number' ? payload.timestamp : op.clientTs,
-            profileId: op.actorProfileId ?? payload.profileId ?? null,
-            walletId: payload.walletId,
-            isDeleted: false,
-            updatedAt: op.clientTs,
-            source: op.source ?? 'web',
-          },
-          op
-        );
+        const timestamp = typeof payload.timestamp === 'number' ? payload.timestamp : op.clientTs;
+        if (isReceivable) {
+          createTx(
+            maps,
+            origins,
+            'income',
+            {
+              id: payload.expenseId,
+              description:
+                typeof payload.description === 'string'
+                  ? payload.description
+                  : `Recebimento de Dívida: ${title}`,
+              amount,
+              category: 'Outros',
+              timestamp,
+              profileId: op.actorProfileId ?? payload.profileId ?? null,
+              walletId: payload.walletId,
+              isDeleted: false,
+              updatedAt: op.clientTs,
+              source: op.source ?? 'web',
+            },
+            op
+          );
+        } else {
+          createTx(
+            maps,
+            origins,
+            'expense',
+            {
+              id: payload.expenseId,
+              description:
+                typeof payload.description === 'string'
+                  ? payload.description
+                  : `Amortização de Dívida: ${title}`,
+              amount,
+              category: 'Outros',
+              timestamp,
+              profileId: op.actorProfileId ?? payload.profileId ?? null,
+              walletId: payload.walletId,
+              isDeleted: false,
+              updatedAt: op.clientTs,
+              source: op.source ?? 'web',
+            },
+            op
+          );
+        }
       }
       return;
     }

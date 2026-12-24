@@ -224,21 +224,35 @@ export interface DebtInput {
   dueDateMillis: number;
   isCompleted?: boolean;
   profileId: string | null;
+  direction?: 'owe' | 'owed';
+  walletId?: string | null;
 }
 
 export type DebtPatch = Partial<
-  Pick<Debt, 'title' | 'totalAmount' | 'paidAmount' | 'dueDateMillis' | 'isCompleted' | 'profileId'>
+  Pick<
+    Debt,
+    'title' | 'totalAmount' | 'paidAmount' | 'dueDateMillis' | 'isCompleted' | 'profileId' | 'direction' | 'walletId'
+  >
 >;
 
 export async function createDebt(uid: string, input: DebtInput): Promise<DataOp> {
+  const direction = input.direction === 'owed' ? 'owed' : 'owe';
+  const paid = direction === 'owed' ? 0 : Number(input.paidAmount) || 0;
+  const walletId = direction === 'owe' ? input.walletId || null : null;
+  if (direction === 'owe' && !walletId) {
+    throw new Error('Escolha a carteira que recebe o valor da dívida.');
+  }
+  const total = Number(input.totalAmount) || 0;
   const debt: Debt = {
     id: input.id ?? generateUUID(),
     title: input.title,
-    totalAmount: Number(input.totalAmount) || 0,
-    paidAmount: Number(input.paidAmount) || 0,
+    totalAmount: total,
+    paidAmount: paid,
     dueDateMillis: input.dueDateMillis,
-    isCompleted: input.isCompleted ?? (Number(input.paidAmount) || 0) >= (Number(input.totalAmount) || 0),
+    isCompleted: input.isCompleted ?? paid >= total,
     profileId: sessionProfileId(uid),
+    direction,
+    walletId,
     isDeleted: false,
     updatedAt: now(),
     source: WEB_SOURCE,

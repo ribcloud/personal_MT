@@ -212,7 +212,7 @@ export default function Dashboard() {
   const calculatedExpense = monthExpenses.reduce((sum, item) => sum + item.amount, 0);
   const previousIncome = previousMonthIncomes.reduce((sum, item) => sum + item.amount, 0);
   const previousExpense = previousMonthExpenses.reduce((sum, item) => sum + item.amount, 0);
-  const calculatedDebt = debts.filter(d => !d.isCompleted).reduce((sum, d) => sum + (d.totalAmount - d.paidAmount), 0);
+  const calculatedDebt = debts.filter(d => !d.isCompleted && d.direction !== 'owed').reduce((sum, d) => sum + (d.totalAmount - d.paidAmount), 0);
 
   const totalIncome = calculatedIncome;
   const totalExpense = calculatedExpense;
@@ -228,7 +228,7 @@ export default function Dashboard() {
   const incomeChange = percentChange(totalIncome, previousIncome);
   const expenseChange = percentChange(totalExpense, previousExpense);
   const balanceChange = percentChange(balance, previousBalance);
-  const activeDebtCount = debts.filter(d => !d.isCompleted).length;
+  const activeDebtCount = debts.filter(d => !d.isCompleted && d.direction !== 'owed').length;
 
   // Percentage positive status
   const relativeGainsPercentage = totalIncome > 0 ? ((balance / totalIncome) * 100).toFixed(1) : '0.0';
@@ -243,7 +243,7 @@ export default function Dashboard() {
       alerts.push({ title: "Bom trabalho!", desc: "A sua taxa de poupança está saudável e acima do pretendido.", time: "Recente", type: "info" });
     }
 
-    const urgentDebts = debts.filter(d => !d.isCompleted && (d.dueDateMillis - Date.now()) < 86400000 * 30);
+    const urgentDebts = debts.filter(d => !d.isCompleted && d.direction !== 'owed' && (d.dueDateMillis - Date.now()) < 86400000 * 30);
     if (urgentDebts.length > 0) {
       alerts.push({ title: "Vencimento em breve!", desc: `Você tem ${urgentDebts.length} dívida(s) próxima(s) do vencimento. Priorize o pagamento.`, time: "Recente", type: "warning" });
     }
@@ -1015,7 +1015,7 @@ export default function Dashboard() {
                   </button>
                 </div>
               ) : (
-                debts.filter(d => !d.isCompleted).map((d) => {
+                debts.filter(d => !d.isCompleted && d.direction !== 'owed').map((d) => {
                   const pct = Math.min(100, Math.round((d.paidAmount / d.totalAmount) * 100)) || 0;
                   const leftAmount = d.totalAmount - d.paidAmount;
                   const progressColor = pct >= 80 ? 'var(--color-success-text)' : pct >= 50 ? 'var(--color-warning-text)' : 'var(--color-expense)';

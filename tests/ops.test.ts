@@ -268,6 +268,95 @@ test('debt amortization updates the debt, wallet and injects the history expense
   assert.equal(state2.wallets[0].currentBalance, 300);
 });
 
+test('payable debt credits the linked wallet and adjusts on update/pay/delete', () => {
+  const base = baseline({ wallets: [wallet('w1', 'Conta', 500)] });
+  const create = op('device-a', 1, 'debt.create', {
+    debt: {
+      id: 'd-pay',
+      title: 'Empréstimo',
+      totalAmount: 1000,
+      paidAmount: 100,
+      dueDateMillis: 1_800_000_000_000,
+      isCompleted: false,
+      profileId: 'user-1',
+      direction: 'owe',
+      walletId: 'w1',
+      isDeleted: false,
+      updatedAt: 1,
+    },
+  });
+  let state = project([base, create]);
+  assert.equal(state.wallets[0].currentBalance, 1400); // 500 + (1000 - 100)
+  assert.equal(state.debts.find((d) => d.id === 'd-pay')?.direction, 'owe');
+  assert.equal(state.debts.find((d) => d.id === 'd-pay')?.walletId, 'w1');
+
+  const update = op('device-a', 2, 'debt.update', { id: 'd-pay', patch: { totalAmount: 1200 } });
+  state = project([base, create, update]);
+  assert.equal(state.wallets[0].currentBalance, 1600);
+
+  const pay = op('device-a', 3, 'debt.amortize', {
+    debtId: 'd-pay',
+    title: 'Empréstimo',
+    amount: 300,
+    walletId: 'w1',
+    expenseId: 'exp-pay',
+    profileId: 'user-1',
+  });
+  state = project([base, create, update, pay]);
+  assert.equal(state.wallets[0].currentBalance, 1300);
+  assert.equal(state.debts.find((d) => d.id === 'd-pay')?.paidAmount, 400);
+  assert.equal(state.expenses.find((e) => e.id === 'exp-pay')?.description, 'Amortização de Dívida: Empréstimo');
+  assert.equal(state.expenses.find((e) => e.id === 'exp-pay')?.walletId, 'w1');
+
+  const del = op('device-a', 4, 'debt.delete', { id: 'd-pay' });
+  state = project([base, create, update, pay, del]);
+  assert.equal(state.wallets[0].currentBalance, 500);
+  assert.equal(state.debts.find((d) => d.id === 'd-pay')?.isDeleted, true);
+});
+
+test('receivable debt credits the destination wallet when payment is received', () => {
+  const base = baseline({ wallets: [wallet('w1', 'Conta', 500), wallet('w2', 'Poupança', 100)] });
+  const create = op('device-a', 1, 'debt.create', {
+    debt: {
+      id: 'd-rec',
+      title: 'Empréstimo João',
+      totalAmount: 800,
+      paidAmount: 0,
+      dueDateMillis: 1_800_000_000_000,
+      isCompleted: false,
+      profileId: 'user-1',
+      direction: 'owed',
+      walletId: 'w1',
+      isDeleted: false,
+      updatedAt: 1,
+    },
+  });
+  let state = project([base, create]);
+  assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, 500);
+  assert.equal(state.wallets.find((w) => w.id === 'w2')?.currentBalance, 100);
+  assert.equal(state.debts.find((d) => d.id === 'd-rec')?.direction, 'owed');
+  assert.equal(state.debts.find((d) => d.id === 'd-rec')?.walletId, null);
+
+  const receive = op('device-a', 2, 'debt.amortize', {
+    debtId: 'd-rec',
+    title: 'Empréstimo João',
+    amount: 250,
+    walletId: 'w2',
+    expenseId: 'inc-rec',
+    profileId: 'user-1',
+    timestamp: 1_700_000_000_900,
+  });
+  state = project([base, create, receive]);
+  assert.equal(state.wallets.find((w) => w.id === 'w2')?.currentBalance, 350);
+  assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, 500);
+  assert.equal(state.debts.find((d) => d.id === 'd-rec')?.paidAmount, 250);
+  assert.equal(state.expenses.length, 0);
+  const received = state.incomes.find((i) => i.id === 'inc-rec');
+  assert.equal(received?.description, 'Recebimento de Dívida: Empréstimo João');
+  assert.equal(received?.amount, 250);
+  assert.equal(received?.walletId, 'w2');
+});
+
 test('goal deposit updates the goal, wallet and injects the history expense', () => {
   const base = baseline({ wallets: [wallet('w1', 'Conta', 400)] });
   const goal = op('device-a', 1, 'goal.create', {
