@@ -235,22 +235,23 @@ class OpsProjectionTest {
     }
 
     @Test
-    fun receivableDebtCreditsWalletWhenPaymentReceived() {
+    fun receivableMoneyDebtDebitsWalletOnCreateAndCreditsOnReceive() {
         val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Conta", 500.0), wallet("w2", "Poupança", 100.0))))
         val create = op(
             "device-a", 1, "debt.create", jsonObjectOf(
                 "debt" to jsonObjectOf(
                     "id" to "d-rec", "title" to "Empréstimo João", "totalAmount" to 800.0, "paidAmount" to 0.0,
                     "dueDateMillis" to 1_800_000_000_000L, "isCompleted" to false, "profileId" to "user-1",
-                    "direction" to "owed", "walletId" to "w1", "isDeleted" to false, "updatedAt" to 1L
+                    "direction" to "owed", "kind" to "money", "walletId" to "w1", "isDeleted" to false, "updatedAt" to 1L
                 )
             )
         )
         var state = project(listOf(base, create))
-        assertEquals(500.0, state.wallets.first { it.id == "w1" }.currentBalance, 0.001)
+        assertEquals(-300.0, state.wallets.first { it.id == "w1" }.currentBalance, 0.001)
         assertEquals(100.0, state.wallets.first { it.id == "w2" }.currentBalance, 0.001)
         assertEquals("owed", state.debts.first().direction)
-        assertEquals(null, state.debts.first().walletId)
+        assertEquals("money", state.debts.first().kind)
+        assertEquals("w1", state.debts.first().walletId)
 
         val receive = op(
             "device-a", 2, "debt.amortize", jsonObjectOf(
@@ -260,13 +261,128 @@ class OpsProjectionTest {
         )
         state = project(listOf(base, create, receive))
         assertEquals(350.0, state.wallets.first { it.id == "w2" }.currentBalance, 0.001)
-        assertEquals(500.0, state.wallets.first { it.id == "w1" }.currentBalance, 0.001)
+        assertEquals(-300.0, state.wallets.first { it.id == "w1" }.currentBalance, 0.001)
         assertEquals(250.0, state.debts.first().paidAmount, 0.001)
         assertEquals(0, state.expenses.size)
         val received = state.incomes.first { it.id == "inc-rec" }
         assertEquals("Recebimento de Dívida: Empréstimo João", received.description)
         assertEquals(250.0, received.amount, 0.001)
         assertEquals("w2", received.walletId)
+
+        val del = op("device-a", 3, "debt.delete", jsonObjectOf("id" to "d-rec"))
+        state = project(listOf(base, create, receive, del))
+        assertEquals(250.0, state.wallets.first { it.id == "w1" }.currentBalance, 0.001)
+        assertEquals(350.0, state.wallets.first { it.id == "w2" }.currentBalance, 0.001)
+    }
+
+    @Test
+    fun legacyReceivableDebtWithoutWalletKeepsWalletUntouched() {
+        val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Conta", 500.0))))
+        val create = op(
+            "device-a", 1, "debt.create", jsonObjectOf(
+                "debt" to jsonObjectOf(
+                    "id" to "d-legacy", "title" to "Antigo", "totalAmount" to 400.0, "paidAmount" to 0.0,
+                    "dueDateMillis" to 1_800_000_000_000L, "isCompleted" to false, "profileId" to "user-1",
+                    "direction" to "owed", "isDeleted" to false, "updatedAt" to 1L
+                )
+            )
+        )
+        var state = project(listOf(base, create))
+        assertEquals(500.0, state.wallets.first().currentBalance, 0.001)
+        assertEquals(null, state.debts.first().walletId)
+
+        val receive = op(
+            "device-a", 2, "debt.amortize", jsonObjectOf(
+                "debtId" to "d-legacy", "title" to "Antigo", "amount" to 100.0, "walletId" to "w1",
+                "expenseId" to "inc-legacy", "profileId" to "user-1"
+            )
+        )
+        state = project(listOf(base, create, receive))
+        assertEquals(600.0, state.wallets.first().currentBalance, 0.001)
+        assertEquals(100.0, state.debts.first().paidAmount, 0.001)
+    }
+
+    @Test
+    fun payableProductDebtDoesNotTouchWalletUntilPaid() {
+        val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Conta", 500.0), wallet("w2", "Poupança", 100.0))))
+        val create = op(
+            "device-a", 1, "debt.create", jsonObjectOf(
+                "debt" to jsonObjectOf(
+                    "id" to "d-prod", "title" to "Sacos de arroz", "totalAmount" to 600.0, "paidAmount" to 0.0,
+                    "dueDateMillis" to 1_800_000_000_000L, "isCompleted" to false, "profileId" to "user-1",
+                    "direction" to "owe", "kind" to "product", "walletId" to "w1", "isDeleted" to false, "updatedAt" to 1L
+                )
+            )
+        )
+        var state = project(listOf(base, create))
+        assertEquals(500.0, state.wallets.first { it.id == "w1" }.currentBalance, 0.001)
+        assertEquals(100.0, state.wallets.first { it.id == "w2" }.currentBalance, 0.001)
+        assertEquals("product", state.debts.first().kind)
+        assertEquals(null, state.debts.first().walletId)
+
+        val update = op("device-a", 2, "debt.update", jsonObjectOf("id" to "d-prod", "patch" to jsonObjectOf("totalAmount" to 700.0)))
+        state = project(listOf(base, create, update))
+        assertEquals(500.0, state.wallets.first { it.id == "w1" }.currentBalance, 0.001)
+
+        val pay = op(
+            "device-a", 3, "debt.amortize", jsonObjectOf(
+                "debtId" to "d-prod", "title" to "Sacos de arroz", "amount" to 200.0, "walletId" to "w2",
+                "expenseId" to "exp-prod", "profileId" to "user-1"
+            )
+        )
+        state = project(listOf(base, create, update, pay))
+        assertEquals(-100.0, state.wallets.first { it.id == "w2" }.currentBalance, 0.001)
+        assertEquals(500.0, state.wallets.first { it.id == "w1" }.currentBalance, 0.001)
+        assertEquals(200.0, state.debts.first().paidAmount, 0.001)
+        assertEquals("Amortização de Dívida: Sacos de arroz", state.expenses.first { it.id == "exp-prod" }.description)
+
+        val finish = op(
+            "device-a", 4, "debt.amortize", jsonObjectOf(
+                "debtId" to "d-prod", "title" to "Sacos de arroz", "amount" to 500.0, "walletId" to "w1",
+                "expenseId" to "exp-prod-2", "profileId" to "user-1"
+            )
+        )
+        state = project(listOf(base, create, update, pay, finish))
+        assertEquals(0.0, state.wallets.first { it.id == "w1" }.currentBalance, 0.001)
+        assertEquals(true, state.debts.first().isCompleted)
+
+        val del = op("device-a", 5, "debt.delete", jsonObjectOf("id" to "d-prod"))
+        state = project(listOf(base, create, update, pay, finish, del))
+        assertEquals(0.0, state.wallets.first { it.id == "w1" }.currentBalance, 0.001)
+        assertEquals(true, state.debts.none { it.id == "d-prod" })
+    }
+
+    @Test
+    fun receivableProductDebtCreditsWalletWhenReceived() {
+        val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Conta", 500.0))))
+        val create = op(
+            "device-a", 1, "debt.create", jsonObjectOf(
+                "debt" to jsonObjectOf(
+                    "id" to "d-prod-rec", "title" to "Produto vendido", "totalAmount" to 300.0, "paidAmount" to 0.0,
+                    "dueDateMillis" to 1_800_000_000_000L, "isCompleted" to false, "profileId" to "user-1",
+                    "direction" to "owed", "kind" to "product", "isDeleted" to false, "updatedAt" to 1L
+                )
+            )
+        )
+        var state = project(listOf(base, create))
+        assertEquals(500.0, state.wallets.first().currentBalance, 0.001)
+        assertEquals("product", state.debts.first().kind)
+        assertEquals(null, state.debts.first().walletId)
+
+        val receive = op(
+            "device-a", 2, "debt.amortize", jsonObjectOf(
+                "debtId" to "d-prod-rec", "title" to "Produto vendido", "amount" to 300.0, "walletId" to "w1",
+                "expenseId" to "inc-prod", "profileId" to "user-1"
+            )
+        )
+        state = project(listOf(base, create, receive))
+        assertEquals(800.0, state.wallets.first().currentBalance, 0.001)
+        assertEquals(true, state.debts.first().isCompleted)
+        assertEquals("Recebimento de Dívida: Produto vendido", state.incomes.first { it.id == "inc-prod" }.description)
+
+        val del = op("device-a", 3, "debt.delete", jsonObjectOf("id" to "d-prod-rec"))
+        state = project(listOf(base, create, receive, del))
+        assertEquals(800.0, state.wallets.first().currentBalance, 0.001)
     }
 
     @Test

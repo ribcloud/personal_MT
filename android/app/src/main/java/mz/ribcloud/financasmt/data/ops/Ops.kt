@@ -226,10 +226,14 @@ private fun adjustWallet(maps: EntityMaps, walletId: Any?, delta: Double) {
 private fun debtDirectionOf(debt: JSONObject): String =
     if (debt.str("direction") == "owed") "owed" else "owe"
 
+private fun debtKindOf(debt: JSONObject): String =
+    if (debt.str("kind") == "product") "product" else "money"
+
 private fun normalizeDebtFields(entity: JSONObject) {
-    val direction = debtDirectionOf(entity)
-    entity.put("direction", direction)
-    if (direction == "owed") {
+    val kind = debtKindOf(entity)
+    entity.put("direction", debtDirectionOf(entity))
+    entity.put("kind", kind)
+    if (kind == "product") {
         entity.put("walletId", JSONObject.NULL)
     } else {
         val walletId = entity.nstr("walletId")
@@ -239,10 +243,10 @@ private fun normalizeDebtFields(entity: JSONObject) {
 
 private fun debtWalletEffect(debt: JSONObject): Pair<String?, Double> {
     val walletId = debt.nstr("walletId")
-    if (walletId.isNullOrBlank() || debtDirectionOf(debt) == "owed") return null to 0.0
-    val total = debt.dbl("totalAmount")
-    val paid = debt.dbl("paidAmount")
-    return walletId to maxOf(0.0, total - paid)
+    if (walletId.isNullOrBlank() || debtKindOf(debt) == "product") return null to 0.0
+    val remaining = maxOf(0.0, debt.dbl("totalAmount") - debt.dbl("paidAmount"))
+    val delta = if (debtDirectionOf(debt) == "owed") -remaining else remaining
+    return walletId to delta
 }
 
 private fun applyDebtCreate(maps: EntityMaps, raw: Any?, op: DataOp) {

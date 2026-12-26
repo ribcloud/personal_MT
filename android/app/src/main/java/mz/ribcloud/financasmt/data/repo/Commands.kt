@@ -218,20 +218,27 @@ object Commands {
         dueDateMillis: Long,
         profileId: String?,
         direction: String = "owe",
-        walletId: String? = null
+        walletId: String? = null,
+        kind: String = "money"
     ) {
         val normalizedDirection = if (direction == "owed") "owed" else "owe"
-        val normalizedPaid = if (normalizedDirection == "owed") 0.0 else paidAmount
-        val normalizedWallet = if (normalizedDirection == "owe") walletId else null
+        val normalizedKind = if (kind == "product") "product" else "money"
+        val normalizedPaid = if (normalizedDirection == "owed" || normalizedKind == "product") 0.0 else paidAmount
+        val normalizedWallet = if (normalizedKind == "money") walletId else null
         val debt = jsonObjectOf(
             "id" to newId(),
             "title" to title,
             "totalAmount" to totalAmount,
             "paidAmount" to normalizedPaid,
             "dueDateMillis" to dueDateMillis,
-            "isCompleted" to (normalizedDirection == "owe" && normalizedPaid >= totalAmount),
+            "isCompleted" to (
+                normalizedKind == "money" &&
+                    normalizedDirection == "owe" &&
+                    normalizedPaid >= totalAmount
+                ),
             "profileId" to sessionProfileId(),
             "direction" to normalizedDirection,
+            "kind" to normalizedKind,
             "walletId" to normalizedWallet,
             "isDeleted" to false,
             "updatedAt" to now(),

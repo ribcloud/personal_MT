@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -90,6 +91,8 @@ private fun dateInput(millis: Long): String =
 
 private fun debtDirection(debt: Debt): String = if (debt.direction == "owed") "owed" else "owe"
 
+private fun debtKind(debt: Debt): String = if (debt.kind == "product") "product" else "money"
+
 @Composable
 fun DebtsScreen(viewModel: AppViewModel) {
     val projection by viewModel.projection.collectAsStateWithLifecycle()
@@ -112,6 +115,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
     var due by remember { mutableStateOf(dateInput(System.currentTimeMillis() + 30L * 86400000L)) }
     var completed by remember { mutableStateOf(false) }
     var direction by remember { mutableStateOf("owe") }
+    var kind by remember { mutableStateOf("money") }
     var walletId by remember { mutableStateOf("") }
     var formError by remember { mutableStateOf<String?>(null) }
 
@@ -132,6 +136,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
         due = dateInput(System.currentTimeMillis() + 30L * 86400000L)
         completed = false
         direction = "owe"
+        kind = "money"
         walletId = wallets.firstOrNull()?.id ?: ""
         formError = null
         showDialog = true
@@ -145,6 +150,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
         due = dateInput(debt.dueDateMillis)
         completed = debt.isCompleted
         direction = debtDirection(debt)
+        kind = debtKind(debt)
         walletId = debt.walletId ?: ""
         formError = null
         showDialog = true
@@ -153,7 +159,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
     fun openAmortize(debt: Debt) {
         amortizeDebt = debt
         amortizeAmount = ""
-        amortizeWallet = if (debtDirection(debt) == "owe") {
+        amortizeWallet = if (debtKind(debt) == "money") {
             wallets.find { it.id == debt.walletId }
         } else {
             null
@@ -241,6 +247,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
 
         items(debts, key = { it.id }) { debt ->
             val receivable = debtDirection(debt) == "owed"
+            val product = debtKind(debt) == "product"
             val progress = if (debt.totalAmount > 0) (debt.paidAmount / debt.totalAmount).toFloat() else 0f
             val linkedWallet = debt.walletId?.let { id -> wallets.find { it.id == id } }
             FinancasCard(Modifier.fillMaxWidth()) {
@@ -253,9 +260,12 @@ fun DebtsScreen(viewModel: AppViewModel) {
                             ) {
                                 Text(
                                     debt.title,
+                                    modifier = Modifier.weight(1f, fill = false),
                                     color = if (debt.isCompleted) TextMutedColor else TextPrimaryColor,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp
+                                    fontSize = 16.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Box(
                                     modifier = Modifier
@@ -272,24 +282,40 @@ fun DebtsScreen(viewModel: AppViewModel) {
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
+                                if (product) {
+                                    Box(
+                                        modifier = Modifier
+                                            .background(PrimaryPurple.copy(alpha = 0.15f), RoundedCornerShape(50))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            "Bem/Produto",
+                                            color = PrimaryPurple,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
                             Text(
                                 "Vencimento: ${formatDate(debt.dueDateMillis)} · ${profileLabel(session.profiles, debt.profileId)}",
                                 color = TextMutedColor,
                                 fontSize = 11.sp
                             )
-                            if (!receivable && linkedWallet != null) {
+                            if (linkedWallet != null) {
                                 Text("Carteira: ${linkedWallet.name}", color = TextMutedColor, fontSize = 11.sp)
                             }
                         }
-                        IconButton(onClick = {
-                            scope.launch { Commands.setDebtCompleted(debt.id, !debt.isCompleted) }
-                        }) {
-                            Icon(
-                                Icons.Default.CheckCircle,
-                                contentDescription = if (debt.isCompleted) "Reabrir dívida" else "Concluir dívida",
-                                tint = if (debt.isCompleted) SuccessGreen else TextMutedColor
-                            )
+                        if (!receivable && !product) {
+                            IconButton(onClick = {
+                                scope.launch { Commands.setDebtCompleted(debt.id, !debt.isCompleted) }
+                            }) {
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = if (debt.isCompleted) "Reabrir dívida" else "Concluir dívida",
+                                    tint = if (debt.isCompleted) SuccessGreen else TextMutedColor
+                                )
+                            }
                         }
                     }
                     Text(
@@ -341,7 +367,9 @@ fun DebtsScreen(viewModel: AppViewModel) {
     if (showDialog) {
         val totalValue = total.replace(',', '.').toDoubleOrNull() ?: 0.0
         val selectedWallet = wallets.find { it.id == walletId }
-        val walletRequiredOk = direction == "owed" || (if (walletId.isBlank()) editingId != null else selectedWallet != null)
+        val legacyWithoutWallet = editingId != null && editingDebt?.walletId == null
+        val walletRequiredOk = kind == "product" ||
+            (if (walletId.isBlank()) legacyWithoutWallet else selectedWallet != null)
         FormDialog(
             title = if (editingId == null) "Nova Dívida" else "Editar Dívida",
             onDismiss = { showDialog = false },
@@ -350,11 +378,16 @@ fun DebtsScreen(viewModel: AppViewModel) {
                 val paidValue = paid.replace(',', '.').toDoubleOrNull() ?: 0.0
                 val dueMillis = parseDate(due) ?: return@FormDialog
                 if (editingId == null) {
-                    if (direction == "owe" && !walletRequiredOk) {
-                        formError = "Escolha a carteira que recebe o valor da dívida."
+                    if (kind == "money" && !walletRequiredOk) {
+                        formError = if (direction == "owe") {
+                            "Escolha a carteira que recebe o valor da dívida."
+                        } else {
+                            "Escolha a carteira de onde sai o valor da dívida."
+                        }
                         return@FormDialog
                     }
-                    val finalPaid = if (direction == "owed") 0.0 else paidValue
+                    val finalPaid = if (direction == "owed" || kind == "product") 0.0 else paidValue
+                    val finalWallet = if (kind == "money") walletId.ifBlank { null } else null
                     scope.launch {
                         try {
                             Commands.createDebt(
@@ -364,7 +397,8 @@ fun DebtsScreen(viewModel: AppViewModel) {
                                 dueMillis,
                                 uid,
                                 direction,
-                                if (direction == "owe") walletId.ifBlank { null } else null
+                                finalWallet,
+                                kind
                             )
                             showDialog = false
                         } catch (e: Exception) {
@@ -373,12 +407,13 @@ fun DebtsScreen(viewModel: AppViewModel) {
                     }
                 } else {
                     val existing = editingDebt
-                    val finalPaid = if (direction == "owed") existing?.paidAmount ?: 0.0 else paidValue
-                    val finalCompleted = if (direction == "owed") {
-                        existing?.isCompleted == true || finalPaid >= totalValue
-                    } else {
-                        completed || finalPaid >= totalValue
+                    val finalPaid = if (direction == "owed" || kind == "product") existing?.paidAmount ?: 0.0 else paidValue
+                    val finalCompleted = when {
+                        kind == "product" -> finalPaid >= totalValue
+                        direction == "owed" -> existing?.isCompleted == true || finalPaid >= totalValue
+                        else -> completed || finalPaid >= totalValue
                     }
+                    val finalWallet = if (kind == "money") walletId.ifBlank { null } else null
                     scope.launch {
                         try {
                             Commands.updateDebt(
@@ -389,7 +424,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
                                 dueMillis,
                                 finalCompleted,
                                 uid,
-                                if (direction == "owe") walletId.ifBlank { null } else null
+                                finalWallet
                             )
                             showDialog = false
                         } catch (e: Exception) {
@@ -439,47 +474,127 @@ fun DebtsScreen(viewModel: AppViewModel) {
                 }
             } else {
                 Text(
-                    if (direction == "owed") "Devem-me (tipo não editável)" else "Eu devo (tipo não editável)",
+                    "${if (direction == "owed") "Devem-me" else "Eu devo"} · ${if (kind == "product") "Bem/Produto" else "Dinheiro"} (não editável)",
                     color = if (direction == "owed") InfoBlue else ExpensePink,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
+            if (editingId == null) {
+                Text("Natureza", color = TextMutedColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("money" to "Dinheiro", "product" to "Bem/Produto").forEach { (value, label) ->
+                        val selected = kind == value
+                        val activeColor = if (value == "product") InfoButton else BrandPrimary
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) activeColor else SurfaceVariantDark)
+                                .border(
+                                    1.dp,
+                                    if (selected) activeColor else BorderSubtle,
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .selectable(
+                                    selected = selected,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        kind = value
+                                        formError = null
+                                        if (value == "product") paid = ""
+                                    }
+                                )
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                label,
+                                color = if (selected) Color.White else TextPrimaryColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
             LabeledField("Título", title, { title = it })
             LabeledField("Valor Total (MT)", total, { total = it }, keyboardType = KeyboardType.Decimal)
-            if (direction == "owe") {
-                LabeledField("Já Pago (MT)", paid, { paid = it }, keyboardType = KeyboardType.Decimal)
-                DropdownField(
-                    label = "Carteira que recebe o valor",
-                    options = wallets,
-                    selected = selectedWallet,
-                    optionLabel = { "${it.name} (${money(it.currentBalance)})" },
-                    onSelect = { walletId = it.id; formError = null }
-                )
-                Text(
-                    "O valor em dívida é automaticamente creditado nesta carteira; ao pagar, o valor sai da carteira escolhida.",
-                    color = TextMutedColor,
-                    fontSize = 11.sp
-                )
-                if (wallets.isEmpty()) {
-                    Text("Crie primeiro uma carteira em Caixa.", color = WarningYellow, fontSize = 11.sp)
-                }
-            } else {
-                if (editingDebt != null) {
+            when {
+                direction == "owe" && kind == "money" -> {
+                    LabeledField("Já Pago (MT)", paid, { paid = it }, keyboardType = KeyboardType.Decimal)
+                    DropdownField(
+                        label = "Carteira que recebe o valor",
+                        options = wallets,
+                        selected = selectedWallet,
+                        optionLabel = { "${it.name} (${money(it.currentBalance)})" },
+                        onSelect = { walletId = it.id; formError = null }
+                    )
                     Text(
-                        "Já recebido: ${money(editingDebt.paidAmount)}",
+                        "O valor em dívida é automaticamente creditado nesta carteira; ao pagar, o valor sai da carteira escolhida.",
                         color = TextMutedColor,
-                        fontSize = 12.sp
+                        fontSize = 11.sp
+                    )
+                    if (wallets.isEmpty()) {
+                        Text("Crie primeiro uma carteira em Caixa.", color = WarningYellow, fontSize = 11.sp)
+                    }
+                }
+                direction == "owed" && kind == "money" -> {
+                    if (editingDebt != null) {
+                        Text(
+                            "Já recebido: ${money(editingDebt.paidAmount)}",
+                            color = TextMutedColor,
+                            fontSize = 12.sp
+                        )
+                    }
+                    DropdownField(
+                        label = "Carteira de onde sai o valor",
+                        options = wallets,
+                        selected = selectedWallet,
+                        optionLabel = { "${it.name} (${money(it.currentBalance)})" },
+                        onSelect = { walletId = it.id; formError = null }
+                    )
+                    Text(
+                        "O valor acordado sai desta carteira ao registar a dívida e volta a entrar quando a devolução for recebida.",
+                        color = TextMutedColor,
+                        fontSize = 11.sp
+                    )
+                    if (wallets.isEmpty()) {
+                        Text("Crie primeiro uma carteira em Caixa.", color = WarningYellow, fontSize = 11.sp)
+                    }
+                }
+                direction == "owe" && kind == "product" -> {
+                    if (editingDebt != null) {
+                        Text(
+                            "Pago: ${money(editingDebt.paidAmount)}",
+                            color = TextMutedColor,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Text(
+                        "O valor acordado não é adicionado ao saldo. Ao pagar ou amortizar, o valor sai da carteira escolhida.",
+                        color = TextMutedColor,
+                        fontSize = 11.sp
                     )
                 }
-                Text(
-                    "Quando te pagarem, usa o botão Receber e indica a carteira onde o dinheiro vai entrar.",
-                    color = TextMutedColor,
-                    fontSize = 11.sp
-                )
+                else -> {
+                    if (editingDebt != null) {
+                        Text(
+                            "Já recebido: ${money(editingDebt.paidAmount)}",
+                            color = TextMutedColor,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Text(
+                        "O valor acordado não é adicionado ao saldo ao registar. Na devolução, escolhe a carteira onde o valor cai.",
+                        color = TextMutedColor,
+                        fontSize = 11.sp
+                    )
+                }
             }
             LabeledField("Data Limite (AAAA-MM-DD)", due, { due = it })
-            if (editingId != null) {
+            if (editingId != null && direction == "owe" && kind == "money") {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
