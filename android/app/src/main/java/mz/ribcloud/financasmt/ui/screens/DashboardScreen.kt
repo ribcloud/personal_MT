@@ -148,8 +148,9 @@ fun DashboardScreen(viewModel: AppViewModel, navController: NavHostController) {
     val lineChartData = remember(incomeSeries, expenseSeries, lineChartPeriod) {
         buildPeriodSeries(incomeSeries, expenseSeries, lineChartPeriod)
     }
-    val periodIncome = lineChartData.sumOf { it.ganhos }
-    val periodExpense = lineChartData.sumOf { it.gastos }
+    val accumulatedPeriod = lineChartPeriod == "Semanal" || lineChartPeriod == "Mensal"
+    val periodIncome = if (accumulatedPeriod) lineChartData.lastOrNull()?.ganhos ?: 0.0 else lineChartData.sumOf { it.ganhos }
+    val periodExpense = if (accumulatedPeriod) lineChartData.lastOrNull()?.gastos ?: 0.0 else lineChartData.sumOf { it.gastos }
 
     val displayName = session.profile?.name
         ?: session.firebaseUser?.displayName?.trim()?.ifEmpty { null }
@@ -381,6 +382,7 @@ private fun PerformanceContent(
     periodExpense: Double,
     onBack: () -> Unit
 ) {
+    val accumulated = period == "Semanal" || period == "Mensal"
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -440,12 +442,12 @@ private fun PerformanceContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("GANHOS DO PERÍODO", color = SuccessGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+                Text(if (accumulated) "GANHOS ACUMULADOS" else "GANHOS DO PERÍODO", color = SuccessGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
                 Spacer(Modifier.height(2.dp))
                 Text(money(periodIncome), color = TextPrimaryColor, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text("GASTOS DO PERÍODO", color = ExpensePink, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+                Text(if (accumulated) "GASTOS ACUMULADOS" else "GASTOS DO PERÍODO", color = ExpensePink, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
                 Spacer(Modifier.height(2.dp))
                 Text(money(periodExpense), color = TextPrimaryColor, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -458,9 +460,9 @@ private fun PerformanceContent(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LegendDot("Ganhos", SuccessGreen)
+            LegendDot(if (accumulated) "Ganhos acumulados" else "Ganhos", SuccessGreen)
             Spacer(Modifier.width(18.dp))
-            LegendDot("Gastos", ExpensePink)
+            LegendDot(if (accumulated) "Gastos acumulados" else "Gastos", ExpensePink)
         }
     }
 }
@@ -733,6 +735,8 @@ private fun buildPeriodSeries(
     val result = ArrayList<ChartPoint>()
     fun sumBetween(points: List<Pair<Long, Double>>, start: Long, end: Long): Double =
         points.filter { it.first >= start && it.first < end }.sumOf { it.second }
+    fun sumUntil(points: List<Pair<Long, Double>>, end: Long): Double =
+        points.filter { it.first < end }.sumOf { it.second }
 
     val now = Calendar.getInstance()
     if (period == "Semanal") {
@@ -746,13 +750,12 @@ private fun buildPeriodSeries(
         for (i in 6 downTo 0) {
             val day = (base.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -i) }
             val next = (day.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
-            val start = day.timeInMillis
             val end = next.timeInMillis
             result.add(
                 ChartPoint(
                     dayNames[day.get(Calendar.DAY_OF_WEEK) - 1],
-                    sumBetween(incomePoints, start, end),
-                    sumBetween(expensePoints, start, end)
+                    sumUntil(incomePoints, end),
+                    sumUntil(expensePoints, end)
                 )
             )
         }
@@ -794,8 +797,8 @@ private fun buildPeriodSeries(
             result.add(
                 ChartPoint(
                     dayFormat.format(Date(start)),
-                    sumBetween(incomePoints, start, end),
-                    sumBetween(expensePoints, start, end)
+                    sumUntil(incomePoints, end),
+                    sumUntil(expensePoints, end)
                 )
             )
         }

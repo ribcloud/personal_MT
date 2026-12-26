@@ -391,11 +391,11 @@ export default function Dashboard() {
         nextD.setDate(d.getDate() + 1);
 
         const ganhos = incomes
-          .filter(inc => !inc.isTransfer && inc.category !== 'Transferência' && inc.timestamp >= d.getTime() && inc.timestamp < nextD.getTime())
+          .filter(inc => !inc.isTransfer && inc.category !== 'Transferência' && inc.timestamp < nextD.getTime())
           .reduce((sum, item) => sum + item.amount, 0);
 
         const gastos = expenses
-          .filter(exp => !exp.isTransfer && exp.category !== 'Transferência' && exp.timestamp >= d.getTime() && exp.timestamp < nextD.getTime())
+          .filter(exp => !exp.isTransfer && exp.category !== 'Transferência' && exp.timestamp < nextD.getTime())
           .reduce((sum, item) => sum + item.amount, 0);
 
         result.push({
@@ -415,11 +415,11 @@ export default function Dashboard() {
         nextD.setDate(d.getDate() + 1);
 
         const ganhos = incomes
-          .filter(inc => !inc.isTransfer && inc.category !== 'Transferência' && inc.timestamp >= d.getTime() && inc.timestamp < nextD.getTime())
+          .filter(inc => !inc.isTransfer && inc.category !== 'Transferência' && inc.timestamp < nextD.getTime())
           .reduce((sum, item) => sum + item.amount, 0);
 
         const gastos = expenses
-          .filter(exp => !exp.isTransfer && exp.category !== 'Transferência' && exp.timestamp >= d.getTime() && exp.timestamp < nextD.getTime())
+          .filter(exp => !exp.isTransfer && exp.category !== 'Transferência' && exp.timestamp < nextD.getTime())
           .reduce((sum, item) => sum + item.amount, 0);
 
         result.push({
@@ -493,6 +493,14 @@ export default function Dashboard() {
   const chartViewportData = React.useMemo(() => {
     return lineChartData.slice(visibleStartIndex, visibleEndIndex + 1);
   }, [lineChartData, visibleStartIndex, visibleEndIndex]);
+
+  const accumulatedPeriod = lineChartPeriod === 'Semanal' || lineChartPeriod === 'Mensal';
+  const periodGanhos = accumulatedPeriod
+    ? chartViewportData[chartViewportData.length - 1]?.ganhos ?? 0
+    : chartViewportData.reduce((acc, v) => acc + v.ganhos, 0);
+  const periodGastos = accumulatedPeriod
+    ? chartViewportData[chartViewportData.length - 1]?.gastos ?? 0
+    : chartViewportData.reduce((acc, v) => acc + v.gastos, 0);
 
   // Format Currency
   const formatMT = (value: number) => {
@@ -698,12 +706,16 @@ export default function Dashboard() {
 
                 <div className="flex justify-between items-center mb-6">
                   <div>
-                    <span className="text-success-text text-xs font-semibold block mb-0.5">Ganhos do Período</span>
-                    <span className="text-[22px] font-semibold font-mono">{formatMT(chartViewportData.reduce((acc, v) => acc + v.ganhos, 0))}</span>
+                    <span className="text-success-text text-xs font-semibold block mb-0.5">
+                      {accumulatedPeriod ? 'Ganhos Acumulados' : 'Ganhos do Período'}
+                    </span>
+                    <span className="text-[22px] font-semibold font-mono">{formatMT(periodGanhos)}</span>
                   </div>
                   <div className="text-right">
-                    <span className="text-expense text-xs font-semibold block mb-0.5">Gastos do Período</span>
-                    <span className="text-[22px] font-semibold font-mono">{formatMT(chartViewportData.reduce((acc, v) => acc + v.gastos, 0))}</span>
+                    <span className="text-expense text-xs font-semibold block mb-0.5">
+                      {accumulatedPeriod ? 'Gastos Acumulados' : 'Gastos do Período'}
+                    </span>
+                    <span className="text-[22px] font-semibold font-mono">{formatMT(periodGastos)}</span>
                   </div>
                 </div>
 
@@ -743,8 +755,8 @@ export default function Dashboard() {
                           iconType="circle" 
                           wrapperStyle={{ fontSize: '11px', paddingTop: '15px' }}
                         />
-                        <Area type="monotone" dataKey="ganhos" name="Ganhos" stroke="var(--color-success-text)" strokeWidth={3} fillOpacity={1} fill="url(#colorGanhos)" dot={{ stroke: 'var(--color-surface)', strokeWidth: 2, r: 4, fill: 'var(--color-success-text)' }} activeDot={{ r: 6 }} />
-                        <Area type="monotone" dataKey="gastos" name="Gastos" stroke="var(--color-expense)" strokeWidth={3} fillOpacity={1} fill="url(#colorGastos)" dot={{ stroke: 'var(--color-surface)', strokeWidth: 2, r: 4, fill: 'var(--color-expense)' }} activeDot={{ r: 6 }} />
+                        <Area type="monotone" dataKey="ganhos" name={accumulatedPeriod ? 'Ganhos acumulados' : 'Ganhos'} stroke="var(--color-success-text)" strokeWidth={3} fillOpacity={1} fill="url(#colorGanhos)" dot={{ stroke: 'var(--color-surface)', strokeWidth: 2, r: 4, fill: 'var(--color-success-text)' }} activeDot={{ r: 6 }} />
+                        <Area type="monotone" dataKey="gastos" name={accumulatedPeriod ? 'Gastos acumulados' : 'Gastos'} stroke="var(--color-expense)" strokeWidth={3} fillOpacity={1} fill="url(#colorGastos)" dot={{ stroke: 'var(--color-surface)', strokeWidth: 2, r: 4, fill: 'var(--color-expense)' }} activeDot={{ r: 6 }} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
