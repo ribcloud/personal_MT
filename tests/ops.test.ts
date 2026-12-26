@@ -314,7 +314,7 @@ test('payable debt credits the linked wallet and adjusts on update/pay/delete', 
   assert.equal(state.debts.find((d) => d.id === 'd-pay')?.isDeleted, true);
 });
 
-test('receivable debt credits the destination wallet when payment is received', () => {
+test('receivable money debt debits the wallet on create and credits on receive', () => {
   const base = baseline({ wallets: [wallet('w1', 'Conta', 500), wallet('w2', 'Poupança', 100)] });
   const create = op('device-a', 1, 'debt.create', {
     debt: {
@@ -326,16 +326,18 @@ test('receivable debt credits the destination wallet when payment is received', 
       isCompleted: false,
       profileId: 'user-1',
       direction: 'owed',
+      kind: 'money',
       walletId: 'w1',
       isDeleted: false,
       updatedAt: 1,
     },
   });
   let state = project([base, create]);
-  assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, 500);
+  assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, -300);
   assert.equal(state.wallets.find((w) => w.id === 'w2')?.currentBalance, 100);
   assert.equal(state.debts.find((d) => d.id === 'd-rec')?.direction, 'owed');
-  assert.equal(state.debts.find((d) => d.id === 'd-rec')?.walletId, null);
+  assert.equal(state.debts.find((d) => d.id === 'd-rec')?.kind, 'money');
+  assert.equal(state.debts.find((d) => d.id === 'd-rec')?.walletId, 'w1');
 
   const receive = op('device-a', 2, 'debt.amortize', {
     debtId: 'd-rec',
@@ -348,13 +350,151 @@ test('receivable debt credits the destination wallet when payment is received', 
   });
   state = project([base, create, receive]);
   assert.equal(state.wallets.find((w) => w.id === 'w2')?.currentBalance, 350);
-  assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, 500);
+  assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, -300);
   assert.equal(state.debts.find((d) => d.id === 'd-rec')?.paidAmount, 250);
   assert.equal(state.expenses.length, 0);
   const received = state.incomes.find((i) => i.id === 'inc-rec');
   assert.equal(received?.description, 'Recebimento de Dívida: Empréstimo João');
   assert.equal(received?.amount, 250);
   assert.equal(received?.walletId, 'w2');
+
+  const del = op('device-a', 3, 'debt.delete', { id: 'd-rec' });
+  state = project([base, create, receive, del]);
+  assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, 250);
+  assert.equal(state.wallets.find((w) => w.id === 'w2')?.currentBalance, 350);
+});
+
+test('legacy receivable debt without wallet keeps wallet untouched', () => {
+  const base = baseline({ wallets: [wallet('w1', 'Conta', 500)] });
+  const create = op('device-a', 1, 'debt.create', {
+    debt: {
+      id: 'd-legacy',
+      title: 'Antigo',
+      totalAmount: 400,
+      paidAmount: 0,
+      dueDateMillis: 1_800_000_000_000,
+      isCompleted: false,
+      profileId: 'user-1',
+      direction: 'owed',
+      isDeleted: false,
+      updatedAt: 1,
+    },
+  });
+  let state = project([base, create]);
+  assert.equal(state.wallets[0].currentBalance, 500);
+  assert.equal(state.debts.find((d) => d.id === 'd-legacy')?.walletId, null);
+
+  const receive = op('device-a', 2, 'debt.amortize', {
+    debtId: 'd-legacy',
+    title: 'Antigo',
+    amount: 100,
+    walletId: 'w1',
+    expenseId: 'inc-legacy',
+    profileId: 'user-1',
+  });
+  state = project([base, create, receive]);
+  assert.equal(state.wallets[0].currentBalance, 600);
+  assert.equal(state.debts.find((d) => d.id === 'd-legacy')?.paidAmount, 100);
+});
+
+test('payable product debt does not touch wallet until paid', () => {
+  const base = baseline({ wallets: [wallet('w1', 'Conta', 500), wallet('w2', 'Poupança', 100)] });
+  const create = op('device-a', 1, 'debt.create', {
+    debt: {
+      id: 'd-prod',
+      title: 'Sacos de arroz',
+      totalAmount: 600,
+      paidAmount: 0,
+      dueDateMillis: 1_800_000_000_000,
+      isCompleted: false,
+      profileId: 'user-1',
+      direction: 'owe',
+      kind: 'product',
+      walletId: 'w1',
+      isDeleted: false,
+      updatedAt: 1,
+    },
+  });
+  let state = project([base, create]);
+  assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, 500);
+  assert.equal(state.wallets.find((w) => w.id === 'w2')?.currentBalance, 100);
+  assert.equal(state.debts.find((d) => d.id === 'd-prod')?.kind, 'product');
+  assert.equal(state.debts.find((d) => d.id === 'd-prod')?.walletId, null);
+
+  const update = op('device-a', 2, 'debt.update', { id: 'd-prod', patch: { totalAmount: 700 } });
+  state = project([base, create, update]);
+  assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, 500);
+
+  const pay = op('device-a', 3, 'debt.amortize', {
+    debtId: 'd-prod',
+    title: 'Sacos de arroz',
+    amount: 200,
+    walletId: 'w2',
+    expenseId: 'exp-prod',
+    profileId: 'user-1',
+  });
+  state = project([base, create, update, pay]);
+  assert.equal(state.wallets.find((w) => w.id === 'w2')?.currentBalance, -100);
+  assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, 500);
+  assert.equal(state.debts.find((d) => d.id === 'd-prod')?.paidAmount, 200);
+  assert.equal(state.expenses.find((e) => e.id === 'exp-prod')?.description, 'Amortização de Dívida: Sacos de arroz');
+
+  const finish = op('device-a', 4, 'debt.amortize', {
+    debtId: 'd-prod',
+    title: 'Sacos de arroz',
+    amount: 500,
+    walletId: 'w1',
+    expenseId: 'exp-prod-2',
+    profileId: 'user-1',
+  });
+  state = project([base, create, update, pay, finish]);
+  assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, 0);
+  assert.equal(state.debts.find((d) => d.id === 'd-prod')?.isCompleted, true);
+
+  const del = op('device-a', 5, 'debt.delete', { id: 'd-prod' });
+  state = project([base, create, update, pay, finish, del]);
+  assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, 0);
+  assert.equal(state.debts.find((d) => d.id === 'd-prod')?.isDeleted, true);
+});
+
+test('receivable product debt credits wallet when received', () => {
+  const base = baseline({ wallets: [wallet('w1', 'Conta', 500)] });
+  const create = op('device-a', 1, 'debt.create', {
+    debt: {
+      id: 'd-prod-rec',
+      title: 'Produto vendido',
+      totalAmount: 300,
+      paidAmount: 0,
+      dueDateMillis: 1_800_000_000_000,
+      isCompleted: false,
+      profileId: 'user-1',
+      direction: 'owed',
+      kind: 'product',
+      isDeleted: false,
+      updatedAt: 1,
+    },
+  });
+  let state = project([base, create]);
+  assert.equal(state.wallets[0].currentBalance, 500);
+  assert.equal(state.debts.find((d) => d.id === 'd-prod-rec')?.kind, 'product');
+  assert.equal(state.debts.find((d) => d.id === 'd-prod-rec')?.walletId, null);
+
+  const receive = op('device-a', 2, 'debt.amortize', {
+    debtId: 'd-prod-rec',
+    title: 'Produto vendido',
+    amount: 300,
+    walletId: 'w1',
+    expenseId: 'inc-prod',
+    profileId: 'user-1',
+  });
+  state = project([base, create, receive]);
+  assert.equal(state.wallets[0].currentBalance, 800);
+  assert.equal(state.debts.find((d) => d.id === 'd-prod-rec')?.isCompleted, true);
+  assert.equal(state.incomes.find((i) => i.id === 'inc-prod')?.description, 'Recebimento de Dívida: Produto vendido');
+
+  const del = op('device-a', 3, 'debt.delete', { id: 'd-prod-rec' });
+  state = project([base, create, receive, del]);
+  assert.equal(state.wallets[0].currentBalance, 800);
 });
 
 test('goal deposit updates the goal, wallet and injects the history expense', () => {

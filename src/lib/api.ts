@@ -22,6 +22,7 @@ import { checkTransactionMutable } from './family-utils';
 import type {
   CategoryBudget,
   Debt,
+  DebtKind,
   Expense,
   Goal,
   Income,
@@ -225,6 +226,7 @@ export interface DebtInput {
   isCompleted?: boolean;
   profileId: string | null;
   direction?: 'owe' | 'owed';
+  kind?: DebtKind;
   walletId?: string | null;
 }
 
@@ -237,10 +239,15 @@ export type DebtPatch = Partial<
 
 export async function createDebt(uid: string, input: DebtInput): Promise<DataOp> {
   const direction = input.direction === 'owed' ? 'owed' : 'owe';
-  const paid = direction === 'owed' ? 0 : Number(input.paidAmount) || 0;
-  const walletId = direction === 'owe' ? input.walletId || null : null;
-  if (direction === 'owe' && !walletId) {
-    throw new Error('Escolha a carteira que recebe o valor da dívida.');
+  const kind: DebtKind = input.kind === 'product' ? 'product' : 'money';
+  const paid = direction === 'owed' || kind === 'product' ? 0 : Number(input.paidAmount) || 0;
+  const walletId = kind === 'money' ? input.walletId || null : null;
+  if (kind === 'money' && !walletId) {
+    throw new Error(
+      direction === 'owed'
+        ? 'Escolha a carteira de onde sai o valor da dívida.'
+        : 'Escolha a carteira que recebe o valor da dívida.'
+    );
   }
   const total = Number(input.totalAmount) || 0;
   const debt: Debt = {
@@ -249,9 +256,10 @@ export async function createDebt(uid: string, input: DebtInput): Promise<DataOp>
     totalAmount: total,
     paidAmount: paid,
     dueDateMillis: input.dueDateMillis,
-    isCompleted: input.isCompleted ?? paid >= total,
+    isCompleted: kind === 'money' && direction === 'owe' ? input.isCompleted ?? paid >= total : false,
     profileId: sessionProfileId(uid),
     direction,
+    kind,
     walletId,
     isDeleted: false,
     updatedAt: now(),

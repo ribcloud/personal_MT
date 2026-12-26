@@ -1,4 +1,5 @@
 export type DebtDirection = 'owe' | 'owed';
+export type DebtKind = 'money' | 'product';
 
 export interface Debt {
   id: string;
@@ -10,7 +11,9 @@ export interface Debt {
   profileId: string | null;
   /** 'owe' = eu devo; 'owed' = devem-me. Omitido em dívidas antigas => 'owe'. */
   direction?: DebtDirection;
-  /** Carteira ligada (para 'owe': onde o valor entrou). */
+  /** 'money' = dinheiro; 'product' = bem/produto. Omitido em dívidas antigas => 'money'. */
+  kind?: DebtKind;
+  /** Carteira ligada em dívidas em dinheiro (origem em 'owed', destino em 'owe'). */
   walletId?: string | null;
   isDeleted: boolean;
   updatedAt: number;

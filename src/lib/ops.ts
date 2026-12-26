@@ -195,13 +195,18 @@ function debtDirectionOf(debt: Entity): 'owe' | 'owed' {
   return debt.direction === 'owed' ? 'owed' : 'owe';
 }
 
-/** Efeito líquido na carteira ligada: 'owe' credita o valor ainda em dívida. */
+function debtKindOf(debt: Entity): 'money' | 'product' {
+  return debt.kind === 'product' ? 'product' : 'money';
+}
+
+/** Efeito líquido na carteira ligada: dinheiro credita em 'owe' e debita em 'owed'. */
 function debtWalletEffect(debt: Entity): { walletId: string | null; delta: number } {
   const walletId = typeof debt.walletId === 'string' && debt.walletId ? debt.walletId : null;
-  if (!walletId || debtDirectionOf(debt) === 'owed') return { walletId: null, delta: 0 };
+  if (!walletId || debtKindOf(debt) === 'product') return { walletId: null, delta: 0 };
   const total = Number(debt.totalAmount) || 0;
   const paid = Number(debt.paidAmount) || 0;
-  return { walletId, delta: Math.max(0, total - paid) };
+  const remaining = Math.max(0, total - paid);
+  return { walletId, delta: debtDirectionOf(debt) === 'owed' ? -remaining : remaining };
 }
 
 function updateDebtEntity(maps: Maps, payload: Record<string, any>, op: DataOp): void {
@@ -229,7 +234,8 @@ function updateDebtEntity(maps: Maps, payload: Record<string, any>, op: DataOp):
   );
   if (!next) return;
   next.direction = debtDirectionOf(next);
-  if (next.direction === 'owed') next.walletId = null;
+  next.kind = debtKindOf(next);
+  if (next.kind === 'product') next.walletId = null;
   else if (typeof next.walletId !== 'string' || !next.walletId) next.walletId = null;
   const oldEffect = debtWalletEffect(old);
   const newEffect = debtWalletEffect(next);
@@ -415,7 +421,8 @@ function applyOp(maps: Maps, origins: TxOrigins, op: DataOp): void {
       const entity = normalizeEntity(withActorProfile(payload.debt, op), op);
       if (!entity) return;
       entity.direction = debtDirectionOf(entity);
-      if (entity.direction === 'owed') entity.walletId = null;
+      entity.kind = debtKindOf(entity);
+      if (entity.kind === 'product') entity.walletId = null;
       else if (typeof entity.walletId !== 'string' || !entity.walletId) entity.walletId = null;
       maps.debts.set(entity.id, entity);
       const effect = debtWalletEffect(entity);

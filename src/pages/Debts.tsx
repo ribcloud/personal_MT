@@ -4,7 +4,9 @@ import { format } from 'date-fns';
 import { useAuth } from '../contexts/AuthContext';
 import { subscribeToList, createDebt, updateDebt, deleteDebt, amortizeDebt } from '../lib/api';
 import { Card, Button } from '../components/ui';
-import { Debt, Wallet, type DebtDirection } from '../types';
+import { Debt, Wallet, type DebtDirection, type DebtKind } from '../types';
+
+const debtKindOf = (d: Debt): DebtKind => (d.kind === 'product' ? 'product' : 'money');
 
 export default function Debts() {
   const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
@@ -22,6 +24,7 @@ export default function Debts() {
   const [dueDateString, setDueDateString] = useState('');
   const [isCompleted, setIsCompleted] = useState(false);
   const [direction, setDirection] = useState<DebtDirection>('owe');
+  const [kind, setKind] = useState<DebtKind>('money');
   const [walletId, setWalletId] = useState('');
   const [formError, setFormError] = useState('');
 
@@ -60,6 +63,7 @@ export default function Debts() {
     setDueDateString('');
     setIsCompleted(false);
     setDirection('owe');
+    setKind('money');
     setWalletId(wallets[0]?.id ?? '');
     setFormError('');
     setIsModalOpen(true);
@@ -80,22 +84,40 @@ export default function Debts() {
     if (editingId !== null) {
       const existing = debts.find((d) => d.id === editingId);
       const existingDirection: DebtDirection = existing?.direction === 'owed' ? 'owed' : 'owe';
-      const paidValue = existingDirection === 'owed' ? existing?.paidAmount ?? 0 : parseFloat(paidAmount) || 0;
+      const existingKind: DebtKind = existing ? debtKindOf(existing) : 'money';
+      const paidValue =
+        existingDirection === 'owed' || existingKind === 'product'
+          ? existing?.paidAmount ?? 0
+          : parseFloat(paidAmount) || 0;
+      if (existingKind === 'money' && existing?.walletId && !walletId) {
+        setFormError(
+          existingDirection === 'owed'
+            ? 'Escolha a carteira de onde sai o valor da dívida.'
+            : 'Escolha a carteira que recebe o valor da dívida.'
+        );
+        return;
+      }
       await updateDebt(currentUser.uid, editingId, {
         title,
         totalAmount: totalValue,
         paidAmount: paidValue,
         dueDateMillis: dueMillis,
         isCompleted:
-          existingDirection === 'owed'
-            ? existing?.isCompleted || paidValue >= totalValue
-            : isCompleted || paidValue >= totalValue,
-        walletId: existingDirection === 'owe' ? walletId || null : null,
+          existingKind === 'product'
+            ? paidValue >= totalValue
+            : existingDirection === 'owed'
+              ? existing?.isCompleted || paidValue >= totalValue
+              : isCompleted || paidValue >= totalValue,
+        walletId: existingKind === 'money' ? walletId || null : null,
       });
     } else {
-      const paidValue = direction === 'owed' ? 0 : parseFloat(paidAmount) || 0;
-      if (direction === 'owe' && !walletId) {
-        setFormError('Escolha a carteira que recebe o valor da dívida.');
+      const paidValue = direction === 'owed' || kind === 'product' ? 0 : parseFloat(paidAmount) || 0;
+      if (kind === 'money' && !walletId) {
+        setFormError(
+          direction === 'owed'
+            ? 'Escolha a carteira de onde sai o valor da dívida.'
+            : 'Escolha a carteira que recebe o valor da dívida.'
+        );
         return;
       }
       await createDebt(currentUser.uid, {
@@ -103,10 +125,11 @@ export default function Debts() {
         totalAmount: totalValue,
         paidAmount: paidValue,
         dueDateMillis: dueMillis,
-        isCompleted: direction === 'owed' ? false : paidValue >= totalValue,
+        isCompleted: kind === 'money' && direction === 'owe' && paidValue >= totalValue,
         profileId: activeProfile?.id || null,
         direction,
-        walletId: direction === 'owe' ? walletId : null,
+        kind,
+        walletId: kind === 'money' ? walletId : null,
       });
     }
     closeModal();
@@ -130,6 +153,7 @@ export default function Debts() {
     setDueDateString(format(new Date(t.dueDateMillis), 'yyyy-MM-dd'));
     setIsCompleted(t.isCompleted);
     setDirection(t.direction === 'owed' ? 'owed' : 'owe');
+    setKind(debtKindOf(t));
     setWalletId(t.walletId || '');
     setFormError('');
     setIsModalOpen(true);
@@ -138,8 +162,7 @@ export default function Debts() {
   const openAmortizeModal = (d: Debt) => {
     setAmortizeDebtId(d.id);
     setAmortizeAmount('');
-    const dDirection: DebtDirection = d.direction === 'owed' ? 'owed' : 'owe';
-    setAmortizeWalletId(dDirection === 'owe' ? d.walletId || '' : '');
+    setAmortizeWalletId(debtKindOf(d) === 'money' ? d.walletId || '' : '');
     setAmortizeError('');
     setIsAmortizeModalOpen(true);
   };
@@ -193,9 +216,13 @@ export default function Debts() {
     setDueDateString('');
     setIsCompleted(false);
     setDirection('owe');
+    setKind('money');
     setWalletId('');
     setFormError('');
   };
+
+  const editingDebt = editingId ? debts.find((d) => d.id === editingId) : undefined;
+  const walletIsRequired = kind === 'money' && (editingId === null || Boolean(editingDebt?.walletId));
 
   const renderDirectionBadge = (d: Debt) => {
     const receivable = d.direction === 'owed';
@@ -261,6 +288,7 @@ export default function Debts() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {visibleDebts.map((d) => {
           const receivable = d.direction === 'owed';
+          const dKind = debtKindOf(d);
           const linkedWallet = d.walletId ? walletMap[d.walletId] : undefined;
           return (
             <Card key={d.id} className={`p-6 flex flex-col ${d.isCompleted ? 'opacity-60 border-success/30' : 'border-border-subtle hover:border-accent/50'} transition-all`}>
@@ -269,21 +297,28 @@ export default function Debts() {
                   <div className="flex flex-wrap items-center gap-2 mb-1">
                     <h3 className={`font-semibold text-lg ${d.isCompleted ? 'line-through text-text-muted' : 'text-text-primary'}`}>{d.title}</h3>
                     {renderDirectionBadge(d)}
+                    {dKind === 'product' && (
+                      <span className="text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-full border font-bold bg-surface-variant text-text-muted border-border-subtle">
+                        Bem/Produto
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-text-muted mt-1">
                     Vencimento: {format(new Date(d.dueDateMillis), 'dd/MM/yyyy')} · {profileMap[d.profileId || '']?.name || 'Sem perfil'}
                   </p>
-                  {!receivable && linkedWallet && (
+                  {dKind === 'money' && linkedWallet && (
                     <p className="text-xs text-text-muted mt-0.5">Carteira: {linkedWallet.name}</p>
                   )}
                 </div>
-                <button 
-                  onClick={() => toggleComplete(d)} 
-                  className={`p-1 rounded-full transition-colors shrink-0 ${d.isCompleted ? 'text-success-text' : 'text-text-muted hover:text-success-text'}`}
-                  title={d.isCompleted ? "Marcar como pendente" : "Marcar como concluída"}
-                >
-                  {d.isCompleted ? <CheckCircle className="w-6 h-6" /> : <Circle className="w-6 h-6" />}
-                </button>
+                {!receivable && dKind === 'money' && (
+                  <button
+                    onClick={() => toggleComplete(d)}
+                    className={`p-1 rounded-full transition-colors shrink-0 ${d.isCompleted ? 'text-success-text' : 'text-text-muted hover:text-success-text'}`}
+                    title={d.isCompleted ? "Marcar como pendente" : "Marcar como concluída"}
+                  >
+                    {d.isCompleted ? <CheckCircle className="w-6 h-6" /> : <Circle className="w-6 h-6" />}
+                  </button>
+                )}
               </div>
 
               <div className="mt-auto space-y-3">
@@ -381,6 +416,43 @@ export default function Debts() {
                 )}
               </div>
               <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-secondary">Natureza</label>
+                {editingId === null ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    {([
+                      ['money', 'Dinheiro'],
+                      ['product', 'Bem/Produto'],
+                    ] as const).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => {
+                          setKind(value);
+                          setFormError('');
+                          if (value === 'product') setPaidAmount('');
+                        }}
+                        className={`px-3 py-2.5 rounded-lg text-sm font-semibold border transition-colors ${
+                          kind === value
+                            ? value === 'product'
+                              ? 'bg-info text-white border-info'
+                              : 'bg-primary text-white border-primary'
+                            : 'bg-surface-variant text-text-muted border-border-subtle hover:text-text-primary'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-text-primary">
+                      {kind === 'product' ? 'Bem/Produto' : 'Dinheiro'}
+                    </span>
+                    <span className="text-xs text-text-muted">A natureza não pode ser alterada depois de criada.</span>
+                  </div>
+                )}
+              </div>
+              <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-secondary">Título</label>
                 <input 
                   type="text" 
@@ -405,7 +477,7 @@ export default function Debts() {
                     required
                   />
                 </div>
-                {direction === 'owe' ? (
+                {direction === 'owe' && kind === 'money' ? (
                   <div className="space-y-1.5">
                     <label className="text-sm font-medium text-text-secondary">Já Pago (MT)</label>
                     <input 
@@ -421,21 +493,29 @@ export default function Debts() {
                   </div>
                 ) : (
                   <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-text-secondary">Já Recebido (MT)</label>
+                    <label className="text-sm font-medium text-text-secondary">
+                      {direction === 'owe' ? 'Já Pago (MT)' : 'Já Recebido (MT)'}
+                    </label>
                     <div className="w-full bg-surface-variant/60 border border-border-subtle rounded-lg px-4 py-2.5 text-sm text-text-muted">
-                      {editingId !== null ? `MT ${(debts.find((d) => d.id === editingId)?.paidAmount ?? 0).toLocaleString('pt-PT', { minimumFractionDigits: 2 })}` : 'Use "Receber" após criar'}
+                      {editingId !== null
+                        ? `MT ${(debts.find((d) => d.id === editingId)?.paidAmount ?? 0).toLocaleString('pt-PT', { minimumFractionDigits: 2 })}`
+                        : direction === 'owe'
+                          ? 'Use "Pagar" após criar'
+                          : 'Use "Receber" após criar'}
                     </div>
                   </div>
                 )}
               </div>
-              {direction === 'owe' ? (
+              {kind === 'money' ? (
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-text-secondary">Carteira que recebe o valor</label>
+                  <label className="text-sm font-medium text-text-secondary">
+                    {direction === 'owed' ? 'Carteira de onde sai o valor' : 'Carteira que recebe o valor'}
+                  </label>
                   <select
                     value={walletId}
                     onChange={e => setWalletId(e.target.value)}
                     className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-accent transition-colors"
-                    required={editingId === null}
+                    required={walletIsRequired}
                   >
                     <option value="">Selecione uma carteira</option>
                     {wallets.map((w) => (
@@ -445,7 +525,9 @@ export default function Debts() {
                     ))}
                   </select>
                   <p className="text-xs text-text-muted">
-                    O valor em dívida é automaticamente creditado nesta carteira; os pagamentos são deduzidos da carteira escolhida ao pagar.
+                    {direction === 'owed'
+                      ? 'O valor acordado sai desta carteira ao registar a dívida e volta a entrar quando a devolução for recebida.'
+                      : 'O valor em dívida é automaticamente creditado nesta carteira; os pagamentos são deduzidos da carteira escolhida ao pagar.'}
                   </p>
                   {wallets.length === 0 && (
                     <p className="text-xs text-warning-text">Crie primeiro uma carteira em Giro de Caixa.</p>
@@ -453,7 +535,9 @@ export default function Debts() {
                 </div>
               ) : (
                 <p className="text-xs text-text-muted rounded-lg border border-info/20 bg-info/5 p-3">
-                  Quando te pagarem, usa o botão <strong>Receber</strong> e indica a carteira onde o dinheiro vai entrar.
+                  {direction === 'owed'
+                    ? 'Bem/Produto: o valor acordado não é adicionado ao saldo ao registar. Na devolução, escolhe a carteira onde o valor cai.'
+                    : 'Bem/Produto: o valor acordado não é adicionado ao saldo. Ao pagar ou amortizar, o valor sai da carteira escolhida.'}
                 </p>
               )}
               <div className="space-y-1.5">
@@ -466,7 +550,7 @@ export default function Debts() {
                   required
                 />
               </div>
-              {editingId !== null && (
+              {editingId !== null && direction === 'owe' && kind === 'money' && (
                 <div className="pt-2">
                   <label className="flex items-center gap-2 text-sm text-text-primary cursor-pointer w-fit">
                     <input 
@@ -482,7 +566,7 @@ export default function Debts() {
               {formError && <p className="text-sm text-error-text">{formError}</p>}
               <div className="flex justify-end gap-3 pt-4">
                 <Button type="button" variant="secondary" onClick={closeModal}>Cancelar</Button>
-                <Button type="submit" disabled={direction === 'owe' && wallets.length === 0}>Guardar</Button>
+                <Button type="submit" disabled={kind === 'money' && editingId === null && wallets.length === 0}>Guardar</Button>
               </div>
             </form>
           </Card>
