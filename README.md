@@ -6,17 +6,17 @@ Aplicação web de gestão financeira familiar em **React 19 + Vite + TypeScript
 
 ## Modelo de família
 
-Existe **um espaço familiar partilhado** (`families/principal`) gerido por um administrador:
+Na Web e no Android, escolha **Criar família** para abrir um espaço independente e entrar como administrador. Os nomes de utilizador são únicos no projeto. A sessão lê `userIndex/{uid}.familyId`. A família original continua em `families/principal` e o marcador `system/family` é legado, apenas para leitura.
 
 - O administrador cria/apaga perfis, atribui nome de utilizador e palavra-passe (login por username; o Firebase Auth usa um e-mail sintético `username@familia.financasmt.app`) e define a visibilidade de cada perfil (toda a família ou apenas perfis selecionados).
-- Os membros entram com as credenciais criadas pelo administrador. Não há registo público nem recuperação por e-mail; se um membro perder o acesso, o administrador reemite novas credenciais para o mesmo perfil (mantendo o histórico).
+- Os membros entram com as credenciais criadas pelo administrador. Não há recuperação por e-mail; se um membro perder o acesso, o administrador reemite novas credenciais para o mesmo perfil (mantendo o histórico).
 - Perfis inativos ou apagados perdem o acesso; o histórico de um perfil apagado continua atribuído a esse perfil e visível para o administrador.
 - Cada transação é atribuída ao perfil que a registou. Um membro só pode editar/apagar as **suas próprias** transações durante **1 hora**. Transferências entre carteiras podem ser criadas por todos, mas **só o administrador** as pode editar ou apagar.
 - Todos os membros podem criar/pagar/editar dívidas, objetivos, orçamentos e recorrências, e fazer transferências/depósitos.
 - Só o administrador cria ou apaga carteiras.
 - O dashboard consolida a família e permite filtrar por perfil, dentro dos perfis que aquele utilizador pode ver.
 
-Os dados ficam em `families/principal/{meta,members,profiles,visibility,configOps,ops}` e `userIndex/{uid}`; as regras em `database.rules.json` aplicam a visibilidade e o modelo append-only. O nó legado `users/{uid}` (PINs antigos) fica bloqueado e não é migrado.
+Os dados ficam em `families/{familyId}/{meta,members,profiles,visibility,configOps,ops}` e `userIndex/{uid}`; as regras em `database.rules.json` aplicam a visibilidade e o modelo append-only. O nó legado `users/{uid}` (PINs antigos) fica bloqueado e não é migrado.
 
 ## Funcionalidades
 
@@ -24,7 +24,7 @@ Os dados ficam em `families/principal/{meta,members,profiles,visibility,configOp
 - Despesas e receitas com carteiras, categorias, atribuição de perfil e restrições de edição (autoria + 1 hora; transferências só admin).
 - Transferências entre carteiras e depósitos.
 - Dívidas com pagamentos parciais, objetivos de poupança, orçamentos por categoria e transações recorrentes com lançamento manual.
-- Sincronização offline-first via log de operações append-only em `families/principal/{configOps,ops/{actorProfileId}}/{opId}` (ver `docs/SYNC.md`): escrita local imediata em IndexedDB com scope por família/perfil, fila de envio, listeners filtrados pela visibilidade e merge determinístico entre dispositivos.
+- Sincronização offline-first via log de operações append-only em `families/{familyId}/{configOps,ops/{actorProfileId}}/{opId}` (ver `docs/SYNC.md`): escrita local imediata em IndexedDB com scope por família/perfil, fila de envio, listeners filtrados pela visibilidade e merge determinístico entre dispositivos.
 - Indicador de estado `Offline / A sincronizar / Sincronizado` e PWA com service worker para abrir sem rede.
 - Painel flutuante de avisos de segurança (modo desenvolvimento) com checklist do que falta endurecer antes de produção (`src/lib/security-audit.ts`).
 - Exportação de relatório em CSV.
@@ -105,10 +105,11 @@ O build do servidor fica **fora** de `dist/`, para nunca ser servido como fichei
 
 ## Segurança do Firebase
 
-O ficheiro `database.rules.json` contém as regras do modelo familiar: bootstrap único de `system/family`, leitura de `families/principal/*` filtrada por membro ativo e visibilidade, escrita append-only em `configOps` (só admin) e `ops/{actorProfileId}` (só o próprio ator), e `userIndex` gerido pelo admin. O nó legado `users/{uid}` fica sem acesso. Publique-as no projeto Firebase:
+O ficheiro `database.rules.json` contém as regras do modelo familiar: criação atómica por família, leitura de `families/{familyId}/*` filtrada por membro ativo e visibilidade, escrita append-only em `configOps` (só admin) e `ops/{actorProfileId}` (só o próprio ator), e `userIndex` criado pelo próprio no registo ou gerido pelo administrador da mesma família. O nó legado `users/{uid}` fica sem acesso. Para validar a sintaxe no staging sem publicar, use o primeiro comando. Depois da publicação autorizada no staging, use o segundo com a CLI Firebase autenticada e disponível no PATH. O teste cria três famílias temporárias e remove os registos que criou.
 
 ```bash
-firebase deploy --only database
+firebase deploy --config firebase.staging.json --project financas-mt-staging --only database --dry-run
+node tests/staging.mjs
 ```
 
 Confirme também no console do Firebase:
@@ -126,7 +127,7 @@ Sem regras bem configuradas, a configuração web pública do Firebase permite q
 system/family = { familyId: 'principal', adminUid, createdAt }
 userIndex/{uid} = { familyId, profileId, role, active, username, createdAt }
 
-families/principal/
+families/{familyId}/
   meta = { name, adminUid, createdAt }
   members/{uid} = { profileId, role, active, username, createdAt, updatedAt? }
   profiles/{profileId} = { name, username, role, active, deleted, createdAt, updatedAt? }

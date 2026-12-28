@@ -7,9 +7,7 @@ de referência está em `src/lib/ops.ts`, `src/lib/sync.ts` e
 
 ## 1. Modelo de família
 
-- **Família única:** `families/principal`. O marcador público
-  `system/family = { familyId, adminUid, createdAt }` indica que a app já foi
-  configurada e bloqueia um segundo bootstrap.
+- Cada conta pertence a uma família. O registo cria uma conta Auth e grava numa atualização atómica o índice e a família com UUID, metadados, membro e perfil do administrador. O marcador legado `system/family` permanece apenas para leitura. A família `principal` não requer migração.
 - **Perfis desacoplados do Firebase Auth:** `profiles/{profileId}` guarda
   `name`, `username`, `role`, `active`, `deleted`; `members/{uid}` mapeia o uid
   Firebase para `profileId`; `userIndex/{uid}` resolve o login e o estado ativo.
@@ -26,14 +24,14 @@ de referência está em `src/lib/ops.ts`, `src/lib/sync.ts` e
 
 ## 2. Operações append-only
 
-- **Config/admin:** `families/principal/configOps/{opId}` — `wallet.create`,
+- **Config/admin:** `families/{familyId}/configOps/{opId}` — `wallet.create`,
   `wallet.delete`, `system.reset`. Legível por todos os membros ativos; só o
   admin escreve.
 - **Importação (admin):** `snapshot.merge` é escrito em
-  `families/principal/ops/{adminProfileId}/{opId}` (não em `configOps`), para
+  `families/{familyId}/ops/{adminProfileId}/{opId}` (não em `configOps`), para
   respeitar a visibilidade definida pelo admin; as regras só aceitam
   `snapshot.merge` com `actorRole === 'admin'`.
-- **Membros:** `families/principal/ops/{actorProfileId}/{opId}` — restantes
+- **Membros:** `families/{familyId}/ops/{actorProfileId}/{opId}` — restantes
   tipos. O caminho tem de corresponder ao `actorProfileId` da sessão.
 - **Regras RTDB (`database.rules.json`):** escrita apenas com `!data.exists()`
   (write-once), `actorProfileId`/`actorRole` validados contra
@@ -153,12 +151,11 @@ Fluxo:
 
 ## 6. Checklist de paridade Android (implementado na v1.1.0)
 
-- [x] Login por username → e-mail sintético; bootstrap inicial só quando
-      `system/family` não existe.
+- [x] Login por username → e-mail sintético; registo público de família independente.
 - [x] Resolução de sessão por `userIndex` + `members` + `profiles` + `visibility`;
       sign-out e erro de acesso para perfis inativos/apagados.
 - [x] Scope Room `${familyId}::${profileId}` e caminhos RTDB
-      `families/principal/configOps` e `ops/{actorProfileId}`; `actorProfileId`
+      `families/{familyId}/configOps` e `ops/{actorProfileId}`; `actorProfileId`
       e `actorRole` em todas as ops.
 - [x] Projeção com origens de transações: autoria + janela de 1h + bloqueio de
       transferências para membros + exceção admin para transferências.
