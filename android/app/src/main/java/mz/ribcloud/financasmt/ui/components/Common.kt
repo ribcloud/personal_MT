@@ -17,18 +17,24 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,8 +72,10 @@ import mz.ribcloud.financasmt.ui.theme.TextPrimaryColor
 import mz.ribcloud.financasmt.ui.theme.WarningYellow
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 val CATEGORY_OPTIONS = listOf(
     "Alimentação", "Casa", "Lazer", "Família", "Trabalho",
@@ -160,6 +169,105 @@ fun LabeledField(
                 unfocusedTextColor = TextPrimaryColor
             )
         )
+    }
+}
+
+private fun parseDateFieldToUtcMillis(value: String): Long? {
+    val parts = value.trim().split("-")
+    if (parts.size != 3) return null
+    val year = parts[0].toIntOrNull() ?: return null
+    val month = parts[1].toIntOrNull() ?: return null
+    val day = parts[2].toIntOrNull() ?: return null
+    return try {
+        Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            isLenient = false
+            clear()
+            set(year, month - 1, day, 0, 0, 0)
+        }.timeInMillis
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun utcMillisToDateText(millis: Long): String {
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = millis }
+    return String.format(
+        Locale.US,
+        "%04d-%02d-%02d",
+        cal.get(Calendar.YEAR),
+        cal.get(Calendar.MONTH) + 1,
+        cal.get(Calendar.DAY_OF_MONTH)
+    )
+}
+
+private fun dateTextForDisplay(value: String): String {
+    val parts = value.trim().split("-")
+    if (parts.size != 3) return value
+    return "${parts[2]}/${parts[1]}/${parts[0]}"
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showPicker by remember { mutableStateOf(false) }
+    Column(modifier = modifier) {
+        Text(label, color = TextMutedColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(SurfaceVariantDark)
+                .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
+                .clickable { showPicker = true }
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (value.isBlank()) "Selecionar data" else dateTextForDisplay(value),
+                    color = if (value.isBlank()) TextMutedColor else TextPrimaryColor,
+                    fontSize = 15.sp
+                )
+                Icon(
+                    Icons.Default.DateRange,
+                    contentDescription = "Abrir calendário",
+                    tint = TextMutedColor
+                )
+            }
+        }
+    }
+    if (showPicker) {
+        val initialMillis = parseDateFieldToUtcMillis(value) ?: System.currentTimeMillis()
+        val state = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { selected ->
+                        onValueChange(utcMillisToDateText(selected))
+                    }
+                    showPicker = false
+                }) {
+                    Text("OK", color = PrimaryPurple, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) {
+                    Text("Cancelar", color = TextMutedColor)
+                }
+            }
+        ) {
+            DatePicker(state = state)
+        }
     }
 }
 

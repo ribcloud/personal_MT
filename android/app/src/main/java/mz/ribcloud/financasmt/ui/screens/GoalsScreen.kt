@@ -33,6 +33,7 @@ import mz.ribcloud.financasmt.data.family.profileLabel
 import mz.ribcloud.financasmt.data.repo.Commands
 import mz.ribcloud.financasmt.ui.AppViewModel
 import mz.ribcloud.financasmt.ui.components.ConfirmDialog
+import mz.ribcloud.financasmt.ui.components.DateField
 import mz.ribcloud.financasmt.ui.components.DropdownField
 import mz.ribcloud.financasmt.ui.components.EmptyState
 import mz.ribcloud.financasmt.ui.components.FinancasCard
@@ -206,7 +207,7 @@ fun GoalsScreen(viewModel: AppViewModel) {
             LabeledField("Título do Objetivo", title, { title = it })
             LabeledField("Objetivo Final (MT)", target, { target = it }, keyboardType = KeyboardType.Decimal)
             LabeledField("Valor Atual (MT)", current, { current = it }, keyboardType = KeyboardType.Decimal)
-            LabeledField("Data Alvo (AAAA-MM-DD)", deadline, { deadline = it })
+            DateField("Data Alvo", deadline, { deadline = it })
         }
     }
 

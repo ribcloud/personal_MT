@@ -58,6 +58,7 @@ import mz.ribcloud.financasmt.ui.AppViewModel
 import mz.ribcloud.financasmt.ui.components.CATEGORY_OPTIONS
 import mz.ribcloud.financasmt.ui.components.CategoryField
 import mz.ribcloud.financasmt.ui.components.ConfirmDialog
+import mz.ribcloud.financasmt.ui.components.DateField
 import mz.ribcloud.financasmt.ui.components.DropdownField
 import mz.ribcloud.financasmt.ui.components.EmptyState
 import mz.ribcloud.financasmt.ui.components.FinancasCard
@@ -424,7 +425,7 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
                     return@FormDialog
                 }
                 if (parseDate(startDate) == null) {
-                    formError = "Indique uma data de início válida (AAAA-MM-DD)."
+                    formError = "Indique uma data de início válida."
                     return@FormDialog
                 }
                 scope.launch {
@@ -488,7 +489,7 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
                 optionLabel = { "${it.name} (${money(it.currentBalance)})" },
                 onSelect = { walletId = it.id; formError = null }
             )
-            LabeledField("Data de Início (AAAA-MM-DD)", startDate, { startDate = it; formError = null })
+            DateField("Data de Início", startDate, { startDate = it; formError = null })
             if (wallets.isEmpty()) {
                 Text("Crie primeiro uma carteira em Caixa.", color = WarningYellow, fontSize = 11.sp)
             }
@@ -554,7 +555,7 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
                 { confirmAmount = it; confirmError = null },
                 keyboardType = KeyboardType.Decimal
             )
-            LabeledField("Data real (AAAA-MM-DD)", confirmDate, { confirmDate = it; confirmError = null })
+            DateField("Data real", confirmDate, { confirmDate = it; confirmError = null })
             DropdownField(
                 label = "Carteira",
                 options = wallets,
@@ -601,7 +602,7 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
                 color = TextMutedColor,
                 fontSize = 12.sp
             )
-            LabeledField("Nova data (AAAA-MM-DD)", rescheduleDate, { rescheduleDate = it; rescheduleError = null })
+            DateField("Nova data", rescheduleDate, { rescheduleDate = it; rescheduleError = null })
             rescheduleError?.let { Text(it, color = ErrorRed, fontSize = 12.sp) }
         }
     }
