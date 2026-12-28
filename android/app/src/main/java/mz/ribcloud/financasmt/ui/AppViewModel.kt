@@ -86,6 +86,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var autoCheckDone = false
 
+    @Volatile
+    private var recurringAutomationRunning = false
+
+    fun processDueRecurringAutomations() {
+        if (recurringAutomationRunning) return
+        recurringAutomationRunning = true
+        viewModelScope.launch {
+            try {
+                Commands.runDueRecurringAutoLaunch()
+            } catch (_: Exception) {
+            } finally {
+                recurringAutomationRunning = false
+            }
+        }
+    }
+
     // Family watcher state
     private var watchUid: String? = null
     private var userIndexRef: DatabaseReference? = null

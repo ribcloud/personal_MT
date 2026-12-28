@@ -1,7 +1,9 @@
 package mz.ribcloud.financasmt.data.repo
 
+import mz.ribcloud.financasmt.data.budget.findDuplicateBudget
 import mz.ribcloud.financasmt.data.family.ROLE_MEMBER
 import mz.ribcloud.financasmt.data.family.checkTransactionMutable
+import mz.ribcloud.financasmt.data.model.RecurringTransaction
 import mz.ribcloud.financasmt.data.ops.DATA_COLLECTIONS
 import mz.ribcloud.financasmt.data.ops.DataOp
 import mz.ribcloud.financasmt.data.ops.SOURCE_ANDROID
@@ -10,6 +12,12 @@ import mz.ribcloud.financasmt.data.ops.jsonObjectOf
 import mz.ribcloud.financasmt.data.ops.nstr
 import mz.ribcloud.financasmt.data.ops.toJsonObject
 import mz.ribcloud.financasmt.data.ops.toList
+import mz.ribcloud.financasmt.data.recurring.buildSettledTransactionIds
+import mz.ribcloud.financasmt.data.recurring.dateOnlyToMillis
+import mz.ribcloud.financasmt.data.recurring.generateOccurrencesUntil
+import mz.ribcloud.financasmt.data.recurring.isRecurringConfigured
+import mz.ribcloud.financasmt.data.recurring.recurringOccurrenceId
+import mz.ribcloud.financasmt.data.recurring.todayDate
 import mz.ribcloud.financasmt.data.sync.SyncManager
 import org.json.JSONArray
 import org.json.JSONObject
@@ -372,6 +380,9 @@ object Commands {
         category: String,
         isExpense: Boolean,
         recurrenceType: String,
+        walletId: String?,
+        startDate: String,
+        autoLaunch: Boolean,
         profileId: String?
     ) {
         val recurring = jsonObjectOf(
@@ -382,6 +393,11 @@ object Commands {
             "isExpense" to isExpense,
             "recurrenceType" to recurrenceType,
             "profileId" to sessionProfileId(),
+            "walletId" to walletId?.takeIf { it.isNotBlank() },
+            "startDate" to startDate,
+            "autoLaunch" to autoLaunch,
+            "skippedPeriods" to JSONArray(),
+            "rescheduledDates" to JSONObject(),
             "isDeleted" to false,
             "updatedAt" to now(),
             "source" to SOURCE_ANDROID
@@ -396,6 +412,9 @@ object Commands {
         category: String,
         isExpense: Boolean,
         recurrenceType: String,
+        walletId: String?,
+        startDate: String,
+        autoLaunch: Boolean,
         profileId: String?
     ) {
         val patch = jsonObjectOf(
@@ -403,7 +422,10 @@ object Commands {
             "amount" to amount,
             "category" to category,
             "isExpense" to isExpense,
-            "recurrenceType" to recurrenceType
+            "recurrenceType" to recurrenceType,
+            "walletId" to walletId?.takeIf { it.isNotBlank() },
+            "startDate" to startDate,
+            "autoLaunch" to autoLaunch
         )
         SyncManager.appendOp("recurring.update", jsonObjectOf("id" to id, "patch" to patch))
     }
@@ -412,14 +434,119 @@ object Commands {
         SyncManager.appendOp("recurring.delete", jsonObjectOf("id" to id))
     }
 
+    suspend fun confirmRecurringOccurrence(
+        recurring: RecurringTransaction,
+        periodKey: String,
+        amount: Double,
+        walletId: String,
+        timestamp: Long
+    ) {
+        val profileId = sessionProfileId()
+        if (!recurring.profileId.isNullOrBlank() && recurring.profileId != profileId) {
+            throw Exception("Só o perfil titular do recorrente pode confirmar esta ocorrência.")
+        }
+        if (amount <= 0.0) throw Exception("Indique um valor válido.")
+        if (walletId.isBlank()) throw Exception("Escolha a carteira para o lançamento.")
+        val transactionId = recurringOccurrenceId(recurring.id, periodKey)
+        val entity = jsonObjectOf(
+            "id" to transactionId,
+            "description" to recurring.description,
+            "amount" to amount,
+            "category" to recurring.category,
+            "timestamp" to timestamp,
+            "profileId" to profileId,
+            "walletId" to walletId,
+            "recurringId" to recurring.id,
+            "periodKey" to periodKey,
+            "isDeleted" to false,
+            "updatedAt" to timestamp,
+            "source" to SOURCE_ANDROID
+        )
+        SyncManager.appendOp(
+            if (recurring.isExpense) "expense.create" else "income.create",
+            jsonObjectOf("entity" to entity),
+            opIdOverride = transactionId
+        )
+    }
+
+    suspend fun skipRecurringOccurrence(recurring: RecurringTransaction, periodKey: String) {
+        val skipped = JSONArray()
+        (recurring.skippedPeriods + periodKey).distinct().forEach { skipped.put(it) }
+        SyncManager.appendOp(
+            "recurring.update",
+            jsonObjectOf(
+                "id" to recurring.id,
+                "patch" to jsonObjectOf("skippedPeriods" to skipped)
+            )
+        )
+    }
+
+    suspend fun rescheduleRecurringOccurrence(recurring: RecurringTransaction, periodKey: String, newDate: String) {
+        val dates = JSONObject()
+        recurring.rescheduledDates.forEach { (key, value) -> dates.put(key, value) }
+        dates.put(periodKey, newDate)
+        SyncManager.appendOp(
+            "recurring.update",
+            jsonObjectOf(
+                "id" to recurring.id,
+                "patch" to jsonObjectOf("rescheduledDates" to dates)
+            )
+        )
+    }
+
+    suspend fun runDueRecurringAutoLaunch(nowMillis: Long = System.currentTimeMillis()): Int {
+        val profileId = SyncManager.currentProfileId() ?: return 0
+        val state = SyncManager.projection.value
+        val today = todayDate(nowMillis)
+        val settled = buildSettledTransactionIds(state.expenses, state.incomes).toMutableSet()
+        var launched = 0
+        val ownAuto = state.recurrents.filter {
+            !it.isDeleted && it.profileId == profileId && it.autoLaunch && isRecurringConfigured(it)
+        }
+        for (recurring in ownAuto) {
+            for (occurrence in generateOccurrencesUntil(recurring, today)) {
+                if (occurrence.skipped || occurrence.effectiveDate > today) continue
+                val transactionId = recurringOccurrenceId(recurring.id, occurrence.periodKey)
+                if (settled.contains(transactionId)) continue
+                val timestamp = dateOnlyToMillis(occurrence.effectiveDate) ?: continue
+                val entity = jsonObjectOf(
+                    "id" to transactionId,
+                    "description" to recurring.description,
+                    "amount" to recurring.amount,
+                    "category" to recurring.category,
+                    "timestamp" to timestamp,
+                    "profileId" to profileId,
+                    "walletId" to recurring.walletId,
+                    "recurringId" to recurring.id,
+                    "periodKey" to occurrence.periodKey,
+                    "isDeleted" to false,
+                    "updatedAt" to timestamp,
+                    "source" to SOURCE_ANDROID
+                )
+                SyncManager.appendOp(
+                    if (recurring.isExpense) "expense.create" else "income.create",
+                    jsonObjectOf("entity" to entity),
+                    opIdOverride = transactionId
+                )
+                settled.add(transactionId)
+                launched += 1
+            }
+        }
+        return launched
+    }
+
     // --- Orçamentos ---
 
     suspend fun createBudget(category: String, limitAmount: Double, profileId: String?) {
+        val ownerProfile = sessionProfileId()
+        if (findDuplicateBudget(SyncManager.projection.value.budgets, category, ownerProfile) != null) {
+            throw Exception("Já existe um orçamento para esta categoria e perfil.")
+        }
         val budget = jsonObjectOf(
             "id" to newId(),
-            "category" to category,
+            "category" to category.trim(),
             "limitAmount" to limitAmount,
-            "profileId" to sessionProfileId(),
+            "profileId" to ownerProfile,
             "isDeleted" to false,
             "updatedAt" to now(),
             "source" to SOURCE_ANDROID
@@ -428,8 +555,12 @@ object Commands {
     }
 
     suspend fun updateBudget(id: String, category: String, limitAmount: Double, profileId: String?) {
+        val existing = SyncManager.projection.value.budgets.find { it.id == id }
+        if (existing != null && findDuplicateBudget(SyncManager.projection.value.budgets, category, existing.profileId, id) != null) {
+            throw Exception("Já existe um orçamento para esta categoria e perfil.")
+        }
         val patch = jsonObjectOf(
-            "category" to category,
+            "category" to category.trim(),
             "limitAmount" to limitAmount
         )
         SyncManager.appendOp("budget.update", jsonObjectOf("id" to id, "patch" to patch))

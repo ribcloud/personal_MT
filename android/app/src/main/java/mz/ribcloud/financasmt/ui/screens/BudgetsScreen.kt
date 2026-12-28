@@ -27,8 +27,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import mz.ribcloud.financasmt.data.budget.currentMonthBudgetSpent
+import mz.ribcloud.financasmt.data.budget.findDuplicateBudget
 import mz.ribcloud.financasmt.data.model.CategoryBudget
-import mz.ribcloud.financasmt.data.model.Expense
 import mz.ribcloud.financasmt.data.family.profileLabel
 import mz.ribcloud.financasmt.data.repo.Commands
 import mz.ribcloud.financasmt.ui.AppViewModel
@@ -51,18 +52,6 @@ import mz.ribcloud.financasmt.ui.theme.PrimaryPurple
 import mz.ribcloud.financasmt.ui.theme.TextMutedColor
 import mz.ribcloud.financasmt.ui.theme.TextPrimaryColor
 import mz.ribcloud.financasmt.ui.theme.WarningYellow
-import java.util.Calendar
-
-private fun currentMonthExpenses(expenses: List<Expense>, category: String): Double {
-    val cal = Calendar.getInstance()
-    val year = cal.get(Calendar.YEAR)
-    val month = cal.get(Calendar.MONTH)
-    return expenses.filter { expense ->
-        val c = Calendar.getInstance().apply { timeInMillis = expense.timestamp }
-        c.get(Calendar.YEAR) == year && c.get(Calendar.MONTH) == month &&
-            expense.category.equals(category, ignoreCase = true)
-    }.sumOf { it.amount }
-}
 
 @Composable
 fun BudgetsScreen(viewModel: AppViewModel) {
@@ -81,12 +70,14 @@ fun BudgetsScreen(viewModel: AppViewModel) {
     var editingId by remember { mutableStateOf<String?>(null) }
     var category by remember { mutableStateOf(CATEGORY_OPTIONS[0]) }
     var limit by remember { mutableStateOf("") }
+    var formError by remember { mutableStateOf<String?>(null) }
     var deleteBudget by remember { mutableStateOf<CategoryBudget?>(null) }
 
     fun openNew() {
         editingId = null
         category = CATEGORY_OPTIONS[0]
         limit = ""
+        formError = null
         showDialog = true
     }
 
@@ -94,6 +85,7 @@ fun BudgetsScreen(viewModel: AppViewModel) {
         editingId = budget.id
         category = budget.category
         limit = budget.limitAmount.toString()
+        formError = null
         showDialog = true
     }
 
@@ -130,7 +122,7 @@ fun BudgetsScreen(viewModel: AppViewModel) {
         }
 
         items(budgets, key = { it.id }) { budget ->
-            val spent = currentMonthExpenses(expenses, budget.category)
+            val spent = currentMonthBudgetSpent(budget.category, budget.profileId, expenses)
             val progress = if (budget.limitAmount > 0) (spent / budget.limitAmount).toFloat() else 0f
             val over = spent > budget.limitAmount
             FinancasCard(Modifier.fillMaxWidth()) {
@@ -173,18 +165,28 @@ fun BudgetsScreen(viewModel: AppViewModel) {
             confirmEnabled = category.isNotBlank() && (limit.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0,
             onConfirm = {
                 val limitValue = limit.replace(',', '.').toDoubleOrNull() ?: 0.0
+                val ownerProfile = editingId?.let { id -> projection.budgets.find { it.id == id }?.profileId } ?: uid
+                if (findDuplicateBudget(projection.budgets, category, ownerProfile, editingId) != null) {
+                    formError = "Já existe um orçamento para esta categoria e perfil."
+                    return@FormDialog
+                }
                 scope.launch {
-                    if (editingId == null) {
-                        Commands.createBudget(category, limitValue, uid)
-                    } else {
-                        Commands.updateBudget(editingId!!, category, limitValue, uid)
+                    try {
+                        if (editingId == null) {
+                            Commands.createBudget(category, limitValue, uid)
+                        } else {
+                            Commands.updateBudget(editingId!!, category, limitValue, uid)
+                        }
+                        showDialog = false
+                    } catch (e: Exception) {
+                        formError = e.message ?: "Não foi possível guardar o orçamento."
                     }
-                    showDialog = false
                 }
             }
         ) {
-            CategoryField(value = category, onValueChange = { category = it }, categories = categoryOptions)
+            CategoryField(value = category, onValueChange = { category = it; formError = null }, categories = categoryOptions)
             LabeledField("Limite Mensal (MT)", limit, { limit = it }, keyboardType = KeyboardType.Decimal)
+            formError?.let { Text(it, color = ErrorRed, fontSize = 12.sp) }
         }
     }
 

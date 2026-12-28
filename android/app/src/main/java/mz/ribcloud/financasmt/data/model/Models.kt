@@ -5,6 +5,7 @@ import mz.ribcloud.financasmt.data.ops.dbl
 import mz.ribcloud.financasmt.data.ops.lng
 import mz.ribcloud.financasmt.data.ops.nstr
 import mz.ribcloud.financasmt.data.ops.str
+import org.json.JSONArray
 import org.json.JSONObject
 
 data class Wallet(
@@ -28,7 +29,9 @@ data class Expense(
     val isDeleted: Boolean = false,
     val updatedAt: Long = 0L,
     val source: String? = null,
-    val isTransfer: Boolean = false
+    val isTransfer: Boolean = false,
+    val recurringId: String? = null,
+    val periodKey: String? = null
 )
 
 data class Income(
@@ -42,7 +45,9 @@ data class Income(
     val isDeleted: Boolean = false,
     val updatedAt: Long = 0L,
     val source: String? = null,
-    val isTransfer: Boolean = false
+    val isTransfer: Boolean = false,
+    val recurringId: String? = null,
+    val periodKey: String? = null
 )
 
 data class Debt(
@@ -81,6 +86,11 @@ data class RecurringTransaction(
     val isExpense: Boolean = true,
     val recurrenceType: String = "Mensal",
     val profileId: String? = null,
+    val walletId: String? = null,
+    val startDate: String = "",
+    val autoLaunch: Boolean = false,
+    val skippedPeriods: List<String> = emptyList(),
+    val rescheduledDates: Map<String, String> = emptyMap(),
     val isDeleted: Boolean = false,
     val updatedAt: Long = 0L,
     val source: String? = null
@@ -117,7 +127,9 @@ fun JSONObject.toExpense(): Expense = Expense(
     isDeleted = bool("isDeleted"),
     updatedAt = lng("updatedAt"),
     source = nstr("source"),
-    isTransfer = bool("isTransfer")
+    isTransfer = bool("isTransfer"),
+    recurringId = nstr("recurringId"),
+    periodKey = nstr("periodKey")
 )
 
 fun JSONObject.toIncome(): Income = Income(
@@ -131,7 +143,9 @@ fun JSONObject.toIncome(): Income = Income(
     isDeleted = bool("isDeleted"),
     updatedAt = lng("updatedAt"),
     source = nstr("source"),
-    isTransfer = bool("isTransfer")
+    isTransfer = bool("isTransfer"),
+    recurringId = nstr("recurringId"),
+    periodKey = nstr("periodKey")
 )
 
 fun JSONObject.toDebt(): Debt = Debt(
@@ -162,6 +176,28 @@ fun JSONObject.toGoal(): Goal = Goal(
     source = nstr("source")
 )
 
+private fun JSONObject.stringList(key: String): List<String> {
+    val array = optJSONArray(key) ?: return emptyList()
+    val result = ArrayList<String>()
+    for (index in 0 until array.length()) {
+        val value = array.optString(index)
+        if (value.isNotBlank()) result.add(value)
+    }
+    return result
+}
+
+private fun JSONObject.stringMap(key: String): Map<String, String> {
+    val obj = optJSONObject(key) ?: return emptyMap()
+    val result = LinkedHashMap<String, String>()
+    val keys = obj.keys()
+    while (keys.hasNext()) {
+        val k = keys.next()
+        val v = obj.optString(k)
+        if (v.isNotBlank()) result[k] = v
+    }
+    return result
+}
+
 fun JSONObject.toRecurring(): RecurringTransaction = RecurringTransaction(
     id = str("id"),
     description = str("description"),
@@ -170,6 +206,11 @@ fun JSONObject.toRecurring(): RecurringTransaction = RecurringTransaction(
     isExpense = bool("isExpense", true),
     recurrenceType = str("recurrenceType", "Mensal"),
     profileId = nstr("profileId"),
+    walletId = nstr("walletId"),
+    startDate = str("startDate"),
+    autoLaunch = bool("autoLaunch", false),
+    skippedPeriods = stringList("skippedPeriods"),
+    rescheduledDates = stringMap("rescheduledDates"),
     isDeleted = bool("isDeleted"),
     updatedAt = lng("updatedAt"),
     source = nstr("source")

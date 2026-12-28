@@ -457,7 +457,12 @@ object SyncManager {
         )
     }
 
-    suspend fun appendOp(type: String, payload: JSONObject, lamportOverride: Long? = null): DataOp {
+    suspend fun appendOp(
+        type: String,
+        payload: JSONObject,
+        lamportOverride: Long? = null,
+        opIdOverride: String? = null
+    ): DataOp {
         val s = session ?: throw Exception("Sessão não iniciada. Inicie sessão novamente.")
         val scopeName = scopeFor(s)
         var waited = 0
@@ -473,6 +478,10 @@ object SyncManager {
         }
         if (!config && !isMemberOpType(type) && type != "snapshot.merge") {
             throw Exception("Operação não suportada.")
+        }
+        if (!opIdOverride.isNullOrBlank()) {
+            val existing = synchronized(ops) { ops[opIdOverride]?.op }
+            if (existing != null) return existing
         }
 
         val opLamport: Long = if (lamportOverride != null) {
@@ -491,7 +500,7 @@ object SyncManager {
             payload
         }
         val op = DataOp(
-            opId = UUID.randomUUID().toString(),
+            opId = opIdOverride?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
             deviceId = deviceId.ifEmpty { "android-device" },
             lamport = opLamport,
             clientTs = System.currentTimeMillis(),
