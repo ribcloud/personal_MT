@@ -17,11 +17,10 @@ import {
   type Auth,
   type User,
 } from 'firebase/auth';
-import { get, getDatabase, ref, set, update } from 'firebase/database';
+import { get, getDatabase, ref, update } from 'firebase/database';
 import { auth, db, firebaseConfig } from './firebase';
 import { generateUUID } from './sync';
 import {
-  FAMILY_ID,
   normalizeUsername,
   toFamilyMembers,
   toFamilyProfiles,
@@ -33,7 +32,6 @@ import {
   type VisibilityMode,
 } from './family-utils';
 
-export { FAMILY_ID };
 
 export function translateFamilyError(
   error: unknown,
@@ -86,11 +84,6 @@ async function cleanupSecondary(app: FirebaseApp, secondaryAuth: Auth): Promise<
   await deleteApp(app).catch(() => undefined);
 }
 
-export async function familyExists(): Promise<boolean> {
-  const snapshot = await get(ref(db, 'system/family'));
-  return snapshot.exists();
-}
-
 export interface BootstrapInput {
   familyName: string;
   name: string;
@@ -98,7 +91,7 @@ export interface BootstrapInput {
   password: string;
 }
 
-/** First-run only: creates the family space and its admin account atomically enough. */
+/** Create the family and its first membership in one database update. */
 export async function bootstrapFamily(input: BootstrapInput): Promise<void> {
   const familyName = input.familyName.trim();
   const name = input.name.trim();
@@ -110,10 +103,7 @@ export async function bootstrapFamily(input: BootstrapInput): Promise<void> {
   const passwordError = validatePassword(input.password);
   if (passwordError) throw new Error(passwordError);
 
-  if (await familyExists()) {
-    throw new Error('Já existe uma família configurada. Entre com o seu utilizador.');
-  }
-
+  const familyId = generateUUID();
   const username = normalizeUsername(input.username);
   const email = usernameToEmail(username);
   const now = Date.now();
@@ -126,16 +116,6 @@ export async function bootstrapFamily(input: BootstrapInput): Promise<void> {
     const credential = await createUserWithEmailAndPassword(secondaryAuth, email, input.password);
     createdUser = credential.user;
     await updateProfile(createdUser, { displayName: name });
-
-    try {
-      await set(ref(secondaryDb, 'system/family'), {
-        familyId: FAMILY_ID,
-        adminUid: createdUser.uid,
-        createdAt: now,
-      });
-    } catch (error) {
-      throw new Error('Já existe uma família configurada. Entre com o seu utilizador.');
-    }
 
     const profile = {
       name,
@@ -158,16 +138,14 @@ export async function bootstrapFamily(input: BootstrapInput): Promise<void> {
       },
       profiles: { [profileId]: profile },
     };
-    await set(ref(secondaryDb, `families/${FAMILY_ID}`), tree);
-    await set(ref(secondaryDb, `userIndex/${createdUser.uid}`), {
-      familyId: FAMILY_ID,
-      profileId,
-      role: 'admin',
-      active: true,
-      username,
-      createdAt: now,
+    await update(ref(secondaryDb), {
+      [`families/${familyId}`]: tree,
+      [`userIndex/${createdUser.uid}`]: {
+        familyId, profileId, role: 'admin', active: true, username, createdAt: now,
+      },
     });
   } catch (error) {
+    if (createdUser) await deleteUser(createdUser).catch(() => undefined);
     throw translateFamilyError(error);
   } finally {
     await cleanupSecondary(app, secondaryAuth);
@@ -199,7 +177,7 @@ export interface CreateProfileInput {
 }
 
 export async function createFamilyProfile(input: CreateProfileInput): Promise<{ profileId: string }> {
-  if (!auth.currentUser) throw new Error('Sessão expirada. Inicie sessão novamente.');
+  const { familyId } = await currentMembership();
   const name = input.name.trim();
   const nameError = validateProfileName(name);
   if (nameError) throw new Error(nameError);
@@ -221,7 +199,7 @@ export async function createFamilyProfile(input: CreateProfileInput): Promise<{ 
     await updateProfile(createdUser, { displayName: name });
 
     const updates: Record<string, unknown> = {
-      [`families/${FAMILY_ID}/profiles/${profileId}`]: {
+      [`families/${familyId}/profiles/${profileId}`]: {
         name,
         username,
         role: 'member',
@@ -229,7 +207,7 @@ export async function createFamilyProfile(input: CreateProfileInput): Promise<{ 
         deleted: false,
         createdAt: now,
       },
-      [`families/${FAMILY_ID}/members/${createdUser.uid}`]: {
+      [`families/${familyId}/members/${createdUser.uid}`]: {
         profileId,
         role: 'member',
         active: true,
@@ -237,14 +215,14 @@ export async function createFamilyProfile(input: CreateProfileInput): Promise<{ 
         createdAt: now,
       },
       [`userIndex/${createdUser.uid}`]: {
-        familyId: FAMILY_ID,
+        familyId,
         profileId,
         role: 'member',
         active: true,
         username,
         createdAt: now,
       },
-      [`families/${FAMILY_ID}/visibility/${profileId}`]: {
+      [`families/${familyId}/visibility/${profileId}`]: {
         mode: 'restricted',
         updatedAt: now,
       },
@@ -259,21 +237,27 @@ export async function createFamilyProfile(input: CreateProfileInput): Promise<{ 
   }
 }
 
-async function currentAdminProfileId(): Promise<string> {
+async function currentMembership(requireAdmin = true) {
   const user = auth.currentUser;
   if (!user) throw new Error('Sessão expirada. Inicie sessão novamente.');
   const snapshot = await get(ref(db, `userIndex/${user.uid}`));
-  const profileId = snapshot.val()?.profileId;
-  if (typeof profileId !== 'string') throw new Error('Sessão sem perfil de administrador.');
-  return profileId;
+  const index = snapshot.val();
+  if (auth.currentUser?.uid !== user.uid || index?.active !== true ||
+      typeof index.familyId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(index.familyId) ||
+      typeof index.profileId !== 'string' || !index.profileId ||
+      (requireAdmin && index.role !== 'admin')) {
+    throw new Error('Sessão sem acesso à família.');
+  }
+  return { profileId: index.profileId as string, familyId: index.familyId as string };
 }
 
 export async function renameFamilyProfile(profileId: string, name: string): Promise<void> {
+  const { familyId } = await currentMembership();
   const trimmed = name.trim();
   const error = validateProfileName(trimmed);
   if (error) throw new Error(error);
   try {
-    await update(ref(db, `families/${FAMILY_ID}/profiles/${profileId}`), {
+    await update(ref(db, `families/${familyId}/profiles/${profileId}`), {
       name: trimmed,
       updatedAt: Date.now(),
     });
@@ -282,13 +266,13 @@ export async function renameFamilyProfile(profileId: string, name: string): Prom
   }
 }
 
-async function readProfileAndMemberUids(profileId: string): Promise<{
+async function readProfileAndMemberUids(familyId: string, profileId: string): Promise<{
   profile: Record<string, any>;
   uids: string[];
 }> {
   const [profileSnapshot, membersSnapshot] = await Promise.all([
-    get(ref(db, `families/${FAMILY_ID}/profiles/${profileId}`)),
-    get(ref(db, `families/${FAMILY_ID}/members`)),
+    get(ref(db, `families/${familyId}/profiles/${profileId}`)),
+    get(ref(db, `families/${familyId}/members`)),
   ]);
   const profile = profileSnapshot.val();
   if (!profile || typeof profile !== 'object') {
@@ -301,22 +285,22 @@ async function readProfileAndMemberUids(profileId: string): Promise<{
 }
 
 export async function setFamilyProfileActive(profileId: string, active: boolean): Promise<void> {
-  const actorProfileId = await currentAdminProfileId();
+  const { familyId, profileId: actorProfileId } = await currentMembership();
   if (profileId === actorProfileId) {
     throw new Error('Não pode desativar o seu próprio perfil de administrador.');
   }
-  const { profile, uids } = await readProfileAndMemberUids(profileId);
+  const { profile, uids } = await readProfileAndMemberUids(familyId, profileId);
   if (profile.deleted === true) {
     throw new Error('Este perfil foi apagado e não pode ser reativado.');
   }
   const now = Date.now();
   const updates: Record<string, unknown> = {
-    [`families/${FAMILY_ID}/profiles/${profileId}/active`]: active,
-    [`families/${FAMILY_ID}/profiles/${profileId}/updatedAt`]: now,
+    [`families/${familyId}/profiles/${profileId}/active`]: active,
+    [`families/${familyId}/profiles/${profileId}/updatedAt`]: now,
   };
   for (const uid of uids) {
-    updates[`families/${FAMILY_ID}/members/${uid}/active`] = active;
-    updates[`families/${FAMILY_ID}/members/${uid}/updatedAt`] = now;
+    updates[`families/${familyId}/members/${uid}/active`] = active;
+    updates[`families/${familyId}/members/${uid}/updatedAt`] = now;
     updates[`userIndex/${uid}/active`] = active;
   }
   try {
@@ -327,22 +311,22 @@ export async function setFamilyProfileActive(profileId: string, active: boolean)
 }
 
 export async function deleteFamilyProfile(profileId: string): Promise<void> {
-  const actorProfileId = await currentAdminProfileId();
+  const { familyId, profileId: actorProfileId } = await currentMembership();
   if (profileId === actorProfileId) {
     throw new Error('Não pode apagar o seu próprio perfil de administrador.');
   }
-  const { uids } = await readProfileAndMemberUids(profileId);
+  const { uids } = await readProfileAndMemberUids(familyId, profileId);
   const now = Date.now();
   const updates: Record<string, unknown> = {
-    [`families/${FAMILY_ID}/profiles/${profileId}/active`]: false,
-    [`families/${FAMILY_ID}/profiles/${profileId}/deleted`]: true,
-    [`families/${FAMILY_ID}/profiles/${profileId}/deletedAt`]: now,
-    [`families/${FAMILY_ID}/profiles/${profileId}/updatedAt`]: now,
-    [`families/${FAMILY_ID}/visibility/${profileId}`]: null,
+    [`families/${familyId}/profiles/${profileId}/active`]: false,
+    [`families/${familyId}/profiles/${profileId}/deleted`]: true,
+    [`families/${familyId}/profiles/${profileId}/deletedAt`]: now,
+    [`families/${familyId}/profiles/${profileId}/updatedAt`]: now,
+    [`families/${familyId}/visibility/${profileId}`]: null,
   };
   for (const uid of uids) {
-    updates[`families/${FAMILY_ID}/members/${uid}/active`] = false;
-    updates[`families/${FAMILY_ID}/members/${uid}/updatedAt`] = now;
+    updates[`families/${familyId}/members/${uid}/active`] = false;
+    updates[`families/${familyId}/members/${uid}/updatedAt`] = now;
     updates[`userIndex/${uid}/active`] = false;
   }
   try {
@@ -377,13 +361,13 @@ export async function reissueFamilyCredentials(
   const passwordError = validatePassword(input.password);
   if (passwordError) throw new Error(passwordError);
 
-  const actorProfileId = await currentAdminProfileId();
+  const { familyId, profileId: actorProfileId } = await currentMembership();
   if (profileId === actorProfileId) {
     throw new Error(
       'As credenciais do administrador não podem ser reemitidas por aqui. Use o Firebase Console.'
     );
   }
-  const { profile, uids } = await readProfileAndMemberUids(profileId);
+  const { profile, uids } = await readProfileAndMemberUids(familyId, profileId);
   if (profile.deleted === true) throw new Error('Este perfil foi apagado.');
   const username = normalizeUsername(input.username);
   if (username === profile.username) {
@@ -403,14 +387,14 @@ export async function reissueFamilyCredentials(
     await updateProfile(createdUser, { displayName: name });
 
     const updates: Record<string, unknown> = {
-      [`families/${FAMILY_ID}/profiles/${profileId}`]: {
+      [`families/${familyId}/profiles/${profileId}`]: {
         ...profile,
         name,
         username,
         active,
         updatedAt: now,
       },
-      [`families/${FAMILY_ID}/members/${createdUser.uid}`]: {
+      [`families/${familyId}/members/${createdUser.uid}`]: {
         profileId,
         role: profile.role === 'admin' ? 'admin' : 'member',
         active,
@@ -418,7 +402,7 @@ export async function reissueFamilyCredentials(
         createdAt: now,
       },
       [`userIndex/${createdUser.uid}`]: {
-        familyId: FAMILY_ID,
+        familyId,
         profileId,
         role: profile.role === 'admin' ? 'admin' : 'member',
         active,
@@ -427,7 +411,7 @@ export async function reissueFamilyCredentials(
       },
     };
     for (const oldUid of uids) {
-      updates[`families/${FAMILY_ID}/members/${oldUid}`] = null;
+      updates[`families/${familyId}/members/${oldUid}`] = null;
       updates[`userIndex/${oldUid}`] = null;
     }
     await update(ref(db), updates);
@@ -470,8 +454,8 @@ export async function updateAdminCredentials(input: AdminCredentialsInput): Prom
     if (passwordError) throw new Error(passwordError);
   }
 
-  const profileId = await currentAdminProfileId();
-  const profileSnapshot = await get(ref(db, `families/${FAMILY_ID}/profiles/${profileId}`));
+  const { familyId, profileId } = await currentMembership();
+  const profileSnapshot = await get(ref(db, `families/${familyId}/profiles/${profileId}`));
   if (!profileSnapshot.exists()) throw new Error('Perfil de administrador não encontrado.');
 
   const normalized = normalizeUsername(input.username);
@@ -512,12 +496,12 @@ export async function updateAdminCredentials(input: AdminCredentialsInput): Prom
       await updateProfile(createdUser, { displayName: name });
       const newUid = createdUser.uid;
       const updates: Record<string, unknown> = {
-        [`families/${FAMILY_ID}/meta/name`]: familyName,
-        [`families/${FAMILY_ID}/meta/adminUid`]: newUid,
-        [`families/${FAMILY_ID}/profiles/${profileId}/name`]: name,
-        [`families/${FAMILY_ID}/profiles/${profileId}/username`]: normalized,
-        [`families/${FAMILY_ID}/profiles/${profileId}/updatedAt`]: now,
-        [`families/${FAMILY_ID}/members/${newUid}`]: {
+        [`families/${familyId}/meta/name`]: familyName,
+        [`families/${familyId}/meta/adminUid`]: newUid,
+        [`families/${familyId}/profiles/${profileId}/name`]: name,
+        [`families/${familyId}/profiles/${profileId}/username`]: normalized,
+        [`families/${familyId}/profiles/${profileId}/updatedAt`]: now,
+        [`families/${familyId}/members/${newUid}`]: {
           profileId,
           role: 'admin',
           active: true,
@@ -525,14 +509,14 @@ export async function updateAdminCredentials(input: AdminCredentialsInput): Prom
           createdAt: now,
         },
         [`userIndex/${newUid}`]: {
-          familyId: FAMILY_ID,
+          familyId,
           profileId,
           role: 'admin',
           active: true,
           username: normalized,
           createdAt: now,
         },
-        [`families/${FAMILY_ID}/members/${user.uid}`]: null,
+        [`families/${familyId}/members/${user.uid}`]: null,
         [`userIndex/${user.uid}`]: null,
       };
       await update(ref(db), updates);
@@ -564,12 +548,12 @@ export async function updateAdminCredentials(input: AdminCredentialsInput): Prom
   }
 
   const updates: Record<string, unknown> = {
-    [`families/${FAMILY_ID}/meta/name`]: familyName,
-    [`families/${FAMILY_ID}/profiles/${profileId}/name`]: name,
-    [`families/${FAMILY_ID}/profiles/${profileId}/username`]: normalized,
-    [`families/${FAMILY_ID}/profiles/${profileId}/updatedAt`]: now,
-    [`families/${FAMILY_ID}/members/${user.uid}/username`]: normalized,
-    [`families/${FAMILY_ID}/members/${user.uid}/updatedAt`]: now,
+    [`families/${familyId}/meta/name`]: familyName,
+    [`families/${familyId}/profiles/${profileId}/name`]: name,
+    [`families/${familyId}/profiles/${profileId}/username`]: normalized,
+    [`families/${familyId}/profiles/${profileId}/updatedAt`]: now,
+    [`families/${familyId}/members/${user.uid}/username`]: normalized,
+    [`families/${familyId}/members/${user.uid}/updatedAt`]: now,
     [`userIndex/${user.uid}/username`]: normalized,
     [`userIndex/${user.uid}/updatedAt`]: now,
   };
@@ -586,6 +570,7 @@ export async function setProfileVisibility(
   selectedProfileIds: string[],
   _actorProfileId?: string
 ): Promise<void> {
+  const { familyId } = await currentMembership();
   const profileIds: Record<string, true> = {};
   if (mode === 'restricted') {
     for (const id of selectedProfileIds) {
@@ -593,7 +578,7 @@ export async function setProfileVisibility(
     }
   }
   try {
-    await update(ref(db, `families/${FAMILY_ID}/visibility/${profileId}`), {
+    await update(ref(db, `families/${familyId}/visibility/${profileId}`), {
       mode,
       profileIds: mode === 'restricted' ? profileIds : null,
       updatedAt: Date.now(),
@@ -604,7 +589,8 @@ export async function setProfileVisibility(
 }
 
 export async function getFamilyProfilesOnce() {
-  const snapshot = await get(ref(db, `families/${FAMILY_ID}/profiles`));
+  const { familyId } = await currentMembership(false);
+  const snapshot = await get(ref(db, `families/${familyId}/profiles`));
   return toFamilyProfiles(snapshot.val());
 }
 

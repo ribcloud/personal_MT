@@ -48,7 +48,6 @@ export interface FamilySessionInfo {
   allowedActorProfileIds: string[];
 }
 
-export const FAMILY_ID = 'principal';
 export const USERNAME_DOMAIN = 'familia.financasmt.app';
 export const MIN_PASSWORD_LENGTH = 6;
 export const TRANSACTION_EDIT_WINDOW_MS = 60 * 60 * 1000;

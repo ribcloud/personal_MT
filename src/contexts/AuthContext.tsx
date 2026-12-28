@@ -14,7 +14,6 @@ import { clearSyncSession, setSyncSession } from '../lib/sync';
 import { renameFamilyProfile } from '../lib/family-service';
 import { runDueRecurringAutoLaunch } from '../lib/recurring';
 import {
-  FAMILY_ID,
   normalizeVisibility,
   resolveAllowedActorIds,
   toFamilyProfiles,
@@ -145,7 +144,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (
           !isRecord(raw) ||
           raw.active !== true ||
-          raw.familyId !== FAMILY_ID ||
+          typeof raw.familyId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(raw.familyId) ||
           typeof raw.profileId !== 'string' ||
           !raw.profileId
         ) {

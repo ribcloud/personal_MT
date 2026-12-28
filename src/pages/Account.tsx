@@ -27,7 +27,6 @@ import {
   resetDatabase,
 } from '../lib/api';
 import {
-  FAMILY_ID,
   normalizeVisibility,
   profileLabel,
   profilesById,
@@ -169,6 +168,7 @@ export default function Account() {
     allowedActorProfileIds,
     visibility,
     familyName,
+    familyId,
   } = useAuth();
 
   const [allVisibility, setAllVisibility] = useState<Record<string, FamilyVisibility>>({});
@@ -220,8 +220,9 @@ export default function Account() {
   const [resetLoading, setResetLoading] = useState(false);
 
   useEffect(() => {
-    if (!isAdmin) return;
-    const unsubscribe = onValue(ref(db, `families/${FAMILY_ID}/visibility`), (snapshot) => {
+    setAllVisibility({});
+    if (!isAdmin || !familyId) return;
+    const unsubscribe = onValue(ref(db, `families/${familyId}/visibility`), (snapshot) => {
       const raw = snapshot.val();
       const map: Record<string, FamilyVisibility> = {};
       if (raw && typeof raw === 'object') {
@@ -232,7 +233,7 @@ export default function Account() {
       setAllVisibility(map);
     });
     return unsubscribe;
-  }, [isAdmin]);
+  }, [isAdmin, familyId]);
 
   const profileMap = useMemo(() => profilesById(profiles), [profiles]);
   const activeProfiles = profiles.filter((item) => !item.deleted);

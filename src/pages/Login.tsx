@@ -1,21 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { AlertCircle, CheckCircle2, ShieldCheck, WalletIcon } from 'lucide-react';
 import { Card, Button } from '../components/ui';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../contexts/AuthContext';
 import {
   bootstrapFamily,
-  familyExists,
   signInWithUsername,
   translateFamilyError,
 } from '../lib/family-service';
 
-type Mode = 'checking' | 'login' | 'setup' | 'error';
+type Mode = 'login' | 'setup';
 
 export default function Login() {
   const { accessError, clearAccessError } = useAuth();
-  const [mode, setMode] = useState<Mode>('checking');
-  const [checkError, setCheckError] = useState('');
+  const [mode, setMode] = useState<Mode>('login');
 
   const [familyName, setFamilyName] = useState('');
   const [name, setName] = useState('');
@@ -26,26 +24,6 @@ export default function Login() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
-
-  const checkFamily = async () => {
-    setMode('checking');
-    setCheckError('');
-    try {
-      const exists = await familyExists();
-      setMode(exists ? 'login' : 'setup');
-    } catch (err) {
-      setCheckError(
-        err instanceof Error
-          ? err.message
-          : 'Não foi possível verificar a configuração da família.'
-      );
-      setMode('error');
-    }
-  };
-
-  useEffect(() => {
-    void checkFamily();
-  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,22 +56,15 @@ export default function Login() {
       }
     } catch (err) {
       setError(translateFamilyError(err).message);
-      if (mode === 'setup') {
-        try {
-          if (await familyExists()) setMode('login');
-        } catch {
-          /* keep setup mode and show the original error */
-        }
-      }
     } finally {
       setLoading(false);
     }
   };
 
-  const title = mode === 'setup' ? 'Configurar família' : 'Finanças MT';
+  const title = mode === 'setup' ? 'Criar família' : 'Finanças MT';
   const subtitle =
     mode === 'setup'
-      ? 'Ainda não existe nenhuma família. Crie a conta de administrador que vai gerir perfis, carteiras e visibilidade.'
+      ? 'Crie a conta de administrador que vai gerir perfis, carteiras e visibilidade.'
       : 'Entre com o nome de utilizador e a palavra-passe atribuídos pelo administrador da família.';
 
   return (
@@ -110,27 +81,18 @@ export default function Login() {
           <p className="text-text-muted text-center text-sm">{subtitle}</p>
         </div>
 
-        {mode === 'checking' && (
-          <div className="flex flex-col items-center gap-3 py-8" role="status" aria-live="polite">
-            <div className="w-8 h-8 rounded-full border-4 border-accent/30 border-t-accent animate-spin" />
-            <p className="text-sm text-text-muted">A verificar a família...</p>
-          </div>
-        )}
-
-        {mode === 'error' && (
-          <div className="space-y-4">
-            <div className="p-4 bg-error/10 border border-error/20 rounded-lg flex items-start gap-3" role="alert">
-              <AlertCircle className="w-5 h-5 text-error-text shrink-0 mt-0.5" />
-              <p className="text-error-text text-sm">{checkError || 'Falha ao contactar o servidor.'}</p>
-            </div>
-            <Button type="button" onClick={() => void checkFamily()} className="w-full">
-              Tentar novamente
-            </Button>
-          </div>
-        )}
-
-        {(mode === 'login' || mode === 'setup') && (
-          <>
+        <button type="button" disabled={loading}
+          className="mb-5 w-full font-semibold text-accent hover:underline"
+          onClick={() => {
+            setMode(mode === 'login' ? 'setup' : 'login');
+            setError('');
+            setMessage('');
+            setPassword('');
+            setConfirmPassword('');
+            clearAccessError();
+          }}>
+          {mode === 'login' ? 'Criar família' : 'Já tenho conta · Entrar'}
+        </button>
             {(accessError || error) && (
               <div className="mb-6 p-4 bg-error/10 border border-error/20 rounded-lg flex items-start gap-3" role="alert">
                 <AlertCircle className="w-5 h-5 text-error-text shrink-0 mt-0.5" />
@@ -251,14 +213,10 @@ export default function Login() {
               <div className="flex items-start gap-2 text-xs text-text-muted pt-1">
                 <ShieldCheck className="w-4 h-4 text-accent shrink-0 mt-0.5" />
                 <p>
-                  O administrador cria os perfis e atribui utilizador e palavra-passe. Não há
-                  registo público nem recuperação por e-mail; se perder o acesso, o administrador
-                  reemite novas credenciais.
+                  Cada família tem os seus dados. O administrador cria os perfis dos restantes membros.
                 </p>
               </div>
             </form>
-          </>
-        )}
       </Card>
     </div>
   );
