@@ -32,6 +32,8 @@ export interface Expense {
   updatedAt: number;
   source?: 'web' | 'android';
   isTransfer?: boolean;
+  recurringId?: string | null;
+  periodKey?: string | null;
 }
 
 export interface Goal {
@@ -58,6 +60,8 @@ export interface Income {
   updatedAt: number;
   source?: 'web' | 'android';
   isTransfer?: boolean;
+  recurringId?: string | null;
+  periodKey?: string | null;
 }
 
 export interface Wallet {
@@ -78,6 +82,14 @@ export interface RecurringTransaction {
   isExpense: boolean;
   recurrenceType: string;
   profileId: string | null;
+  /** Carteira usada nos lançamentos (obrigatória em recorrentes configurados). */
+  walletId?: string | null;
+  /** Primeiro vencimento no formato AAAA-MM-DD (vazio em modelos antigos). */
+  startDate?: string;
+  /** Se verdadeiro, lança automaticamente no vencimento; caso contrário fica pendente para confirmação. */
+  autoLaunch?: boolean;
+  skippedPeriods?: string[];
+  rescheduledDates?: Record<string, string>;
   isDeleted: boolean;
   updatedAt: number;
   source?: 'web' | 'android';

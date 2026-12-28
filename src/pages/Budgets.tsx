@@ -5,6 +5,7 @@ import { subscribeToList, createBudget, updateBudget, deleteBudget } from '../li
 import { Card, Button } from '../components/ui';
 import { CategorySelect } from '../components/CategorySelect';
 import { CategoryBudget, Expense } from '../types';
+import { currentMonthBudgetSpent, findDuplicateBudget } from '../lib/budget-utils';
 
 const CATEGORY_OPTIONS = [
   "Alimentação",
@@ -30,6 +31,7 @@ export default function Budgets() {
   
   const [category, setCategory] = useState(CATEGORY_OPTIONS[0]);
   const [limitAmount, setLimitAmount] = useState('');
+  const [formError, setFormError] = useState('');
   const profileMap = Object.fromEntries(profiles.map((p) => [p.id, p]));
   const visibleBudgets = budgets.filter((b) => profileFilter === 'all' || b.profileId === profileFilter);
   const filterProfiles = profiles.filter((p) => allowedActorProfileIds.includes(p.id));
@@ -48,19 +50,35 @@ export default function Budgets() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) return;
+    setFormError('');
+
+    const limitValue = parseFloat(limitAmount);
+    if (!category.trim() || !(limitValue > 0)) {
+      setFormError('Indique uma categoria e um limite válido.');
+      return;
+    }
+    const profileId = activeProfile?.id || null;
+    if (findDuplicateBudget(budgets, category, profileId, editingId)) {
+      setFormError('Já existe um orçamento para esta categoria e perfil.');
+      return;
+    }
 
     const payload = {
-      category,
-      limitAmount: parseFloat(limitAmount),
-      profileId: activeProfile?.id || null,
+      category: category.trim(),
+      limitAmount: limitValue,
+      profileId,
     };
 
-    if (editingId !== null) {
-      await updateBudget(currentUser.uid, editingId, payload);
-    } else {
-      await createBudget(currentUser.uid, payload);
+    try {
+      if (editingId !== null) {
+        await updateBudget(currentUser.uid, editingId, payload);
+      } else {
+        await createBudget(currentUser.uid, payload);
+      }
+      closeModal();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Não foi possível guardar o orçamento.');
     }
-    closeModal();
   };
 
   const handleDelete = async (id: string) => {
@@ -68,10 +86,19 @@ export default function Budgets() {
     await deleteBudget(currentUser.uid, id);
   };
 
+  const openNewModal = () => {
+    setEditingId(null);
+    setCategory(CATEGORY_OPTIONS[0]);
+    setLimitAmount('');
+    setFormError('');
+    setIsModalOpen(true);
+  };
+
   const openEditModal = (b: CategoryBudget) => {
     setEditingId(b.id);
     setCategory(b.category);
     setLimitAmount(b.limitAmount.toString());
+    setFormError('');
     setIsModalOpen(true);
   };
 
@@ -80,19 +107,7 @@ export default function Budgets() {
     setEditingId(null);
     setCategory(CATEGORY_OPTIONS[0]);
     setLimitAmount('');
-  };
-
-  // Calculate current month's expenses per category
-  const getCurrentMonthExpenses = (cat: string) => {
-    const now = new Date();
-    return expenses
-      .filter(e => {
-        const d = new Date(e.timestamp);
-        return e.category.toLowerCase() === cat.toLowerCase() &&
-               d.getMonth() === now.getMonth() &&
-               d.getFullYear() === now.getFullYear();
-      })
-      .reduce((sum, e) => sum + e.amount, 0);
+    setFormError('');
   };
 
   return (
@@ -113,7 +128,7 @@ export default function Budgets() {
               </option>
             ))}
           </select>
-          <Button onClick={() => setIsModalOpen(true)}>
+          <Button onClick={openNewModal}>
             <Plus className="w-5 h-5 mr-2" />
             Novo Orçamento
           </Button>
@@ -122,7 +137,7 @@ export default function Budgets() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {visibleBudgets.map((b) => {
-          const currentSpent = getCurrentMonthExpenses(b.category);
+          const currentSpent = currentMonthBudgetSpent(b, expenses);
           const progress = Math.min(100, Math.max(0, (currentSpent / b.limitAmount) * 100));
           const isOverLimit = currentSpent > b.limitAmount;
 
@@ -207,6 +222,7 @@ export default function Budgets() {
                   required
                 />
               </div>
+              {formError && <p className="text-sm text-error-text">{formError}</p>}
               <div className="flex justify-end gap-3 pt-4">
                 <Button type="button" variant="secondary" onClick={closeModal}>Cancelar</Button>
                 <Button type="submit">Guardar</Button>

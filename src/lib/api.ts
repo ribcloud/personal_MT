@@ -19,6 +19,8 @@ import {
   type SyncStatus,
 } from './sync';
 import { checkTransactionMutable } from './family-utils';
+import { findDuplicateBudget, normalizeBudgetCategory } from './budget-utils';
+import { recurringOccurrenceId } from './recurring-schedule';
 import type {
   CategoryBudget,
   Debt,
@@ -378,12 +380,25 @@ export interface RecurringInput {
   isExpense: boolean;
   recurrenceType: string;
   profileId: string | null;
+  walletId?: string | null;
+  startDate?: string;
+  autoLaunch?: boolean;
 }
 
 export type RecurringPatch = Partial<
   Pick<
     RecurringTransaction,
-    'description' | 'amount' | 'category' | 'isExpense' | 'recurrenceType' | 'profileId'
+    | 'description'
+    | 'amount'
+    | 'category'
+    | 'isExpense'
+    | 'recurrenceType'
+    | 'profileId'
+    | 'walletId'
+    | 'startDate'
+    | 'autoLaunch'
+    | 'skippedPeriods'
+    | 'rescheduledDates'
   >
 >;
 
@@ -396,6 +411,11 @@ export async function createRecurring(uid: string, input: RecurringInput): Promi
     isExpense: input.isExpense,
     recurrenceType: input.recurrenceType,
     profileId: sessionProfileId(uid),
+    walletId: input.walletId || null,
+    startDate: input.startDate ?? '',
+    autoLaunch: input.autoLaunch === true,
+    skippedPeriods: [],
+    rescheduledDates: {},
     isDeleted: false,
     updatedAt: now(),
     source: WEB_SOURCE,
@@ -415,6 +435,72 @@ export async function deleteRecurring(uid: string, id: string): Promise<DataOp> 
   return appendOp(uid, 'recurring.delete', { id });
 }
 
+export async function confirmRecurringOccurrence(
+  uid: string,
+  recurring: RecurringTransaction,
+  periodKey: string,
+  amount: number,
+  walletId: string,
+  timestamp: number
+): Promise<DataOp> {
+  const session = getSyncSession(uid);
+  if (!session) throw new Error('Sessão não iniciada. Inicie sessão novamente.');
+  if (recurring.profileId && recurring.profileId !== session.profileId) {
+    throw new Error('Só o perfil titular do recorrente pode confirmar esta ocorrência.');
+  }
+  if (!walletId) throw new Error('Escolha a carteira para o lançamento.');
+  if (!(Number(amount) > 0)) throw new Error('Indique um valor válido.');
+  const transactionId = recurringOccurrenceId(recurring.id, periodKey);
+  const entity = {
+    id: transactionId,
+    description: recurring.description,
+    amount: Number(amount),
+    category: recurring.category,
+    timestamp,
+    profileId: session.profileId,
+    walletId,
+    isDeleted: false,
+    updatedAt: timestamp,
+    source: WEB_SOURCE,
+    recurringId: recurring.id,
+    periodKey,
+  };
+  return appendOp(
+    uid,
+    recurring.isExpense ? 'expense.create' : 'income.create',
+    { entity },
+    { opId: transactionId, clientTs: timestamp }
+  );
+}
+
+export async function skipRecurringOccurrence(
+  uid: string,
+  recurring: RecurringTransaction,
+  periodKey: string
+): Promise<DataOp> {
+  const skippedPeriods = Array.from(new Set([...(recurring.skippedPeriods ?? []), periodKey]));
+  return appendOp(uid, 'recurring.update', {
+    id: recurring.id,
+    patch: { skippedPeriods },
+  });
+}
+
+export async function rescheduleRecurringOccurrence(
+  uid: string,
+  recurring: RecurringTransaction,
+  periodKey: string,
+  newDate: string
+): Promise<DataOp> {
+  const rescheduledDates = {
+    ...(recurring.rescheduledDates ?? {}),
+    [periodKey]: newDate,
+  };
+  return appendOp(uid, 'recurring.update', {
+    id: recurring.id,
+    patch: { rescheduledDates },
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Budgets
 // ---------------------------------------------------------------------------
@@ -429,11 +515,16 @@ export interface BudgetInput {
 export type BudgetPatch = Partial<Pick<CategoryBudget, 'category' | 'limitAmount' | 'profileId'>>;
 
 export async function createBudget(uid: string, input: BudgetInput): Promise<DataOp> {
+  const profileId = sessionProfileId(uid);
+  const state = await getProjectionState(uid);
+  if (findDuplicateBudget(state.budgets, input.category, profileId)) {
+    throw new Error('Já existe um orçamento para esta categoria e perfil.');
+  }
   const budget: CategoryBudget = {
     id: input.id ?? generateUUID(),
-    category: input.category,
+    category: input.category.trim(),
     limitAmount: Number(input.limitAmount) || 0,
-    profileId: sessionProfileId(uid),
+    profileId,
     isDeleted: false,
     updatedAt: now(),
     source: WEB_SOURCE,
@@ -442,6 +533,19 @@ export async function createBudget(uid: string, input: BudgetInput): Promise<Dat
 }
 
 export async function updateBudget(uid: string, id: string, patch: BudgetPatch): Promise<DataOp> {
+  const state = await getProjectionState(uid);
+  const existing = state.budgets.find((budget) => budget.id === id);
+  if (existing) {
+    const nextCategory = patch.category ?? existing.category;
+    const nextProfile = patch.profileId ?? existing.profileId;
+    if (
+      findDuplicateBudget(state.budgets, nextCategory, nextProfile, id) ||
+      (normalizeBudgetCategory(nextCategory) !== normalizeBudgetCategory(existing.category) &&
+        findDuplicateBudget(state.budgets, nextCategory, existing.profileId, id))
+    ) {
+      throw new Error('Já existe um orçamento para esta categoria e perfil.');
+    }
+  }
   return appendOp(uid, 'budget.update', { id, patch: withoutProfileId(patch) });
 }
 

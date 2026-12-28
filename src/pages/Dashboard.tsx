@@ -53,6 +53,7 @@ import {
 import { Card, Button } from '../components/ui';
 import { CategorySelect } from '../components/CategorySelect';
 import type { Expense, Income, Goal, Debt, RecurringTransaction, CategoryBudget, Wallet } from '../types';
+import { currentMonthBudgetSpent } from '../lib/budget-utils';
 
 export default function Dashboard() {
   const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
@@ -288,6 +289,15 @@ export default function Dashboard() {
         });
       }
       else if (activeModal === 'recurrent') {
+        const walletId = formWalletId || wallets[0]?.id || '';
+        if (!walletId) {
+          alert('Crie primeiro uma carteira em Caixa para associar ao recorrente.');
+          return;
+        }
+        if (!formDueDate) {
+          alert('Indique a data de início do recorrente.');
+          return;
+        }
         await createRecurring(uid, {
           description: formDesc,
           amount: parseFloat(formAmount) || 0,
@@ -295,6 +305,9 @@ export default function Dashboard() {
           isExpense: formIsExpense,
           recurrenceType: formRecurrenceType,
           profileId: pId,
+          walletId,
+          startDate: formDueDate,
+          autoLaunch: false,
         });
       }
       else if (activeModal === 'budget') {
@@ -916,10 +929,7 @@ export default function Dashboard() {
                 </div>
               ) : (
                 budgets.map((b) => {
-                  // Calculate actual spending in this category from user's lists
-                  const categorySpent = expenses
-                    .filter(e => e.category.toLowerCase() === b.category.toLowerCase())
-                    .reduce((sum, item) => sum + item.amount, 0);
+                  const categorySpent = currentMonthBudgetSpent(b, allExpenses, new Date());
 
                   const rawPct = b.limitAmount > 0 ? (categorySpent / b.limitAmount) * 100 : 0;
                   const pct = Math.min(100, Math.round(rawPct));
@@ -1208,31 +1218,58 @@ export default function Dashboard() {
 
               {/* Recurrent-only inputs */}
               {activeModal === 'recurrent' && (
-                <div className="grid grid-cols-2 gap-4 pt-1">
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-text-muted">Tipo</label>
-                    <select 
-                      value={formIsExpense ? 'expense' : 'income'} 
-                      onChange={e => setFormIsExpense(e.target.value === 'expense')}
-                      className="w-full bg-surface-variant border border-border-subtle rounded-xl px-3 py-2.5 text-text-primary focus:outline-none focus:border-accent"
-                    >
-                      <option value="expense">Saída (Despesa)</option>
-                      <option value="income">Entrada (Receita)</option>
-                    </select>
+                <>
+                  <div className="grid grid-cols-2 gap-4 pt-1">
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-medium text-text-muted">Tipo</label>
+                      <select 
+                        value={formIsExpense ? 'expense' : 'income'} 
+                        onChange={e => setFormIsExpense(e.target.value === 'expense')}
+                        className="w-full bg-surface-variant border border-border-subtle rounded-xl px-3 py-2.5 text-text-primary focus:outline-none focus:border-accent"
+                      >
+                        <option value="expense">Saída (Despesa)</option>
+                        <option value="income">Entrada (Receita)</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-medium text-text-muted">Periodicidade</label>
+                      <select 
+                        value={formRecurrenceType} 
+                        onChange={e => setFormRecurrenceType(e.target.value)}
+                        className="w-full bg-surface-variant border border-border-subtle rounded-xl px-3 py-2.5 text-text-primary focus:outline-none focus:border-accent"
+                      >
+                        <option value="Mensal">Mensal</option>
+                        <option value="Semanal">Semanal</option>
+                        <option value="Anual">Anual</option>
+                      </select>
+                    </div>
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-text-muted">Periodicidade</label>
-                    <select 
-                      value={formRecurrenceType} 
-                      onChange={e => setFormRecurrenceType(e.target.value)}
-                      className="w-full bg-surface-variant border border-border-subtle rounded-xl px-3 py-2.5 text-text-primary focus:outline-none focus:border-accent"
+                    <label className="text-sm font-medium text-text-muted">Carteira</label>
+                    <select
+                      value={formWalletId}
+                      onChange={e => setFormWalletId(e.target.value)}
+                      required
+                      className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent transition-colors"
                     >
-                      <option value="Mensal">Mensal</option>
-                      <option value="Semanal">Semanal</option>
-                      <option value="Anual">Anual</option>
+                      <option value="">Selecione uma carteira</option>
+                      {wallets.map(w => (
+                        <option key={w.id} value={w.id}>{w.name} (MT {w.currentBalance.toLocaleString('pt-PT', { minimumFractionDigits: 2 })})</option>
+                      ))}
                     </select>
+                    {wallets.length === 0 && <p className="text-xs text-warning-text">Crie primeiro uma carteira em Caixa.</p>}
                   </div>
-                </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium text-text-muted">Data de Início</label>
+                    <input
+                      type="date"
+                      value={formDueDate}
+                      onChange={e => setFormDueDate(e.target.value)}
+                      required
+                      className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent transition-colors"
+                    />
+                  </div>
+                </>
               )}
 
               {/* Debt-only inputs */}

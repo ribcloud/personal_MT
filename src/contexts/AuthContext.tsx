@@ -12,6 +12,7 @@ import { auth, db } from '../lib/firebase';
 import { AccountProfile } from '../types';
 import { clearSyncSession, setSyncSession } from '../lib/sync';
 import { renameFamilyProfile } from '../lib/family-service';
+import { runDueRecurringAutoLaunch } from '../lib/recurring';
 import {
   FAMILY_ID,
   normalizeVisibility,
@@ -296,6 +297,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     allowedKey,
     allowedActorProfileIds,
   ]);
+
+  useEffect(() => {
+    if (!currentUser || !appliedSessionKey || appliedSessionKey !== sessionKey) return;
+    const uid = currentUser.uid;
+    const run = () => {
+      runDueRecurringAutoLaunch(uid).catch((err) => {
+        console.error('Falha ao lançar recorrentes automáticos:', err);
+      });
+    };
+    run();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') run();
+    };
+    window.addEventListener('focus', run);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('focus', run);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [currentUser, appliedSessionKey, sessionKey]);
 
   useEffect(() => {
     if (!currentUser) return;
