@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -50,6 +52,26 @@ android {
     }
 
     buildTypes {
+        val stagingFile = rootProject.file(".env.staging.local")
+        if (stagingFile.isFile) {
+            create("staging") {
+                initWith(getByName("debug"))
+                applicationIdSuffix = ".staging"
+                versionNameSuffix = "-staging"
+                matchingFallbacks += "debug"
+                val config = Properties()
+                stagingFile.inputStream().use { config.load(it) }
+                require(config.getProperty("FIREBASE_PROJECT_ID") == "financas-mt-staging")
+                require(config.getProperty("FIREBASE_DATABASE_URL") ==
+                    "https://financas-mt-staging-default-rtdb.europe-west1.firebasedatabase.app")
+                for (key in listOf("API_KEY", "APP_ID", "DATABASE_URL", "PROJECT_ID", "STORAGE_BUCKET", "GCM_SENDER_ID")) {
+                    val field = "FIREBASE_$key"
+                    val value = requireNotNull(config.getProperty(field)) { field }
+                    require(value.isNotBlank())
+                    buildConfigField("String", field, "\"$value\"")
+                }
+            }
+        }
         release {
             isMinifyEnabled = false
             if (hasReleaseKeystore) {

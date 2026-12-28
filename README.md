@@ -179,3 +179,29 @@ vercel.json      # rewrite de SPA + cabeçalhos de segurança
 ## Licença
 
 Projeto privado. Ajuste a licença conforme a sua preferência antes de distribuir.
+
+## Ambiente de staging
+
+O projeto de testes é `financas-mt-staging`. Use apenas contas e dados fictícios.
+A configuração local fica fora do Git. O registo das aplicações no Firebase
+não publica regras nem disponibiliza a aplicação aos utilizadores.
+
+### Web
+
+Guarde os sete campos da configuração Web do Firebase em `.env.staging.local`
+na raiz, usando os nomes `VITE_FIREBASE_*` de `src/lib/firebase.ts`.
+Execute `npm run build:staging` para gerar `build/web-staging`.
+Para desenvolvimento use `npx vite --mode staging --port 5180 --strictPort`
+num perfil de navegador separado para isolar os dados locais.
+O modo staging valida o projeto antes de iniciar. Os comandos habituais
+de desenvolvimento e produção continuam a usar a configuração habitual.
+
+### Android
+
+Crie `android/.env.staging.local` a partir da configuração da aplicação
+`mz.ribcloud.financasmt.staging`. Use uma linha por campo no formato
+`CHAVE=valor`, sem aspas. Os campos são `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
+`FIREBASE_DATABASE_URL`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`
+e `FIREBASE_GCM_SENDER_ID`. Use o ID Android e o número do projeto como sender ID.
+Com o ficheiro presente, execute `gradle -p android :app:assembleStaging`.
+A variante de teste usa a assinatura de debug e instala-se separadamente.
