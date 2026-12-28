@@ -166,6 +166,14 @@ vercel.json      # rewrite de SPA + cabeçalhos de segurança
 ## Deploy
 
 - **Frontend estático (Vercel/Netlify):** `npm run build` e publicar `dist/`. O `vercel.json` já faz o rewrite da SPA. Como não há endpoints `/api/*`, o modelo de contas e o backup funcionam integralmente.
+- **Hostinger (personal-mt.store):**
+  1. hPanel → **Websites** → **Add Website** → **Push your code, we host it** (Web App). Ligar o GitHub `ribcloud/personal_MT`, branch `main`.
+  2. Preset **Vite/React**: build command `npm run build`, output directory `dist` (site estático; não é preciso entry file Node). Ativar auto-deploy no push para `main`.
+  3. Associar o domínio `personal-mt.store` (e `www.personal-mt.store`) ao site e ativar o SSL grátis.
+  4. Firebase Console → Authentication → Settings → **Authorized domains**: adicionar `personal-mt.store` e `www.personal-mt.store`.
+  5. Os dados existentes **não são migrados**: continuam no projeto Firebase `personalfineceapp` (Auth + Realtime Database). O build usa a configuração pública desse projeto; o Android continua a usar o mesmo backend.
+  6. O ficheiro `public/.htaccess` (copiado para `dist/`) faz o rewrite da SPA, cabeçalhos de segurança e cache (sem cache para `index.html`/`sw.js`).
+  - Alternativa manual: `npm run build` e enviar o conteúdo de `dist/` para `public_html` via File Manager/FTP.
 - **Servidor Node (Render/Railway/Fly.io/VPS):** `npm ci --ignore-scripts && npm run build && npm start`, com `PORT`/`HOST` configurados. O servidor serve `dist/`.
 
 ## Licença
