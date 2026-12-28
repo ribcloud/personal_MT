@@ -54,6 +54,7 @@ import { Card, Button } from '../components/ui';
 import { CategorySelect } from '../components/CategorySelect';
 import type { Expense, Income, Goal, Debt, RecurringTransaction, CategoryBudget, Wallet } from '../types';
 import { currentMonthBudgetSpent } from '../lib/budget-utils';
+import { parseDateOnly } from '../lib/recurring-schedule';
 
 export default function Dashboard() {
   const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
@@ -269,21 +270,31 @@ export default function Dashboard() {
 
     try {
       if (activeModal === 'expense') {
+        const timestamp = formDueDate ? parseDateOnly(formDueDate)?.getTime() : Date.now();
+        if (timestamp == null) {
+          alert('Indique uma data válida.');
+          return;
+        }
         await recordExpense(uid, {
           description: formDesc || 'Gasto Geral',
           amount: parseFloat(formAmount) || 0,
           category: formCategory || 'Alimentação',
-          timestamp: Date.now(),
+          timestamp,
           profileId: pId,
           walletId: formWalletId || null,
         });
       }
       else if (activeModal === 'income') {
+        const timestamp = formDueDate ? parseDateOnly(formDueDate)?.getTime() : Date.now();
+        if (timestamp == null) {
+          alert('Indique uma data válida.');
+          return;
+        }
         await recordIncome(uid, {
           description: formDesc || 'Rendimento Geral',
           amount: parseFloat(formAmount) || 0,
           category: formCategory || 'Alimentação',
-          timestamp: Date.now(),
+          timestamp,
           profileId: pId,
           walletId: formWalletId || null,
         });
@@ -1213,6 +1224,20 @@ export default function Dashboard() {
                       <option key={w.id} value={w.id}>{w.name} (MT {w.currentBalance.toLocaleString('pt-PT', { minimumFractionDigits: 2 })})</option>
                     ))}
                   </select>
+                </div>
+              )}
+
+              {/* Date for quick expense/income */}
+              {(activeModal === 'expense' || activeModal === 'income') && (
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-text-muted">Data</label>
+                  <input
+                    type="date"
+                    value={formDueDate}
+                    onChange={e => setFormDueDate(e.target.value)}
+                    className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent transition-colors"
+                  />
+                  <p className="text-xs text-text-muted">Por omissão, hoje. Podes indicar uma data anterior.</p>
                 </div>
               )}
 

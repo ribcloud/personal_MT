@@ -38,6 +38,40 @@ const CATEGORY_OPTIONS = [
   "Outros"
 ];
 
+function pad2(value: number): string {
+  return value < 10 ? `0${value}` : String(value);
+}
+
+function formatDateInput(date: Date): string {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+function combineDateWithTime(dateText: string, referenceMillis: number): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateText.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const reference = new Date(referenceMillis);
+  const combined = new Date(
+    year,
+    month - 1,
+    day,
+    reference.getHours(),
+    reference.getMinutes(),
+    reference.getSeconds(),
+    reference.getMilliseconds()
+  );
+  if (
+    combined.getFullYear() !== year ||
+    combined.getMonth() !== month - 1 ||
+    combined.getDate() !== day
+  ) {
+    return null;
+  }
+  return combined.getTime();
+}
+
 export default function Transactions({ type }: TransactionsProps) {
   const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
   const location = useLocation();
@@ -54,6 +88,7 @@ export default function Transactions({ type }: TransactionsProps) {
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState(CATEGORY_OPTIONS[0]);
   const [walletId, setWalletId] = useState('');
+  const [txDate, setTxDate] = useState(() => formatDateInput(new Date()));
 
   // Wallet creation parameters
   const [isWalletModalOpen, setIsWalletModalOpen] = useState(false);
@@ -119,13 +154,19 @@ export default function Transactions({ type }: TransactionsProps) {
       setActionError('Indique um valor válido.');
       return;
     }
+    const referenceMillis = editingId !== null && originalTransaction
+      ? originalTransaction.timestamp
+      : Date.now();
+    const timestamp = combineDateWithTime(txDate, referenceMillis);
+    if (timestamp === null) {
+      setActionError('Indique uma data válida.');
+      return;
+    }
     const common = {
       description,
       amount: parsedAmount,
       category: category || CATEGORY_OPTIONS[0],
-      timestamp: editingId !== null && originalTransaction
-        ? originalTransaction.timestamp
-        : Date.now(),
+      timestamp,
       profileId: profile?.id || activeProfile?.id || null,
       walletId: walletId || null,
     };
@@ -293,6 +334,18 @@ export default function Transactions({ type }: TransactionsProps) {
     return checkTransactionMutable(profile?.id ?? null, origin, nowTick, profile?.role ?? 'member');
   };
 
+  const openNewModal = () => {
+    setActionError('');
+    setEditingId(null);
+    setOriginalTransaction(null);
+    setDescription('');
+    setAmount('');
+    setCategory(CATEGORY_OPTIONS[0]);
+    setWalletId('');
+    setTxDate(formatDateInput(new Date()));
+    setIsModalOpen(true);
+  };
+
   const openEditModal = (t: Expense | Income) => {
     const check = canMutate(t);
     if (!check.allowed) {
@@ -306,6 +359,7 @@ export default function Transactions({ type }: TransactionsProps) {
     setAmount(t.amount.toString());
     setCategory(t.category);
     setWalletId(t.walletId || '');
+    setTxDate(formatDateInput(new Date(t.timestamp)));
     setIsModalOpen(true);
   };
 
@@ -317,6 +371,7 @@ export default function Transactions({ type }: TransactionsProps) {
     setAmount('');
     setCategory(CATEGORY_OPTIONS[0]);
     setWalletId('');
+    setTxDate(formatDateInput(new Date()));
   };
 
   // Compute filtered transactions (profile visibility is enforced by the sync runtime)
@@ -345,7 +400,7 @@ export default function Transactions({ type }: TransactionsProps) {
           <h1 className="text-3xl font-display font-bold text-text-primary">Giro de Caixa</h1>
           <p className="text-text-muted text-sm mt-1">Histórico de registos de entradas e saídas associadas a carteiras.</p>
         </div>
-        <Button onClick={() => setIsModalOpen(true)}>
+        <Button onClick={openNewModal}>
           <Plus className="w-5 h-5 mr-2" />
           {type === 'expenses' ? 'Registar Gasto' : 'Registar Ganho'}
         </Button>
@@ -623,6 +678,18 @@ export default function Transactions({ type }: TransactionsProps) {
                   placeholder="0.00"
                   required
                 />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-text-muted">Data</label>
+                <input
+                  type="date"
+                  value={txDate}
+                  onChange={e => setTxDate(e.target.value)}
+                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent transition-colors"
+                  required
+                />
+                <p className="text-xs text-text-muted">Podes indicar uma data anterior para lançamentos retroativos.</p>
               </div>
 
               <div className="space-y-1.5">
