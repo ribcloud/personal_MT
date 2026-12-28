@@ -1,0 +1,6 @@
+{
+  "database": {
+    "instance": "financas-mt-staging-default-rtdb",
+    "rules": "database.rules.json"
+  }
+}
