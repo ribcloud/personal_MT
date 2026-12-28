@@ -257,7 +257,7 @@ Build local: editar temporariamente `android/gradle.properties` para limites de 
 ```text
 Estás a continuar o projeto Finanças MT (repo GitHub ribcloud/personal_MT, branch saas-multitenant), uma app de finanças familiares web (React/Vite/TS/Firebase) + Android (Kotlin/Compose/Room/Firebase) offline-first.
 
-Lê primeiro docs/HANDOFF-SAAS-FASE1.md (contém todo o contexto, mapa do código, decisões, regras RTDB propostas, plano, critérios de aceitação e comandos) e depois docs/SYNC.md, database.rules.json e os ficheiros indicados no handoff.
+Lê primeiro docs/HANDOFF-SAAS-FASE1.md (contém todo o contexto, mapa do código, decisões, regras RTDB propostas, plano, critérios de aceitação e comandos), depois docs/HANDOFF-SESSAO-CODEX.md (transcrição legível da conversa anterior com o utilizador, sem chamadas de ferramentas), docs/SYNC.md, database.rules.json e os ficheiros indicados no handoff.
 
 Tarefa: implementar a Fase 1 do SaaS multi-família no Firebase, na branch saas-multitenant:
 1. Tornar o familyId dinâmico em web, Android e regras RTDB (userIndex/{uid}.familyId), mantendo families/principal e os dados atuais de produção intactos e compatíveis.
@@ -271,6 +271,6 @@ Restrições: não tocar no Firebase de produção (personalfineceapp) nem em da
 
 ## 13. Estado final desta passagem
 
-- Branch `saas-multitenant` criada a partir de `main` (`1a2f1ba`) e enviada para `origin/saas-multitenant` com este documento.
+- Branch `saas-multitenant` criada a partir de `main` (`1a2f1ba`) e enviada para `origin/saas-multitenant` com este documento e `docs/HANDOFF-SESSAO-CODEX.md` (transcrição utilizador/assistente da sessão OpenCode, sem ferramentas e com segredos redigidos).
 - Worktree limpo; nenhuma alteração de código da Fase 1 feita ainda.
-- Cópia do prompt em `C:\Users\User\Desktop\codex-prompt-saas-fase1.md`.
+- Cópia do prompt em `C:\Users\User\Desktop\codex-prompt-saas-fase1.md` e guia em `C:\Users\User\Desktop\COMO-PASSAR-CODEX.md`.
