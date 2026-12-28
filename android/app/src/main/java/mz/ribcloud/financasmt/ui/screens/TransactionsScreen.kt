@@ -73,6 +73,40 @@ import mz.ribcloud.financasmt.ui.theme.SurfaceDark
 import mz.ribcloud.financasmt.ui.theme.SurfaceVariantDark
 import mz.ribcloud.financasmt.ui.theme.TextMutedColor
 import mz.ribcloud.financasmt.ui.theme.TextPrimaryColor
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+private fun formatTxDate(millis: Long): String =
+    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(millis))
+
+private fun combineTxDateWithTime(dateText: String, referenceMillis: Long): Long? {
+    val parts = dateText.trim().split("-")
+    if (parts.size != 3) return null
+    val year = parts[0].toIntOrNull() ?: return null
+    val month = parts[1].toIntOrNull() ?: return null
+    val day = parts[2].toIntOrNull() ?: return null
+    val ref = Calendar.getInstance().apply { timeInMillis = referenceMillis }
+    return try {
+        Calendar.getInstance().apply {
+            isLenient = false
+            clear()
+            set(
+                year,
+                month - 1,
+                day,
+                ref.get(Calendar.HOUR_OF_DAY),
+                ref.get(Calendar.MINUTE),
+                ref.get(Calendar.SECOND)
+            )
+            set(Calendar.MILLISECOND, ref.get(Calendar.MILLISECOND))
+            timeInMillis
+        }.timeInMillis
+    } catch (_: Exception) {
+        null
+    }
+}
 
 private data class TxRow(
     val id: String,
@@ -133,6 +167,7 @@ fun TransactionsScreen(viewModel: AppViewModel) {
     var showTxDialog by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<String?>(null) }
     var editingTimestamp by remember { mutableStateOf(0L) }
+    var txDate by remember { mutableStateOf("") }
     var txDesc by remember { mutableStateOf("") }
     var txAmount by remember { mutableStateOf("") }
     var txCategory by remember { mutableStateOf(CATEGORY_OPTIONS[0]) }
@@ -164,6 +199,7 @@ fun TransactionsScreen(viewModel: AppViewModel) {
     fun openNew() {
         editingId = null
         editingTimestamp = System.currentTimeMillis()
+        txDate = formatTxDate(editingTimestamp)
         txDesc = ""
         txAmount = ""
         txCategory = CATEGORY_OPTIONS[0]
@@ -182,6 +218,7 @@ fun TransactionsScreen(viewModel: AppViewModel) {
         }
         editingId = row.id
         editingTimestamp = row.timestamp
+        txDate = formatTxDate(row.timestamp)
         txDesc = row.description
         txAmount = row.amount.toString()
         txCategory = row.category
@@ -410,21 +447,24 @@ fun TransactionsScreen(viewModel: AppViewModel) {
             },
             onDismiss = { showTxDialog = false },
             confirmLabel = "Guardar",
-            confirmEnabled = txDesc.isNotBlank() && txCategory.isNotBlank() && (txAmount.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0,
+            confirmEnabled = txDesc.isNotBlank() && txCategory.isNotBlank() &&
+                (txAmount.replace(',', '.').toDoubleOrNull() ?: 0.0) > 0.0 &&
+                combineTxDateWithTime(txDate, editingTimestamp) != null,
             onConfirm = {
                 val amount = txAmount.replace(',', '.').toDoubleOrNull() ?: 0.0
+                val timestamp = combineTxDateWithTime(txDate, editingTimestamp) ?: return@FormDialog
                 runCommand(onSuccess = { showTxDialog = false }) {
                     if (editingId == null) {
                         if (tab == "expenses") {
-                            Commands.recordExpense(txDesc.trim(), amount, txCategory, profileId, txWalletId.ifEmpty { null })
+                            Commands.recordExpense(txDesc.trim(), amount, txCategory, profileId, txWalletId.ifEmpty { null }, timestamp)
                         } else {
-                            Commands.recordIncome(txDesc.trim(), amount, txCategory, profileId, txWalletId.ifEmpty { null })
+                            Commands.recordIncome(txDesc.trim(), amount, txCategory, profileId, txWalletId.ifEmpty { null }, timestamp)
                         }
                     } else {
                         if (tab == "expenses") {
-                            Commands.updateExpense(editingId!!, txDesc.trim(), amount, txCategory, editingTimestamp, profileId, txWalletId.ifEmpty { null })
+                            Commands.updateExpense(editingId!!, txDesc.trim(), amount, txCategory, timestamp, profileId, txWalletId.ifEmpty { null })
                         } else {
-                            Commands.updateIncome(editingId!!, txDesc.trim(), amount, txCategory, editingTimestamp, profileId, txWalletId.ifEmpty { null })
+                            Commands.updateIncome(editingId!!, txDesc.trim(), amount, txCategory, timestamp, profileId, txWalletId.ifEmpty { null })
                         }
                     }
                 }
@@ -432,6 +472,7 @@ fun TransactionsScreen(viewModel: AppViewModel) {
         ) {
             LabeledField("Descrição", txDesc, { txDesc = it })
             LabeledField("Valor (MT)", txAmount, { txAmount = it }, keyboardType = KeyboardType.Decimal)
+            LabeledField("Data (AAAA-MM-DD)", txDate, { txDate = it })
             CategoryField(value = txCategory, onValueChange = { txCategory = it }, categories = categoryOptions)
             val walletOptions: List<Wallet?> = listOf<Wallet?>(null) + wallets
             val selectedWallet = wallets.find { it.id == txWalletId }
