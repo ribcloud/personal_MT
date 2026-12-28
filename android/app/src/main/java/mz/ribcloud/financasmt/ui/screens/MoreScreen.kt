@@ -46,7 +46,6 @@ import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
-import mz.ribcloud.financasmt.data.family.FAMILY_ID
 import mz.ribcloud.financasmt.data.family.FamilyProfile
 import mz.ribcloud.financasmt.data.family.FamilyVisibility
 import mz.ribcloud.financasmt.data.family.ROLE_ADMIN
@@ -176,7 +175,7 @@ private val SECURITY_FINDINGS = listOf(
     SecurityFinding(
         "Crítico",
         "Regras do Realtime Database",
-        "As regras publicadas protegem families/principal (ops append-only por perfil, configOps só admin, leitura por visibilidade) e userIndex. Confirmar sempre que o modelo mudar.",
+        "As regras publicadas protegem os dados de cada família (ops append-only por perfil, configOps só admin, leitura por visibilidade) e userIndex. Confirmar sempre que o modelo mudar.",
         "Manter database.rules.json publicado e testar no Rules Playground (membro restrito não lê ops de perfis não autorizados)."
     ),
     SecurityFinding(
@@ -233,7 +232,7 @@ fun AccountScreen(viewModel: AppViewModel) {
             onDispose { }
         } else {
             val ref = FirebaseDatabase.getInstance()
-                .getReference("families").child(FAMILY_ID).child("visibility")
+                .getReference("families").child(requireNotNull(session.familyId)).child("visibility")
             val listener = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
                     val map = HashMap<String, FamilyVisibility>()

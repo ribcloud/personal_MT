@@ -2,7 +2,6 @@ package mz.ribcloud.financasmt.data.family
 
 import java.text.Normalizer
 
-const val FAMILY_ID = "principal"
 const val USERNAME_DOMAIN = "familia.financasmt.app"
 const val MIN_PASSWORD_LENGTH = 6
 const val ROLE_ADMIN = "admin"

@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,8 +40,7 @@ import mz.ribcloud.financasmt.ui.theme.TextMutedColor
 @Composable
 fun LoginScreen(viewModel: AppViewModel) {
     val accessError by viewModel.accessError.collectAsStateWithLifecycle()
-    var mode by remember { mutableStateOf("checking") }
-    var checkError by remember { mutableStateOf<String?>(null) }
+    var mode by remember { mutableStateOf("login") }
     var familyName by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
@@ -51,21 +49,6 @@ fun LoginScreen(viewModel: AppViewModel) {
     var error by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
-
-    fun checkFamily() {
-        mode = "checking"
-        checkError = null
-        viewModel.checkFamilyExists { exists, err ->
-            if (err != null) {
-                checkError = err
-                mode = "error"
-            } else {
-                mode = if (exists == true) "login" else "setup"
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) { checkFamily() }
 
     Box(
         modifier = Modifier
@@ -79,7 +62,7 @@ fun LoginScreen(viewModel: AppViewModel) {
         FinancasCard(modifier = Modifier.fillMaxWidth(), padding = 24) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = if (mode == "setup") "Configurar família" else "Finanças MT",
+                    text = if (mode == "setup") "Criar família" else "Finanças MT",
                     color = PrimaryPurple,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
@@ -88,7 +71,7 @@ fun LoginScreen(viewModel: AppViewModel) {
                 )
                 Text(
                     text = when (mode) {
-                        "setup" -> "Ainda não existe nenhuma família. Crie a conta de administrador que vai gerir perfis, carteiras e visibilidade."
+                        "setup" -> "Crie a conta de administrador que vai gerir perfis, carteiras e visibilidade."
                         else -> "Entre com o nome de utilizador e a palavra-passe atribuídos pelo administrador da família."
                     },
                     color = TextMutedColor,
@@ -98,20 +81,20 @@ fun LoginScreen(viewModel: AppViewModel) {
                 )
                 Spacer(Modifier.height(4.dp))
 
-                if (mode == "checking") {
-                    Text("A verificar a família...", color = TextMutedColor, fontSize = 13.sp)
+                androidx.compose.material3.TextButton(
+                    enabled = !loading,
+                    onClick = {
+                        mode = if (mode == "login") "setup" else "login"
+                        error = null
+                        message = null
+                        password = ""
+                        confirm = ""
+                        viewModel.clearAccessError()
+                    }
+                ) {
+                    Text(if (mode == "login") "Criar família" else "Já tenho conta · Entrar")
                 }
-
-                if (mode == "error") {
-                    Text(checkError ?: "Falha ao contactar o servidor.", color = ErrorRed, fontSize = 13.sp)
-                    PrimaryButton(
-                        text = "Tentar novamente",
-                        onClick = { checkFamily() },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                if (mode == "login" || mode == "setup") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     (error ?: accessError)?.let {
                         Text(it, color = ErrorRed, fontSize = 13.sp)
                     }
@@ -174,9 +157,6 @@ fun LoginScreen(viewModel: AppViewModel) {
                                     loading = false
                                     if (err != null) {
                                         error = err
-                                        viewModel.checkFamilyExists { exists, _ ->
-                                            if (exists == true) mode = "login"
-                                        }
                                     }
                                 }
                             } else {
@@ -193,7 +173,7 @@ fun LoginScreen(viewModel: AppViewModel) {
                     )
 
                     Text(
-                        "O administrador cria os perfis e atribui utilizador e palavra-passe. Não há registo público nem recuperação por e-mail; se perder o acesso, o administrador reemite novas credenciais.",
+                        "Cada família tem os seus dados. O administrador cria os perfis dos restantes membros.",
                         color = TextMutedColor,
                         fontSize = 11.sp,
                         modifier = Modifier.fillMaxWidth(),

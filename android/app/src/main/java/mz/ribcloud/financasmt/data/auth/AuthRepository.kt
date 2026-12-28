@@ -12,7 +12,6 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
-import mz.ribcloud.financasmt.data.family.FAMILY_ID
 import mz.ribcloud.financasmt.data.family.normalizeUsername
 import mz.ribcloud.financasmt.data.family.usernameToEmail
 import mz.ribcloud.financasmt.data.family.validatePassword
@@ -61,14 +60,6 @@ class AuthRepository(private val context: Context) {
         awaitClose { auth.removeAuthStateListener(listener) }
     }
 
-    suspend fun familyExists(): Boolean {
-        return try {
-            FirebaseDatabase.getInstance().getReference("system/family").get().await().exists()
-        } catch (e: Exception) {
-            throw Exception(familyErrorMessage(e))
-        }
-    }
-
     suspend fun signIn(username: String, password: String): FirebaseUser {
         val usernameError = validateUsername(username)
         if (usernameError != null) throw Exception(usernameError)
@@ -93,10 +84,7 @@ class AuthRepository(private val context: Context) {
         validateProfileName(trimmedName)?.let { throw Exception(it) }
         validateUsername(username)?.let { throw Exception(it) }
         validatePassword(password)?.let { throw Exception(it) }
-        if (familyExists()) {
-            throw Exception("Já existe uma família configurada. Entre com o seu utilizador.")
-        }
-
+        val familyId = UUID.randomUUID().toString()
         val normalized = normalizeUsername(username)
         val email = usernameToEmail(normalized)
         val now = System.currentTimeMillis()
@@ -108,18 +96,6 @@ class AuthRepository(private val context: Context) {
             val credential = secondaryAuth.createUserWithEmailAndPassword(email, password).await()
             createdUser = credential.user ?: throw Exception("Não foi possível criar a conta de administrador.")
             updateDisplayName(createdUser, trimmedName)
-
-            try {
-                secondaryDb.getReference("system/family").setValue(
-                    mapOf(
-                        "familyId" to FAMILY_ID,
-                        "adminUid" to createdUser.uid,
-                        "createdAt" to now
-                    )
-                ).await()
-            } catch (_: Exception) {
-                throw Exception("Já existe uma família configurada. Entre com o seu utilizador.")
-            }
 
             val tree = mapOf(
                 "meta" to mapOf(
@@ -147,18 +123,19 @@ class AuthRepository(private val context: Context) {
                     )
                 )
             )
-            secondaryDb.getReference("families/$FAMILY_ID").setValue(tree).await()
-            secondaryDb.getReference("userIndex/${createdUser.uid}").setValue(
-                mapOf(
-                    "familyId" to FAMILY_ID,
+            secondaryDb.reference.updateChildren(mapOf(
+                "families/$familyId" to tree,
+                "userIndex/${createdUser.uid}" to mapOf(
+                    "familyId" to familyId,
                     "profileId" to profileId,
                     "role" to "admin",
                     "active" to true,
                     "username" to normalized,
                     "createdAt" to now
                 )
-            ).await()
+            )).await()
         } catch (e: Exception) {
+            try { createdUser?.delete()?.await() } catch (_: Exception) {}
             throw Exception(familyErrorMessage(e, "Não foi possível configurar a família."))
         } finally {
             cleanupSecondary(app, secondaryAuth)
@@ -174,6 +151,7 @@ class AuthRepository(private val context: Context) {
     }
 
     suspend fun createFamilyProfile(name: String, username: String, password: String): String {
+        val familyId = currentAdmin().first
         val trimmedName = name.trim()
         validateProfileName(trimmedName)?.let { throw Exception(it) }
         validateUsername(username)?.let { throw Exception(it) }
@@ -192,7 +170,7 @@ class AuthRepository(private val context: Context) {
             updateDisplayName(createdUser, trimmedName)
 
             val updates = hashMapOf<String, Any?>(
-                "families/$FAMILY_ID/profiles/$profileId" to mapOf(
+                "families/$familyId/profiles/$profileId" to mapOf(
                     "name" to trimmedName,
                     "username" to normalized,
                     "role" to "member",
@@ -200,7 +178,7 @@ class AuthRepository(private val context: Context) {
                     "deleted" to false,
                     "createdAt" to now
                 ),
-                "families/$FAMILY_ID/members/${createdUser.uid}" to mapOf(
+                "families/$familyId/members/${createdUser.uid}" to mapOf(
                     "profileId" to profileId,
                     "role" to "member",
                     "active" to true,
@@ -208,14 +186,14 @@ class AuthRepository(private val context: Context) {
                     "createdAt" to now
                 ),
                 "userIndex/${createdUser.uid}" to mapOf(
-                    "familyId" to FAMILY_ID,
+                    "familyId" to familyId,
                     "profileId" to profileId,
                     "role" to "member",
                     "active" to true,
                     "username" to normalized,
                     "createdAt" to now
                 ),
-                "families/$FAMILY_ID/visibility/$profileId" to mapOf(
+                "families/$familyId/visibility/$profileId" to mapOf(
                     "mode" to "restricted",
                     "updatedAt" to now
                 )
@@ -235,21 +213,27 @@ class AuthRepository(private val context: Context) {
         }
     }
 
-    private suspend fun currentAdminProfileId(): String {
+    private suspend fun currentAdmin(): Pair<String, String> {
         val user = auth.currentUser ?: throw Exception("Sessão expirada. Inicie sessão novamente.")
         val snapshot = FirebaseDatabase.getInstance()
             .getReference("userIndex/${user.uid}").get().await()
-        val profileId = snapshot.value.asMap()?.get("profileId") as? String
-        if (profileId.isNullOrBlank()) throw Exception("Sessão sem perfil de administrador.")
-        return profileId
+        val index = snapshot.value.asMap() ?: throw Exception("Sessão inválida.")
+        val familyId = index["familyId"] as? String
+        val profileId = index["profileId"] as? String
+        if (familyId.isNullOrBlank() || profileId.isNullOrBlank() ||
+            index["active"] != true || index["role"] != "admin" || currentUser?.uid != user.uid) {
+            throw Exception("Sessão sem acesso de administrador.")
+        }
+        return familyId to profileId
     }
 
     suspend fun renameFamilyProfile(profileId: String, name: String) {
+        val familyId = currentAdmin().first
         val trimmed = name.trim()
         validateProfileName(trimmed)?.let { throw Exception(it) }
         try {
             FirebaseDatabase.getInstance()
-                .getReference("families/$FAMILY_ID/profiles/$profileId")
+                .getReference("families/$familyId/profiles/$profileId")
                 .updateChildren(mapOf("name" to trimmed, "updatedAt" to System.currentTimeMillis()))
                 .await()
         } catch (e: Exception) {
@@ -257,16 +241,16 @@ class AuthRepository(private val context: Context) {
         }
     }
 
-    private suspend fun readProfileAndMemberUids(profileId: String): Pair<Map<*, *>, List<String>> {
+    private suspend fun readProfileAndMemberUids(familyId: String, profileId: String): Pair<Map<*, *>, List<String>> {
         val database = FirebaseDatabase.getInstance()
         val profileSnapshot = try {
-            database.getReference("families/$FAMILY_ID/profiles/$profileId").get().await()
+            database.getReference("families/$familyId/profiles/$profileId").get().await()
         } catch (e: Exception) {
             throw Exception(familyErrorMessage(e))
         }
         val profile = profileSnapshot.value.asMap() ?: throw Exception("Perfil não encontrado.")
         val membersSnapshot = try {
-            database.getReference("families/$FAMILY_ID/members").get().await()
+            database.getReference("families/$familyId/members").get().await()
         } catch (e: Exception) {
             throw Exception(familyErrorMessage(e))
         }
@@ -281,22 +265,22 @@ class AuthRepository(private val context: Context) {
     }
 
     suspend fun setFamilyProfileActive(profileId: String, active: Boolean) {
-        val actorProfileId = currentAdminProfileId()
+        val (familyId, actorProfileId) = currentAdmin()
         if (profileId == actorProfileId) {
             throw Exception("Não pode desativar o seu próprio perfil de administrador.")
         }
-        val (profile, uids) = readProfileAndMemberUids(profileId)
+        val (profile, uids) = readProfileAndMemberUids(familyId, profileId)
         if (profile["deleted"] == true) {
             throw Exception("Este perfil foi apagado e não pode ser reativado.")
         }
         val now = System.currentTimeMillis()
         val updates = hashMapOf<String, Any?>(
-            "families/$FAMILY_ID/profiles/$profileId/active" to active,
-            "families/$FAMILY_ID/profiles/$profileId/updatedAt" to now
+            "families/$familyId/profiles/$profileId/active" to active,
+            "families/$familyId/profiles/$profileId/updatedAt" to now
         )
         for (uid in uids) {
-            updates["families/$FAMILY_ID/members/$uid/active"] = active
-            updates["families/$FAMILY_ID/members/$uid/updatedAt"] = now
+            updates["families/$familyId/members/$uid/active"] = active
+            updates["families/$familyId/members/$uid/updatedAt"] = now
             updates["userIndex/$uid/active"] = active
         }
         try {
@@ -307,22 +291,22 @@ class AuthRepository(private val context: Context) {
     }
 
     suspend fun deleteFamilyProfile(profileId: String) {
-        val actorProfileId = currentAdminProfileId()
+        val (familyId, actorProfileId) = currentAdmin()
         if (profileId == actorProfileId) {
             throw Exception("Não pode apagar o seu próprio perfil de administrador.")
         }
-        val (_, uids) = readProfileAndMemberUids(profileId)
+        val (_, uids) = readProfileAndMemberUids(familyId, profileId)
         val now = System.currentTimeMillis()
         val updates = hashMapOf<String, Any?>(
-            "families/$FAMILY_ID/profiles/$profileId/active" to false,
-            "families/$FAMILY_ID/profiles/$profileId/deleted" to true,
-            "families/$FAMILY_ID/profiles/$profileId/deletedAt" to now,
-            "families/$FAMILY_ID/profiles/$profileId/updatedAt" to now,
-            "families/$FAMILY_ID/visibility/$profileId" to null
+            "families/$familyId/profiles/$profileId/active" to false,
+            "families/$familyId/profiles/$profileId/deleted" to true,
+            "families/$familyId/profiles/$profileId/deletedAt" to now,
+            "families/$familyId/profiles/$profileId/updatedAt" to now,
+            "families/$familyId/visibility/$profileId" to null
         )
         for (uid in uids) {
-            updates["families/$FAMILY_ID/members/$uid/active"] = false
-            updates["families/$FAMILY_ID/members/$uid/updatedAt"] = now
+            updates["families/$familyId/members/$uid/active"] = false
+            updates["families/$familyId/members/$uid/updatedAt"] = now
             updates["userIndex/$uid/active"] = false
         }
         try {
@@ -343,11 +327,11 @@ class AuthRepository(private val context: Context) {
         validateUsername(username)?.let { throw Exception(it) }
         validatePassword(password)?.let { throw Exception(it) }
         if (auth.currentUser == null) throw Exception("Sessão expirada. Inicie sessão novamente.")
-        val actorProfileId = currentAdminProfileId()
+        val (familyId, actorProfileId) = currentAdmin()
         if (profileId == actorProfileId) {
             throw Exception("As credenciais do administrador não podem ser reemitidas por aqui.")
         }
-        val (profile, oldUids) = readProfileAndMemberUids(profileId)
+        val (profile, oldUids) = readProfileAndMemberUids(familyId, profileId)
         if (profile["deleted"] == true) throw Exception("Este perfil foi apagado.")
         val normalized = normalizeUsername(username)
         if (normalized == profile["username"]) {
@@ -367,7 +351,7 @@ class AuthRepository(private val context: Context) {
             createdUser = credential.user ?: throw Exception("Não foi possível criar o utilizador.")
             updateDisplayName(createdUser, trimmedName)
             val updates = hashMapOf<String, Any?>(
-                "families/$FAMILY_ID/profiles/$profileId" to mapOf(
+                "families/$familyId/profiles/$profileId" to mapOf(
                     "name" to trimmedName,
                     "username" to normalized,
                     "role" to role,
@@ -376,7 +360,7 @@ class AuthRepository(private val context: Context) {
                     "createdAt" to createdAt,
                     "updatedAt" to now
                 ),
-                "families/$FAMILY_ID/members/${createdUser.uid}" to mapOf(
+                "families/$familyId/members/${createdUser.uid}" to mapOf(
                     "profileId" to profileId,
                     "role" to role,
                     "active" to active,
@@ -384,7 +368,7 @@ class AuthRepository(private val context: Context) {
                     "createdAt" to now
                 ),
                 "userIndex/${createdUser.uid}" to mapOf(
-                    "familyId" to FAMILY_ID,
+                    "familyId" to familyId,
                     "profileId" to profileId,
                     "role" to role,
                     "active" to active,
@@ -393,7 +377,7 @@ class AuthRepository(private val context: Context) {
                 )
             )
             for (oldUid in oldUids) {
-                updates["families/$FAMILY_ID/members/$oldUid"] = null
+                updates["families/$familyId/members/$oldUid"] = null
                 updates["userIndex/$oldUid"] = null
             }
             FirebaseDatabase.getInstance().reference.updateChildren(updates).await()
@@ -427,7 +411,7 @@ class AuthRepository(private val context: Context) {
 
         val user = auth.currentUser ?: throw Exception("Sessão expirada. Inicie sessão novamente.")
         val currentEmail = user.email ?: throw Exception("A sessão não tem e-mail associado.")
-        val profileId = currentAdminProfileId()
+        val (familyId, profileId) = currentAdmin()
         val normalized = normalizeUsername(username)
         val newEmail = usernameToEmail(normalized)
         val finalPassword = newPassword.ifBlank { currentPassword }
@@ -462,12 +446,12 @@ class AuthRepository(private val context: Context) {
                 val newUid = createdUser.uid
                 val now = System.currentTimeMillis()
                 val updates = hashMapOf<String, Any?>(
-                    "families/$FAMILY_ID/meta/name" to trimmedFamily,
-                    "families/$FAMILY_ID/meta/adminUid" to newUid,
-                    "families/$FAMILY_ID/profiles/$profileId/name" to trimmedName,
-                    "families/$FAMILY_ID/profiles/$profileId/username" to normalized,
-                    "families/$FAMILY_ID/profiles/$profileId/updatedAt" to now,
-                    "families/$FAMILY_ID/members/$newUid" to mapOf(
+                    "families/$familyId/meta/name" to trimmedFamily,
+                    "families/$familyId/meta/adminUid" to newUid,
+                    "families/$familyId/profiles/$profileId/name" to trimmedName,
+                    "families/$familyId/profiles/$profileId/username" to normalized,
+                    "families/$familyId/profiles/$profileId/updatedAt" to now,
+                    "families/$familyId/members/$newUid" to mapOf(
                         "profileId" to profileId,
                         "role" to "admin",
                         "active" to true,
@@ -475,14 +459,14 @@ class AuthRepository(private val context: Context) {
                         "createdAt" to now
                     ),
                     "userIndex/$newUid" to mapOf(
-                        "familyId" to FAMILY_ID,
+                        "familyId" to familyId,
                         "profileId" to profileId,
                         "role" to "admin",
                         "active" to true,
                         "username" to normalized,
                         "createdAt" to now
                     ),
-                    "families/$FAMILY_ID/members/$oldUid" to null,
+                    "families/$familyId/members/$oldUid" to null,
                     "userIndex/$oldUid" to null
                 )
                 FirebaseDatabase.getInstance().reference.updateChildren(updates).await()
@@ -519,12 +503,12 @@ class AuthRepository(private val context: Context) {
 
         val now = System.currentTimeMillis()
         val updates = hashMapOf<String, Any?>(
-            "families/$FAMILY_ID/meta/name" to trimmedFamily,
-            "families/$FAMILY_ID/profiles/$profileId/name" to trimmedName,
-            "families/$FAMILY_ID/profiles/$profileId/username" to normalized,
-            "families/$FAMILY_ID/profiles/$profileId/updatedAt" to now,
-            "families/$FAMILY_ID/members/${user.uid}/username" to normalized,
-            "families/$FAMILY_ID/members/${user.uid}/updatedAt" to now,
+            "families/$familyId/meta/name" to trimmedFamily,
+            "families/$familyId/profiles/$profileId/name" to trimmedName,
+            "families/$familyId/profiles/$profileId/username" to normalized,
+            "families/$familyId/profiles/$profileId/updatedAt" to now,
+            "families/$familyId/members/${user.uid}/username" to normalized,
+            "families/$familyId/members/${user.uid}/updatedAt" to now,
             "userIndex/${user.uid}/username" to normalized,
             "userIndex/${user.uid}/updatedAt" to now
         )
@@ -540,6 +524,7 @@ class AuthRepository(private val context: Context) {
         mode: String,
         selectedProfileIds: List<String>
     ) {
+        val familyId = currentAdmin().first
         val normalizedMode = if (mode == "all") "all" else "restricted"
         val profileIds = LinkedHashMap<String, Any?>()
         if (normalizedMode == "restricted") {
@@ -554,7 +539,7 @@ class AuthRepository(private val context: Context) {
         )
         try {
             FirebaseDatabase.getInstance()
-                .getReference("families/$FAMILY_ID/visibility/$profileId")
+                .getReference("families/$familyId/visibility/$profileId")
                 .updateChildren(updates)
                 .await()
         } catch (e: Exception) {

@@ -158,6 +158,9 @@ fun LabeledField(
             modifier = Modifier.fillMaxWidth(),
             singleLine = singleLine,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            visualTransformation = if (keyboardType == KeyboardType.Password) {
+                androidx.compose.ui.text.input.PasswordVisualTransformation()
+            } else androidx.compose.ui.text.input.VisualTransformation.None,
             shape = RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = PrimaryPurple,

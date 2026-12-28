@@ -19,7 +19,6 @@ import kotlinx.coroutines.launch
 import mz.ribcloud.financasmt.BuildConfig
 import mz.ribcloud.financasmt.data.auth.AuthRepository
 import mz.ribcloud.financasmt.data.auth.familyErrorMessage
-import mz.ribcloud.financasmt.data.family.FAMILY_ID
 import mz.ribcloud.financasmt.data.family.FamilyProfile
 import mz.ribcloud.financasmt.data.family.FamilyVisibility
 import mz.ribcloud.financasmt.data.family.ROLE_ADMIN
@@ -168,16 +167,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val active = raw?.get("active") == true
                 val familyId = raw?.get("familyId") as? String
                 val profileId = raw?.get("profileId") as? String
-                if (raw == null || !active || familyId != FAMILY_ID || profileId.isNullOrBlank()) {
+                if (raw == null || !active || familyId.isNullOrBlank() || !familyId.matches(Regex("[A-Za-z0-9_-]+")) || profileId.isNullOrBlank()) {
                     denyAccess("A sua conta não tem acesso ativo à família. Contacte o administrador.")
                     return
                 }
                 val role = if (raw["role"] == ROLE_ADMIN) ROLE_ADMIN else ROLE_MEMBER
+                val familyChanged = indexFamilyId != familyId
                 indexFamilyId = familyId
                 indexProfileId = profileId
                 indexRole = role
-                if (watchedProfileId != profileId) {
-                    attachProfileListeners(uid, profileId)
+                if (familyChanged || watchedProfileId != profileId) {
+                    attachProfileListeners(uid, familyId, profileId)
                 }
                 recomputeSession()
             }
@@ -193,7 +193,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         userIndexListener = listener
     }
 
-    private fun attachProfileListeners(uid: String, profileId: String) {
+    private fun attachProfileListeners(uid: String, familyId: String, profileId: String) {
         detachProfileListeners()
         watchedProfileId = profileId
         profilesLoaded = false
@@ -204,7 +204,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         visibility = FamilyVisibility()
         val database = FirebaseDatabase.getInstance()
 
-        val familyRef = database.getReference("families").child(FAMILY_ID)
+        val familyRef = database.getReference("families").child(familyId)
 
         val pRef = familyRef.child("profiles")
         val pListener = object : ValueEventListener {
@@ -350,16 +350,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- Autenticação / bootstrap ---
-
-    fun checkFamilyExists(onResult: (Boolean?, String?) -> Unit) {
-        viewModelScope.launch {
-            try {
-                onResult(authRepo.familyExists(), null)
-            } catch (e: Exception) {
-                onResult(null, familyErrorMessage(e, "Não foi possível verificar a configuração da família."))
-            }
-        }
-    }
 
     fun signIn(username: String, password: String, onResult: (String?) -> Unit) {
         viewModelScope.launch {
@@ -574,6 +564,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // --- Atualizações ---
 
     fun checkForUpdates(manual: Boolean = false) {
+        if (BuildConfig.BUILD_TYPE == "staging") {
+            if (manual) _updateState.update { it.copy(message = "Versão de teste. Atualizações de produção desativadas.") }
+            return
+        }
         viewModelScope.launch {
             _updateState.update { it.copy(checking = true, error = null, message = null) }
             val info = UpdateRepository.fetchLatest()
