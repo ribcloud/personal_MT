@@ -5,6 +5,7 @@ import { AppLayout } from './layouts/AppLayout';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SecurityNotice } from './components/SecurityNotice';
 
+const SuperAdmin = lazy(() => import('./pages/SuperAdmin'));
 const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Transactions = lazy(() => import('./pages/Transactions'));
@@ -128,6 +129,9 @@ function AppRoutes() {
 }
 
 export default function App() {
+  if (/^\/super\/?$/.test(window.location.pathname)) {
+    return <ErrorBoundary><Suspense fallback={<PageLoader />}><SuperAdmin /></Suspense></ErrorBoundary>;
+  }
   return (
     <ErrorBoundary>
       <AuthProvider>
