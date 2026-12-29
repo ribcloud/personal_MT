@@ -6,6 +6,7 @@ import {
   nextOccurrenceForDisplay,
   pendingOccurrencesForRecurring,
   pendingRecurringRows,
+  postponedRows,
   recurringOccurrenceId,
   type RecurringScheduleInput,
 } from '../src/lib/recurring-schedule';
@@ -81,4 +82,20 @@ test('início passado aparece nos pendentes de todos os perfis visíveis, mesmo 
   assert.equal(pendingRecurringRows([base], new Set(['rec-a-2026-12']), '2026-12-20').length, 0);
   assert.equal(pendingRecurringRows([base], new Set(), '2026-12-04').length, 0);
   assert.equal(pendingRecurringRows([base], new Set(), '2026-12-05').length, 1);
+});
+
+test('adiamento atravessa o mês, volta na data certa e não esconde o vencimento mensal seguinte', () => {
+  const item = { id:'r', profileId:'p', description:'Renda', category:'Casa', amount:100, isExpense:true,
+    updatedAt:1, isDeleted:false, recurrenceType:'Mensal', startDate:'2026-12-28', walletId:'w',
+    rescheduledDates:{'2026-12':'2027-02-03'} };
+  const paid = new Set(['rec-r-2027-01']);
+  assert.equal(nextOccurrenceForDisplay(item,new Set(),'2026-12-29')?.effectiveDate,'2027-01-28');
+  assert.equal(postponedRows([item],paid,'2027-02-02').length,1);
+  assert.equal(pendingRecurringRows([item],paid,'2027-02-02').length,0);
+  assert.equal(postponedRows([item],paid,'2027-02-03').length,0);
+  assert.equal(pendingRecurringRows([item],paid,'2027-02-03')[0].occurrence.periodKey,'2026-12');
+  assert.equal(pendingRecurringRows([item],paid,'2027-02-04').length,1);
+  paid.add('rec-r-2026-12');
+  assert.equal(pendingRecurringRows([item],paid,'2027-02-04').length,0);
+  assert.equal(postponedRows([item],paid,'2027-02-02').length,0);
 });

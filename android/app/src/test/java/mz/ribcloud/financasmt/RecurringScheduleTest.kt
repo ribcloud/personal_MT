@@ -5,6 +5,7 @@ import mz.ribcloud.financasmt.data.recurring.generateOccurrencesUntil
 import mz.ribcloud.financasmt.data.recurring.isRecurringConfigured
 import mz.ribcloud.financasmt.data.recurring.nextOccurrenceForDisplay
 import mz.ribcloud.financasmt.data.recurring.pendingOccurrencesForRecurring
+import mz.ribcloud.financasmt.data.recurring.postponedOccurrences
 import mz.ribcloud.financasmt.data.recurring.recurringOccurrenceId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +15,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecurringScheduleTest {
+    @Test
+    fun postponedReturnsOnNewDateAndKeepsPeriod() {
+        val item = RecurringTransaction(id="r", startDate="2026-12-28", rescheduledDates=mapOf("2026-12" to "2027-02-03"))
+        assertEquals("2027-01-28", nextOccurrenceForDisplay(item, emptySet(), "2026-12-29")?.effectiveDate)
+        assertEquals(1, postponedOccurrences(item, emptySet(), "2027-02-02").size)
+        assertTrue(postponedOccurrences(item, emptySet(), "2027-02-03").isEmpty())
+        val settled = setOf("rec-r-2027-01")
+        assertEquals("2026-12", pendingOccurrencesForRecurring(item, settled, "2027-02-03").single().periodKey)
+        assertTrue(pendingOccurrencesForRecurring(item, settled + "rec-r-2026-12", "2027-02-04").isEmpty())
+    }
+
     @Test
     fun monthlyRecurrenceClampsToLastDayAndKeepsAnchor() {
         val item = RecurringTransaction(

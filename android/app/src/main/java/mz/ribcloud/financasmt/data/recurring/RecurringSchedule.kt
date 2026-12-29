@@ -149,6 +149,16 @@ fun pendingOccurrencesForRecurring(
     }
 }
 
+fun postponedOccurrences(
+    recurring: RecurringTransaction, settledIds: Set<String>, today: String
+): List<RecurringOccurrence> {
+    if (recurring.rescheduledDates.isEmpty()) return emptyList()
+    return generateOccurrencesUntil(recurring, today).filter {
+        it.rescheduled && !it.skipped && it.effectiveDate > today &&
+            recurringOccurrenceId(recurring.id, it.periodKey) !in settledIds
+    }
+}
+
 fun nextOccurrenceForDisplay(
     recurring: RecurringTransaction,
     settledIds: Set<String>,
@@ -159,7 +169,7 @@ fun nextOccurrenceForDisplay(
     if (!isValidDateOnly(recurring.startDate)) return null
     val endCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, lookaheadDays) }
     val endDate = formatDateOnly(endCal.timeInMillis)
-    return generateOccurrencesUntil(recurring, endDate).firstOrNull { occurrence ->
+    return generateOccurrencesUntil(recurring, endDate).sortedBy { it.effectiveDate }.firstOrNull { occurrence ->
         !occurrence.skipped &&
             occurrence.effectiveDate >= today &&
             !settledIds.contains(recurringOccurrenceId(recurring.id, occurrence.periodKey))

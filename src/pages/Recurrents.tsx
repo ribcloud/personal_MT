@@ -22,6 +22,7 @@ import {
   nextOccurrenceForDisplay,
   parseDateOnly,
   pendingRecurringRows,
+  postponedRows,
   pendingOccurrencesForRecurring,
   type RecurringOccurrence,
 } from '../lib/recurring-schedule';
@@ -113,6 +114,9 @@ export default function Recurrents() {
   const pendingItems = useMemo(() => pendingRecurringRows(visibleRecurrents, settledIds, todayDate),
     [visibleRecurrents, settledIds, todayDate]);
 
+  const postponed = useMemo(() => postponedRows(visibleRecurrents, settledIds, todayDate),
+    [visibleRecurrents, settledIds, todayDate]);
+
   const editing = recurrents.find(item => item.id === editingId);
   const dueCount = isModalOpen && startDate && startDate <= todayDate
     ? pendingOccurrencesForRecurring({
@@ -177,7 +181,7 @@ export default function Recurrents() {
       return;
     }
     if (!parseDateOnly(startDate)) {
-      setFormError('Indique uma data de início válida.');
+      setFormError('Indique uma data válida para o primeiro vencimento.');
       return;
     }
     const payload = {
@@ -283,7 +287,9 @@ export default function Recurrents() {
 
   const openRescheduleModal = (recurring: RecurringTransaction, occurrence: RecurringOccurrence) => {
     setRescheduling({ recurring, occurrence });
-    setRescheduleDate(occurrence.effectiveDate);
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate()+1);
+    setRescheduleDate(occurrence.effectiveDate > todayDate ? occurrence.effectiveDate : formatDateOnly(tomorrow));
     setRescheduleError('');
   };
 
@@ -291,8 +297,8 @@ export default function Recurrents() {
     e.preventDefault();
     if (!currentUser || !rescheduling) return;
     setRescheduleError('');
-    if (!parseDateOnly(rescheduleDate)) {
-      setRescheduleError('Indique uma data válida.');
+    if (!parseDateOnly(rescheduleDate) || rescheduleDate < formatDateOnly(new Date())) {
+      setRescheduleError('Escolha hoje ou uma data futura.');
       return;
     }
     try {
@@ -302,6 +308,7 @@ export default function Recurrents() {
         rescheduling.occurrence.periodKey,
         rescheduleDate
       );
+      setTodayDate(formatDateOnly(new Date()));
       setRescheduling(null);
     } catch (err) {
       setRescheduleError(err instanceof Error ? err.message : 'Não foi possível adiar.');
@@ -369,7 +376,7 @@ export default function Recurrents() {
                     </div>
                     <p className="text-xs text-text-muted mt-1">
                       {profileMap[recurring.profileId || '']?.name || 'Sem perfil'} · {recurring.category} · {overdue ? `Em atraso desde ${formatDateLabel(occurrence.effectiveDate)}` : `Vence hoje (${formatDateLabel(occurrence.effectiveDate)})`}
-                      {occurrence.rescheduled ? ' · adiada' : ''}
+                      {occurrence.rescheduled && ` · Vencimento original: ${formatDateLabel(occurrence.scheduledDate)}`}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -407,6 +414,23 @@ export default function Recurrents() {
               );
             })}
           </div>
+        </Card>
+      )}
+
+      {postponed.length > 0 && (
+        <Card className="p-5 space-y-3">
+          <h2 className="text-lg font-bold">Adiadas</h2>
+          {postponed.map(({ recurring, occurrence }) => (
+            <div key={recurring.id+'-'+occurrence.periodKey} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface-variant p-3">
+              <div>
+                <strong>{recurring.description} · {recurring.amount.toLocaleString('pt-PT')} MT</strong>
+                <p className="text-sm">Novo vencimento: {formatDateLabel(occurrence.effectiveDate)}</p>
+                <p className="text-xs text-text-muted">Original: {formatDateLabel(occurrence.scheduledDate)} · {recurring.autoLaunch ? 'Lançamento automático' : 'Volta aos pendentes nessa data'}</p>
+              </div>
+              {currentProfileId && recurring.profileId === currentProfileId &&
+                <Button type="button" variant="secondary" onClick={() => openRescheduleModal(recurring, occurrence)}>Alterar data</Button>}
+            </div>
+          ))}
         </Card>
       )}
 
@@ -546,9 +570,10 @@ export default function Recurrents() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-text-secondary">Data de Início</label>
+                  <label className="text-sm font-medium text-text-secondary" htmlFor="first-due">Primeiro vencimento</label>
                   <input
                     type="date"
+                    id="first-due"
                     value={startDate}
                     onChange={e => setStartDate(e.target.value)}
                     className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-accent transition-colors"
@@ -599,6 +624,10 @@ export default function Recurrents() {
               {wallets.length === 0 && (
                 <p className="text-xs text-warning-text">Crie primeiro uma carteira em Giro de Caixa.</p>
               )}
+              <p className="text-xs text-text-muted">
+                {isExpense ? 'Primeira data de pagamento.' : 'Primeira data de recebimento.'} A repetição começa nesse dia.
+                {editingId && ' Para mudar uma única ocorrência, use Adiar ou Alterar data.'}
+              </p>
               <label className="flex items-start gap-2 text-sm text-text-primary cursor-pointer rounded-lg border border-border-subtle bg-surface-variant/40 p-3">
                 <input
                   type="checkbox"
@@ -703,23 +732,33 @@ export default function Recurrents() {
       {rescheduling && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
-            <h2 className="text-xl font-display font-semibold mb-2">Adiar ocorrência</h2>
-            <p className="text-sm text-text-muted mb-5">{rescheduling.recurring.description}</p>
+            <h2 className="text-xl font-display font-semibold mb-2">Alterar vencimento</h2>
+            <p className="text-sm text-text-muted mb-5">{rescheduling.recurring.description} · Vencimento atual: {formatDateLabel(rescheduling.occurrence.effectiveDate)}</p>
             <form onSubmit={handleReschedule} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-text-secondary">Nova data</label>
+                <label className="text-sm font-medium text-text-secondary" htmlFor="new-due">Novo vencimento</label>
                 <input
                   type="date"
+                  id="new-due"
+                  min={todayDate}
                   value={rescheduleDate}
-                  onChange={e => setRescheduleDate(e.target.value)}
+                  onChange={e => { setRescheduleDate(e.target.value); setRescheduleError(''); }}
                   className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-accent transition-colors"
                   required
                 />
               </div>
+              {rescheduling.occurrence.effectiveDate > todayDate &&
+                <button type="button" className="font-semibold text-accent underline" onClick={() => {setRescheduleDate(todayDate);setRescheduleError('');}}>Trazer para hoje</button>}
+              <p role="status" className="text-sm text-text-muted">
+                {rescheduleDate === rescheduling.occurrence.effectiveDate ? 'Escolha uma data diferente.' :
+                  rescheduling.recurring.autoLaunch ? 'O lançamento automático mantém-se ativo.' :
+                  rescheduleDate === todayDate ? 'Ao guardar, volta aos pendentes de hoje.' :
+                  'Voltará aos pendentes no novo vencimento.'} As outras datas mantêm-se.
+              </p>
               {rescheduleError && <p className="text-sm text-error-text">{rescheduleError}</p>}
               <div className="flex justify-end gap-3 pt-4">
                 <Button type="button" variant="secondary" onClick={() => setRescheduling(null)}>Cancelar</Button>
-                <Button type="submit">Guardar nova data</Button>
+                <Button type="submit" disabled={rescheduleDate === rescheduling.occurrence.effectiveDate}>Guardar nova data</Button>
               </div>
             </form>
           </Card>

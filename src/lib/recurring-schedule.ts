@@ -164,6 +164,16 @@ export function pendingRecurringRows(
     || a.recurring.description.localeCompare(b.recurring.description));
 }
 
+export function postponedRows(visible: RecurringTransaction[], settled: Set<string>, today: string) {
+  return visible.flatMap(recurring => {
+    if (recurring.isDeleted || !recurring.rescheduledDates || !Object.keys(recurring.rescheduledDates).length) return [];
+    return generateOccurrencesUntil(recurring, today)
+      .filter(o => o.rescheduled && !o.skipped && o.effectiveDate > today &&
+        !settled.has(recurringOccurrenceId(recurring.id, o.periodKey)))
+      .map(occurrence => ({ recurring, occurrence }));
+  }).sort((a,b) => a.occurrence.effectiveDate.localeCompare(b.occurrence.effectiveDate));
+}
+
 export function nextOccurrenceForDisplay(
   recurring: RecurringScheduleInput,
   settledIds: Set<string>,
@@ -176,7 +186,7 @@ export function nextOccurrenceForDisplay(
   const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + lookaheadDays, 12, 0, 0, 0);
   const all = generateOccurrencesUntil(recurring, formatDateOnly(end));
   return (
-    all.find((occurrence) => {
+    all.sort((a,b) => a.effectiveDate.localeCompare(b.effectiveDate)).find((occurrence) => {
       if (occurrence.skipped) return false;
       if (occurrence.effectiveDate < todayDate) return false;
       return !settledIds.has(recurringOccurrenceId(recurring.id, occurrence.periodKey));

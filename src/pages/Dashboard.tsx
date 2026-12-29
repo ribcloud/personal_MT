@@ -306,7 +306,7 @@ export default function Dashboard() {
           return;
         }
         if (!formDueDate) {
-          alert('Indique a data de início do recorrente.');
+          alert('Indique o primeiro vencimento.');
           return;
         }
         await createRecurring(uid, {
@@ -1285,8 +1285,10 @@ export default function Dashboard() {
                     {wallets.length === 0 && <p className="text-xs text-warning-text">Crie primeiro uma carteira em Caixa.</p>}
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-text-muted">Data de Início</label>
+                    <label className="text-sm font-medium text-text-muted" htmlFor="quick-first-due">Primeiro vencimento</label>
+                    <p className="text-xs text-text-muted">Primeira data de pagamento ou recebimento. A repetição começa nesse dia.</p>
                     <input
+                      id="quick-first-due"
                       type="date"
                       value={formDueDate}
                       onChange={e => setFormDueDate(e.target.value)}

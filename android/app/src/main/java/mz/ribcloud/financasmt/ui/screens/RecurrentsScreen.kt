@@ -26,6 +26,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import kotlinx.coroutines.delay
+import mz.ribcloud.financasmt.data.recurring.postponedOccurrences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -111,7 +116,7 @@ private fun dateInput(millis: Long): String =
 
 private fun dueLabel(date: String, today: String, rescheduled: Boolean): String {
     val kind = if (date < today) "Em atraso desde $date" else if (date == today) "Vence hoje ($date)" else "Adiada para $date"
-    return if (rescheduled) "$kind · adiada" else kind
+    return if (rescheduled) "$kind · data alterada" else kind
 }
 
 private fun localNoonMillis(date: String): Long? {
@@ -172,11 +177,17 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
     var ignoring by remember { mutableStateOf<PendingRecurringUi?>(null) }
     var deleteRecurring by remember { mutableStateOf<RecurringTransaction?>(null) }
 
-    val today = todayDate()
+    var today by remember { mutableStateOf(todayDate()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { today = todayDate() }
+    LaunchedEffect(today) {
+        val midnight = java.time.LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault())
+        delay((midnight.toInstant().toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(1000L))
+        today = todayDate()
+    }
     val settledIds = remember(projection.expenses, projection.incomes) {
         buildSettledTransactionIds(projection.expenses, projection.incomes)
     }
-    val ownConfigured = projection.recurrents.filter {
+    val ownConfigured = recurrents.filter {
         !it.isDeleted && it.profileId == uid && isRecurringConfigured(it)
     }
     val pendingItems = ownConfigured
@@ -186,6 +197,10 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
             }
         }
         .sortedWith(compareBy<PendingRecurringUi>({ it.occurrence.effectiveDate }, { it.recurring.description }))
+
+    val postponed = ownConfigured.flatMap { recurring ->
+        postponedOccurrences(recurring, settledIds, today).map { PendingRecurringUi(recurring, it) }
+    }.sortedBy { it.occurrence.effectiveDate }
 
     fun openNew() {
         editingId = null
@@ -226,7 +241,8 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
 
     fun openReschedule(pending: PendingRecurringUi) {
         rescheduling = pending
-        rescheduleDate = pending.occurrence.effectiveDate
+        rescheduleDate = if (pending.occurrence.effectiveDate > today) pending.occurrence.effectiveDate
+            else java.time.LocalDate.now().plusDays(1).toString()
         rescheduleError = null
     }
 
@@ -345,6 +361,19 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
             }
         }
 
+        if (postponed.isNotEmpty()) {
+            item { Text("Adiadas", color = TextPrimaryColor, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+            items(postponed) { entry ->
+                FinancasCard(Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(entry.recurring.description + " · " + money(entry.recurring.amount), color = TextPrimaryColor)
+                        Text("Novo vencimento: " + entry.occurrence.effectiveDate +
+                            " · Original: " + entry.occurrence.scheduledDate, color = TextMutedColor, fontSize = 12.sp)
+                        GhostButton("Alterar data", onClick = { openReschedule(entry) })
+                    }
+                }
+            }
+        }
         if (recurrents.isEmpty()) {
             item { EmptyState("Nenhum registo recorrente encontrado.") }
         }
@@ -371,7 +400,13 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
                             if (!configured) {
                                 "Sem agenda — edite para ativar o lançamento"
                             } else {
-                                val nextText = next?.let { "Próximo: ${it.effectiveDate}" } ?: "Sem próxima ocorrência"
+                                val due = pendingItems.firstOrNull { it.recurring.id == item.id }
+                                val nextText = when {
+                                    due != null -> "Pendente · " + due.occurrence.effectiveDate
+                                    next == null -> "Sem próxima ocorrência"
+                                    next.rescheduled -> "Adiado para " + next.effectiveDate
+                                    else -> "Próximo: " + next.effectiveDate
+                                }
                                 "$nextText · ${if (item.autoLaunch) "Automático" else "Confirmar antes de lançar"}"
                             },
                             color = if (configured) TextMutedColor else WarningYellow,
@@ -425,7 +460,7 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
                     return@FormDialog
                 }
                 if (parseDate(startDate) == null) {
-                    formError = "Indique uma data de início válida."
+                    formError = "Indique o primeiro vencimento."
                     return@FormDialog
                 }
                 scope.launch {
@@ -489,7 +524,8 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
                 optionLabel = { "${it.name} (${money(it.currentBalance)})" },
                 onSelect = { walletId = it.id; formError = null }
             )
-            DateField("Data de Início", startDate, { startDate = it; formError = null })
+            DateField("Primeiro vencimento", startDate, { startDate = it; formError = null })
+            Text("Escolha a primeira data de pagamento ou recebimento. Para mudar apenas uma ocorrência, use Adiar.", color = TextMutedColor, fontSize = 12.sp)
             if (wallets.isEmpty()) {
                 Text("Crie primeiro uma carteira em Caixa.", color = WarningYellow, fontSize = 11.sp)
             }
@@ -579,9 +615,9 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
     rescheduling?.let { pending ->
         val recurring = pending.recurring
         val occurrence = pending.occurrence
-        val validDate = parseDate(rescheduleDate) != null
+        val validDate = parseDate(rescheduleDate) != null && rescheduleDate >= today && rescheduleDate != occurrence.effectiveDate
         FormDialog(
-            title = "Adiar Ocorrência",
+            title = "Alterar vencimento",
             onDismiss = { rescheduling = null },
             confirmLabel = "Guardar nova data",
             confirmEnabled = validDate,
@@ -602,7 +638,17 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
                 color = TextMutedColor,
                 fontSize = 12.sp
             )
-            DateField("Nova data", rescheduleDate, { rescheduleDate = it; rescheduleError = null })
+            DateField("Novo vencimento", rescheduleDate, { rescheduleDate = it; rescheduleError = null })
+            if (occurrence.effectiveDate > today) {
+                GhostButton("Trazer para hoje", onClick = { rescheduleDate = today })
+            }
+            Text(when {
+                rescheduleDate < today -> "Escolha hoje ou uma data futura."
+                rescheduleDate == occurrence.effectiveDate -> "Escolha uma data diferente."
+                recurring.autoLaunch -> "O lançamento automático mantém-se ativo."
+                rescheduleDate == today -> "Ao guardar, volta aos pendentes de hoje."
+                else -> "Voltará aos pendentes no novo vencimento. As outras datas mantêm-se."
+            }, color = TextMutedColor, fontSize = 12.sp)
             rescheduleError?.let { Text(it, color = ErrorRed, fontSize = 12.sp) }
         }
     }
