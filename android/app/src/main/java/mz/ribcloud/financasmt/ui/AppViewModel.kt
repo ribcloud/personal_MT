@@ -565,7 +565,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun checkForUpdates(manual: Boolean = false) {
         if (BuildConfig.BUILD_TYPE == "staging") {
-            if (manual) _updateState.update { it.copy(message = "Versão de teste. Atualizações de produção desativadas.") }
+            if (manual) _updateState.update { it.copy(message = "Para atualizar, baixe o APK em personal-mt.store e abra o ficheiro no telemóvel.") }
             return
         }
         viewModelScope.launch {

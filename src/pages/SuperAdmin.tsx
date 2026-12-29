@@ -9,7 +9,7 @@ const app = initializeApp(firebaseConfig, 'platform');
 configureAppCheck(app);
 const auth = initializeAuth(app, { persistence: inMemoryPersistence });
 const db = getDatabase(app);
-type Entry = { username: string; familyId: string; role: string; active: boolean };
+type Entry = { profileId: string; username: string; familyId: string; role: string; active: boolean };
 type Kind = 'families' | 'accounts';
 type Holds = Partial<Record<Kind, Record<string, {at:number; by:string}>>>;
 
@@ -31,6 +31,36 @@ export default function SuperAdmin() {
     const timer = window.setTimeout(()=>setRecovery(null), 120000);
     return ()=>window.clearTimeout(timer);
   }, [recovery]);
+
+  async function removeAccount(key:string, entry:Entry) {
+    const user = auth.currentUser;
+    if (!user || key === user.uid || entry.role !== 'member') return;
+    const typed = window.prompt(
+      'Eliminar permanentemente @' + entry.username + ' da família ' +
+      (names[entry.familyId] || entry.familyId) + '?\n\nO acesso será apagado e o perfil ficará anonimizado. Os registos financeiros serão mantidos. Esta ação é irreversível.\n\nEscreva ' +
+      entry.username + ' para confirmar.'
+    );
+    if (typed === null) return;
+    if (typed.trim() !== entry.username) {
+      setNotice('O nome não corresponde. A conta foi mantida.');
+      return;
+    }
+    setRecovery(null); setBusy(true); setNotice('');
+    try {
+      const response = await fetch('/api/delete-user', {
+        method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+await user.getIdToken()},
+        body:JSON.stringify({uid:key,username:entry.username,familyId:entry.familyId,profileId:entry.profileId})
+      });
+      if (response.status===403) {
+        setNotice('Pedido recusado. Volte a entrar no painel e confirme que a conta pertence a um membro.');
+        return;
+      }
+      if (!response.ok || (await response.json()).ok !== true) throw Error();
+      setNotice('Conta eliminada. Os registos financeiros foram preservados.');
+    } catch {
+      setNotice('Não foi possível confirmar a conclusão. Atualize o painel. Se a conta ainda aparecer, volte a entrar e repita a eliminação.');
+    } finally { setBusy(false); }
+  }
 
   async function recover(key:string, name:string) {
     const user = auth.currentUser;
@@ -145,7 +175,13 @@ export default function SuperAdmin() {
         if (![name,...group.map(([,u])=>u.username)].join(' ').toLowerCase().includes(query.trim().toLowerCase())) return null;
         return <section key={id} className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
           <header className="flex items-center justify-between gap-3 bg-stone-100 p-4"><div className="min-w-0"><h2 className="font-bold text-xl break-all">{name}</h2><p className="text-xs break-all">{holds.families?.[id] ? 'Suspensa' : 'Ativa'} · {id}</p></div>{action('families',id,name)}</header>
-          {group.map(([key,u])=><div key={key} className="flex justify-between items-center gap-3 border-t border-stone-100 p-4"><div className="min-w-0"><strong className="break-all">@{u.username}</strong><p className="text-sm text-stone-600">{u.role==='admin'?'Administrador':'Membro'} · {holds.accounts?.[key]?'Conta suspensa':!u.active?'Perfil inativo':holds.families?.[id]?'Família suspensa':'Ativo'}</p></div><div className="flex flex-wrap justify-end gap-2"><button className="text-sm font-semibold text-[#913622] disabled:opacity-50" disabled={busy || !loaded || !u.active || !!holds.accounts?.[key] || !!holds.families?.[id]} onClick={()=>void recover(key,u.username)}>Repor senha</button>{action('accounts',key,'@'+u.username)}</div></div>)}
+          {group.map(([key,u])=><div key={key} className="flex justify-between items-center gap-3 border-t border-stone-100 p-4"><div className="min-w-0"><strong className="break-all">@{u.username}</strong><p className="text-sm text-stone-600">{u.role==='admin'?'Administrador':'Membro'} · {holds.accounts?.[key]?'Conta suspensa':!u.active?'Perfil inativo':holds.families?.[id]?'Família suspensa':'Ativo'}</p></div><div className="flex flex-wrap justify-end gap-2"><button className="text-sm font-semibold text-[#913622] disabled:opacity-50" disabled={busy || !loaded || !u.active || !!holds.accounts?.[key] || !!holds.families?.[id]} onClick={()=>void recover(key,u.username)}>Repor senha</button>{action('accounts',key,'@'+u.username)}
+            {u.role==='member' && key!==uid && <button type="button"
+              className="rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-800 disabled:opacity-50"
+              disabled={busy || !loaded} onClick={()=>void removeAccount(key,u)}>
+              Eliminar permanentemente
+            </button>}
+          </div></div>)}
         </section>;
       })}
     </div>

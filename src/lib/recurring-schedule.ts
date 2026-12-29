@@ -152,6 +152,18 @@ export function pendingOccurrencesForRecurring(
   });
 }
 
+/** The projection already restricts visibility. Only the owner can settle a row. */
+export function pendingRecurringRows(
+  visible: RecurringTransaction[], settled: Set<string>, today: string
+) {
+  return visible.flatMap(recurring => {
+    if (recurring.isDeleted || !(Number(recurring.amount) > 0)) return [];
+    return pendingOccurrencesForRecurring(recurring, settled, today)
+      .map(occurrence => ({ recurring, occurrence }));
+  }).sort((a, b) => a.occurrence.effectiveDate.localeCompare(b.occurrence.effectiveDate)
+    || a.recurring.description.localeCompare(b.recurring.description));
+}
+
 export function nextOccurrenceForDisplay(
   recurring: RecurringScheduleInput,
   settledIds: Set<string>,

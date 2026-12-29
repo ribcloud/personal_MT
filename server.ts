@@ -28,24 +28,30 @@ async function startServer() {
   });
 
   // Only the staging Vercel deployment has the IAM grant for assisted recovery.
-  app.post("/api/recovery", express.json({ limit: "2kb" }), async (req, res) => {
+  app.post(["/api/recovery", "/api/delete-user"], express.json({ limit: "2kb" }), async (req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     const authorization = req.get("Authorization");
+    const remove = req.path === "/api/delete-user";
     const uid = req.body?.uid;
     if (!authorization?.match(/^Bearer [\w.-]+$/) || typeof uid !== "string" || !/^[\w-]{1,128}$/.test(uid)) {
       res.status(400).json({ ok: false });
       return;
     }
     try {
-      const upstream = await fetch("https://financas-mt-staging.vercel.app/api/recovery", {
+      const upstream = await fetch("https://financas-mt-staging.vercel.app/api/" + (remove ? "delete-user" : "recovery"), {
         method: "POST",
         headers: { authorization, "Content-Type": "application/json" },
-        body: JSON.stringify({ uid }),
+        body: JSON.stringify(remove ? { uid, username: req.body.username, familyId: req.body.familyId, profileId: req.body.profileId } : { uid }),
         redirect: "error",
         signal: AbortSignal.timeout(15000),
       });
       if (!upstream.ok) {
         res.status(upstream.status).json({ ok: false });
+        return;
+      }
+      if (remove) {
+        const result = await upstream.json();
+        res.status(result.ok === true ? 200 : 502).json({ok: result.ok === true});
         return;
       }
       const { link } = await upstream.json();
@@ -77,7 +83,7 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    const apk = "Financas-MT-Teste.apk";
+    const apk = "Financas-MT.apk";
     app.get("/" + apk, (_req, res) => {
       res.setHeader("Cache-Control", "no-store");
       res.type("application/vnd.android.package-archive");

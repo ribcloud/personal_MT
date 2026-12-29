@@ -59,7 +59,6 @@ android {
                 initWith(getByName("debug"))
                 isDebuggable = false
                 applicationIdSuffix = ".staging"
-                versionNameSuffix = "-staging"
                 matchingFallbacks += "debug"
                 val config = Properties()
                 stagingFile.inputStream().use { config.load(it) }

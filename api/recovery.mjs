@@ -1,17 +1,4 @@
-// Only the dedicated staging deployment can exchange its runtime identity.
-const project = 'financas-mt-staging';
-const database = 'https://financas-mt-staging-default-rtdb.europe-west1.firebasedatabase.app';
-const identity = 'https://identitytoolkit.googleapis.com/v1/';
-async function post(url, data, token) {
-  const response = await fetch(url, {
-    method: 'POST', redirect: 'error',
-    headers: {'Content-Type':'application/json', ...(token && {Authorization:'Bearer '+token})},
-    body: JSON.stringify(data)
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(String(response.status));
-  return result;
-}
+import { database, identity, project, post, runtimeToken } from './_lib/platform.mjs';
 export default async function recovery(req, res) {
   res.setHeader('Cache-Control','private, no-store');
   const deny = status => res.status(status).json({ok:false});
@@ -29,14 +16,7 @@ export default async function recovery(req, res) {
     });
     if (!permission.ok) return deny(403);
     step = 'exchange';
-    const {access_token} = await post('https://sts.googleapis.com/v1/token', {
-      grantType:'urn:ietf:params:oauth:grant-type:token-exchange',
-      audience:'//iam.googleapis.com/projects/553408042854/locations/global/workloadIdentityPools/mt-support/providers/vercel',
-      scope:'https://www.googleapis.com/auth/cloud-platform',
-      requestedTokenType:'urn:ietf:params:oauth:token-type:access_token',
-      subjectTokenType:'urn:ietf:params:oauth:token-type:jwt',
-      subjectToken:req.headers['x-vercel-oidc-token'] || process.env.VERCEL_OIDC_TOKEN
-    });
+    const access_token = await runtimeToken(req);
     step = 'lookup';
     const {users} = await post(identity+'projects/'+project+'/accounts:lookup',{localId:[uid]},access_token);
     const target = users?.[0];

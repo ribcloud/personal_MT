@@ -21,6 +21,7 @@ import {
   isRecurringConfigured,
   nextOccurrenceForDisplay,
   parseDateOnly,
+  pendingRecurringRows,
   pendingOccurrencesForRecurring,
   type RecurringOccurrence,
 } from '../lib/recurring-schedule';
@@ -77,7 +78,8 @@ export default function Recurrents() {
   const currentProfileId = profile?.id ?? activeProfile?.id ?? null;
   const profileMap = Object.fromEntries(profiles.map((p) => [p.id, p]));
   const walletMap = Object.fromEntries(wallets.map((w) => [w.id, w]));
-  const visibleRecurrents = recurrents.filter((r) => profileFilter === 'all' || r.profileId === profileFilter);
+  const visibleRecurrents = useMemo(() => recurrents.filter((r) =>
+    profileFilter === 'all' || r.profileId === profileFilter), [recurrents, profileFilter]);
   const filterProfiles = profiles.filter((p) => allowedActorProfileIds.includes(p.id));
 
   useEffect(() => {
@@ -95,30 +97,29 @@ export default function Recurrents() {
     };
   }, [currentUser]);
 
-  const todayDate = formatDateOnly(new Date());
+  const [todayDate, setTodayDate] = useState(() => formatDateOnly(new Date()));
+  useEffect(() => {
+    const refresh = () => setTodayDate(formatDateOnly(new Date()));
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
   const settledIds = useMemo(() => buildSettledTransactionIds(expenses, incomes), [expenses, incomes]);
-  const ownConfiguredRecurrents = useMemo(
-    () =>
-      recurrents.filter(
-        (item) =>
-          !item.isDeleted &&
-          item.profileId === currentProfileId &&
-          isRecurringConfigured(item)
-      ),
-    [recurrents, currentProfileId]
-  );
-  const pendingItems = useMemo(() => {
-    const rows = ownConfiguredRecurrents.flatMap((recurring) =>
-      pendingOccurrencesForRecurring(recurring, settledIds, todayDate).map((occurrence) => ({
-        recurring,
-        occurrence,
-      }))
-    );
-    return rows.sort((a, b) => {
-      const byDate = a.occurrence.effectiveDate.localeCompare(b.occurrence.effectiveDate);
-      return byDate !== 0 ? byDate : a.recurring.description.localeCompare(b.recurring.description);
-    });
-  }, [ownConfiguredRecurrents, settledIds, todayDate]);
+  const pendingItems = useMemo(() => pendingRecurringRows(visibleRecurrents, settledIds, todayDate),
+    [visibleRecurrents, settledIds, todayDate]);
+
+  const editing = recurrents.find(item => item.id === editingId);
+  const dueCount = isModalOpen && startDate && startDate <= todayDate
+    ? pendingOccurrencesForRecurring({
+        id: editingId ?? 'preview', startDate, recurrenceType,
+        skippedPeriods: editing?.skippedPeriods, rescheduledDates: editing?.rescheduledDates,
+      }, settledIds, todayDate).length
+    : null;
 
   const openNewModal = () => {
     setEditingId(null);
@@ -198,7 +199,11 @@ export default function Recurrents() {
           profileId: activeProfile?.id || null,
         });
       }
+      setTodayDate(formatDateOnly(new Date()));
+      if (!editingId) setProfileFilter('all');
       closeModal();
+      if (dueCount && !autoLaunch) requestAnimationFrame(() =>
+        document.getElementById('pending-recurring')?.scrollIntoView({block:'nearest'}));
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Não foi possível guardar o recorrente.');
     }
@@ -239,7 +244,7 @@ export default function Recurrents() {
     setConfirming({ recurring, occurrence });
     setConfirmAmount(recurring.amount.toString());
     setConfirmDate(formatDateOnly(new Date()));
-    setConfirmWalletId(recurring.walletId || wallets[0]?.id || '');
+    setConfirmWalletId(wallets.find(w => w.id === recurring.walletId)?.id ?? '');
     setConfirmError('');
   };
 
@@ -343,7 +348,7 @@ export default function Recurrents() {
         <Card className="p-5 border-warning/30">
           <div className="flex items-start justify-between gap-3 mb-4">
             <div>
-              <h2 className="text-lg font-display font-bold text-text-primary">Pendentes de confirmação</h2>
+              <h2 id="pending-recurring" className="text-lg font-display font-bold text-text-primary">Pendentes de confirmação</h2>
               <p className="text-xs text-text-muted">Ocorrências vencidas que ainda não foram pagas ou recebidas. Nada entra no saldo nem no orçamento até confirmares.</p>
             </div>
             <span className="text-xs font-bold px-2 py-1 rounded-full bg-warning/15 text-warning-text border border-warning/30">
@@ -363,7 +368,7 @@ export default function Recurrents() {
                       </span>
                     </div>
                     <p className="text-xs text-text-muted mt-1">
-                      {recurring.category} · {overdue ? `Em atraso desde ${formatDateLabel(occurrence.effectiveDate)}` : `Vence hoje (${formatDateLabel(occurrence.effectiveDate)})`}
+                      {profileMap[recurring.profileId || '']?.name || 'Sem perfil'} · {recurring.category} · {overdue ? `Em atraso desde ${formatDateLabel(occurrence.effectiveDate)}` : `Vence hoje (${formatDateLabel(occurrence.effectiveDate)})`}
                       {occurrence.rescheduled ? ' · adiada' : ''}
                     </p>
                   </div>
@@ -371,6 +376,7 @@ export default function Recurrents() {
                     <span className={`font-mono font-bold text-sm mr-1 ${recurring.isExpense ? 'text-expense' : 'text-success-text'}`}>
                       {recurring.isExpense ? '-' : '+'}MT {recurring.amount.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
+                    {currentProfileId && recurring.profileId === currentProfileId ? <>
                     <button
                       type="button"
                       onClick={() => openConfirmModal(recurring, occurrence)}
@@ -395,6 +401,7 @@ export default function Recurrents() {
                       <X className="w-3.5 h-3.5" />
                       Ignorar
                     </button>
+                    </> : <span className="text-xs text-text-muted">Só o titular pode confirmar</span>}
                   </div>
                 </div>
               );
@@ -426,6 +433,7 @@ export default function Recurrents() {
               ) : (
                 visibleRecurrents.map((t) => {
                   const configured = isRecurringConfigured(t);
+                  const due = pendingItems.find(row => row.recurring.id === t.id)?.occurrence;
                   const linkedWallet = t.walletId ? walletMap[t.walletId] : undefined;
                   const next = configured ? nextOccurrenceForDisplay(t, settledIds, todayDate) : null;
                   return (
@@ -448,7 +456,9 @@ export default function Recurrents() {
                           {linkedWallet ? ` · ${linkedWallet.name}` : ' · Sem carteira'}
                         </div>
                         <div className={`text-[11px] font-normal mt-0.5 ${configured ? 'text-text-muted' : 'text-warning-text'}`}>
-                          {configured
+                          {due ? <strong className="text-warning-text">
+                            Pendente · {due.effectiveDate < todayDate ? 'Em atraso desde ' : 'Vence hoje · '}{formatDateLabel(due.effectiveDate)}
+                          </strong> : configured
                             ? next
                               ? `Próximo: ${formatDateLabel(next.effectiveDate)} · ${t.autoLaunch ? 'Automático' : 'Confirmar antes de lançar'}`
                               : `Sem próxima ocorrência · ${t.autoLaunch ? 'Automático' : 'Confirmar antes de lançar'}`
@@ -603,6 +613,14 @@ export default function Recurrents() {
                   </span>
                 </span>
               </label>
+              {dueCount !== null && (
+                <p role="status" className="text-sm text-warning-text">
+                  {dueCount === 0 ? 'Os vencimentos deste período já foram lançados, ignorados ou adiados.'
+                    : autoLaunch ? 'As datas vencidas serão lançadas automaticamente. Desmarque a opção para confirmar manualmente.'
+                    : dueCount === 1 ? 'Ao guardar, 1 ocorrência ficará pendente de confirmação.'
+                    : `${dueCount} ocorrências ficarão pendentes de confirmação.`}
+                </p>
+              )}
               {formError && <p className="text-sm text-error-text">{formError}</p>}
               <div className="flex justify-end gap-3 pt-4">
                 <Button type="button" variant="secondary" onClick={closeModal}>Cancelar</Button>

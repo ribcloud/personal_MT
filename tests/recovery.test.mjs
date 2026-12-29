@@ -42,3 +42,43 @@ test('Usa o e-mail da conta consultada pelo UID e impede cache do link', async t
   assert.equal(body.returnOobLink,true);
   assert.equal(body.requestType,'PASSWORD_RESET');
 });
+
+import removeUser from '../api/delete-user.mjs';
+const deletion = { ...request, body:{uid:'member',profileId:'profile',familyId:'family',username:'ana'} };
+
+test('Eliminação recusa autoeliminação, caminhos inválidos e operadores sem autorização',async t=>{
+  const fetch = t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:403}));
+  for (const [uid,code] of [['operator',403],['a/b',400],['member',403]]) {
+    const res=response();
+    await removeUser({...deletion,body:{...deletion.body,uid}},res);
+    assert.equal(res.code,code);
+  }
+  assert.equal(fetch.mock.callCount(),1);
+});
+
+test('Só remove os vínculos após apagar a conta no Auth e preserva as operações financeiras',async t=>{
+  const results=[{}, {access_token:'temporary'}, {}, {}];
+  const fetch=t.mock.method(globalThis,'fetch',async()=>Response.json(results.shift()));
+  const res=response();
+  await removeUser(deletion,res);
+  assert.equal(res.code,200);
+  const calls=fetch.mock.calls.map(({arguments:[url,init]})=>({url,body:JSON.parse(init.body)}));
+  assert.equal(calls[0].body['platform/holds/accounts/member'].by,'operator');
+  assert.match(calls[2].url,/accounts:delete$/);
+  assert.equal(calls[2].body.localId,'member');
+  const patch=calls[3].body;
+  assert.equal(patch['userIndex/member'],null);
+  assert.equal(patch['families/family/members/member'],null);
+  assert.equal(patch['families/family/profiles/profile'].deleted,true);
+  assert.equal(patch['platform/removals/member'].username,undefined);
+  assert.ok(Object.keys(patch).every(key=>!key.includes('/ops') && !key.includes('/configOps')));
+});
+
+test('Falha no Auth deixa a conta bloqueada para repetir a operação',async t=>{
+  const results=[Response.json({}),Response.json({access_token:'temporary'}),Response.json({error:{message:'DENIED'}},{status:403})];
+  const fetch=t.mock.method(globalThis,'fetch',async()=>results.shift());
+  const res=response();
+  await removeUser(deletion,res);
+  assert.equal(res.code,503);
+  assert.equal(fetch.mock.callCount(),3);
+});

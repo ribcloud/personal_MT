@@ -5,6 +5,7 @@ import {
   isRecurringConfigured,
   nextOccurrenceForDisplay,
   pendingOccurrencesForRecurring,
+  pendingRecurringRows,
   recurringOccurrenceId,
   type RecurringScheduleInput,
 } from '../src/lib/recurring-schedule';
@@ -69,4 +70,15 @@ test('next occurrence skips settled and returns future date', () => {
   const next = nextOccurrenceForDisplay(item, settled, '2026-12-20');
   assert.equal(next?.periodKey, '2027-01');
   assert.equal(next?.effectiveDate, '2027-01-05');
+});
+
+test('início passado aparece nos pendentes de todos os perfis visíveis, mesmo num registo importado sem carteira', () => {
+  const base = { id:'a', profileId:'p', description:'Renda', category:'Casa', amount:100, isExpense:true,
+    updatedAt:1, isDeleted:false, recurrenceType:'Mensal', startDate:'2026-12-05', walletId:'w' };
+  const rows = pendingRecurringRows([base, {...base,id:'b',profileId:'q',walletId:null,startDate:'2026-12-02'},
+    {...base,id:'gone',isDeleted:true}, {...base,id:'future',startDate:'2026-12-25'}], new Set(), '2026-12-20');
+  assert.deepEqual(rows.map(row => row.recurring.id), ['b','a']);
+  assert.equal(pendingRecurringRows([base], new Set(['rec-a-2026-12']), '2026-12-20').length, 0);
+  assert.equal(pendingRecurringRows([base], new Set(), '2026-12-04').length, 0);
+  assert.equal(pendingRecurringRows([base], new Set(), '2026-12-05').length, 1);
 });

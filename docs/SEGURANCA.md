@@ -60,3 +60,11 @@ A função api/recovery.mjs usa a identidade OIDC da implantação estável de f
 - Mantendo o Firebase original, preservar families/principal, userIndex e UIDs. Evitar uma segunda importação de registos já sincronizados. Confirmar compatibilidade com clientes antigos e preparar reversão.
 - Preparar separadamente a identidade do servidor de recuperação e o operador de produção. A função de teste está vinculada ao projeto de teste. Uma hospedagem apenas estática requer um servidor separado para esta função.
 - Validar domínio autorizado no Firebase Auth, DNS, HTTPS, rotas Web, recuperação e sincronização Android antes de trocar o endereço público.
+
+### Eliminação de membros no painel
+
+O operador tem de iniciar sessão há menos de cinco minutos e confirmar o nome do membro. A API verifica a autorização com as regras do Firebase antes de solicitar a exclusão ao Firebase Auth. O papel do serviço inclui firebaseauth.users.delete. Só o serviço da Vercel usa essa permissão. O endpoint recusa o próprio operador e os administradores de família.
+
+A conta fica bloqueada durante o pedido. Se a operação for interrompida, o operador pode repetir a eliminação. A conclusão apaga as credenciais, a associação, o índice e a visibilidade, substitui os dados do perfil por um marcador e mantém o UID técnico para impedir a reutilização. Os registos financeiros e as cópias externas permanecem. Não existe reversão da exclusão no Auth.
+
+O nome público é Finanças MT. Os identificadores internos da aplicação Android e do projeto Firebase permanecem os mesmos para preservar as instalações e as contas existentes. O ficheiro distribuído em /Financas-MT.apk é a versão 1.0.1 (2).
