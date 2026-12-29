@@ -5,6 +5,7 @@ import { AppLayout } from './layouts/AppLayout';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SecurityNotice } from './components/SecurityNotice';
 
+const Landing = lazy(() => import('./pages/Landing'));
 const SuperAdmin = lazy(() => import('./pages/SuperAdmin'));
 const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -40,16 +41,11 @@ function AppRoutes() {
   return (
     <Suspense fallback={<PageLoader />}>
       <Routes>
+        <Route path="/criar-familia" element={currentUser ? <Navigate to="/" replace /> : <Login key="setup" initialMode="setup" />} />
         <Route path="/login" element={currentUser ? <Navigate to="/" replace /> : <Login />} />
         <Route
           path="/"
-          element={
-            <ProtectedRoute>
-              <AppLayout>
-                <Dashboard />
-              </AppLayout>
-            </ProtectedRoute>
-          }
+          element={currentUser ? <AppLayout><Dashboard /></AppLayout> : <Landing />}
         />
         <Route
           path="/expenses"

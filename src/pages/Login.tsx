@@ -14,9 +14,9 @@ import {
 
 type Mode = 'login' | 'setup';
 
-export default function Login() {
+export default function Login({ initialMode = 'login' }: { initialMode?: Mode }) {
   const { accessError, clearAccessError } = useAuth();
-  const [mode, setMode] = useState<Mode>('login');
+  const [mode, setMode] = useState<Mode>(initialMode);
 
   const [familyName, setFamilyName] = useState('');
   const [name, setName] = useState('');
