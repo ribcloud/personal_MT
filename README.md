@@ -186,7 +186,7 @@ não publica regras nem disponibiliza a aplicação aos utilizadores.
 
 Guarde os sete campos da configuração Web do Firebase em `.env.staging.local`
 na raiz, usando os nomes `VITE_FIREBASE_*` de `src/lib/firebase.ts`.
-Execute `npm run build:staging` para gerar `build/web-staging`.
+Execute `npm run build:staging` ou `npm run build`. Ambos geram a interface em `dist/` e o servidor em `dist-server/server.cjs`. Para publicação estática, use apenas o conteúdo de `dist/` e configure a API separadamente.
 Para desenvolvimento use `npx vite --mode staging --port 5180 --strictPort`
 num perfil de navegador separado para isolar os dados locais.
 Os dois comandos de compilação validam o projeto de teste antes de gerar a aplicação.
