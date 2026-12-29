@@ -158,52 +158,6 @@ fun MoreScreen(viewModel: AppViewModel, navController: NavHostController) {
     }
 }
 
-private data class SecurityFinding(
-    val severity: String,
-    val title: String,
-    val detail: String,
-    val action: String
-)
-
-private val SECURITY_FINDINGS = listOf(
-    SecurityFinding(
-        "Crítico",
-        "Credencial SMTP antiga exposta",
-        "A versão original (ribcloud/personal_MT) tinha uma palavra-passe de aplicação Gmail em texto simples no server.ts. O código atual já não usa SMTP, mas a credencial continua no histórico público.",
-        "Revogar a palavra-passe de aplicação em myaccount.google.com/apppasswords."
-    ),
-    SecurityFinding(
-        "Crítico",
-        "Regras do Realtime Database",
-        "As regras publicadas protegem os dados de cada família (ops append-only por perfil, configOps só admin, leitura por visibilidade) e userIndex. Confirmar sempre que o modelo mudar.",
-        "Manter database.rules.json publicado e testar no Rules Playground (membro restrito não lê ops de perfis não autorizados)."
-    ),
-    SecurityFinding(
-        "Atenção",
-        "Credenciais criadas pelo administrador",
-        "Os membros entram com utilizador/palavra-passe definidos pelo administrador; não há recuperação por e-mail. Se perder acesso, o admin reemite novas credenciais.",
-        "Partilhar credenciais por canal seguro e reemitir em caso de dúvida."
-    ),
-    SecurityFinding(
-        "Atenção",
-        "Projeto Firebase de desenvolvimento",
-        "A app usa o projeto personalfineceapp (partilhado com dados legados).",
-        "Definir VITE_FIREBASE_* / projeto próprio se quiser separar produção e ativar App Check."
-    ),
-    SecurityFinding(
-        "Atenção",
-        "PINs legados em texto simples",
-        "Contas antigas podem ter users/{uid}/profiles com PINs em texto simples. O modelo familiar ignora-os e as regras bloqueiam o nó legado, mas os dados podem continuar na base de dados.",
-        "Apagar o nó legado users/ na consola do Firebase."
-    ),
-    SecurityFinding(
-        "Baixo",
-        "Dados offline sem cifra",
-        "As operações ficam em Room sem cifra e o APK é instalado por sideload.",
-        "Usar bloqueio do dispositivo; cifrar o armazenamento em produção."
-    )
-)
-
 private fun profileInitials(name: String): String =
     name.split(" ").mapNotNull { it.firstOrNull()?.uppercaseChar() }.take(2).joinToString("").ifEmpty { "U" }
 
@@ -689,39 +643,8 @@ fun AccountScreen(viewModel: AppViewModel) {
         }
 
         item {
-            FinancasCard(Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Segurança — modo desenvolvimento", color = TextPrimaryColor, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text(
-                        "Checklist para quando este projeto passar a produção. O aviso fica visível de propósito.",
-                        color = TextMutedColor,
-                        fontSize = 12.sp
-                    )
-                    SECURITY_FINDINGS.forEach { finding ->
-                        val color = when (finding.severity) {
-                            "Crítico" -> ErrorRed
-                            "Atenção" -> WarningYellow
-                            else -> TextMutedColor
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    finding.severity.uppercase(),
-                                    color = color,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .background(color.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                                Text(finding.title, color = TextPrimaryColor, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                            }
-                            Text(finding.detail, color = TextMutedColor, fontSize = 11.sp)
-                            Text("Para produção: ${finding.action}", color = TextPrimaryColor, fontSize = 11.sp)
-                        }
-                    }
-                }
-            }
+            Text("Proteja o dispositivo com bloqueio de ecrã. Os ficheiros de backup exportados contêm dados financeiros. Guarde-os num local privado.",
+                color = TextMutedColor, fontSize = 12.sp)
         }
 
         item {

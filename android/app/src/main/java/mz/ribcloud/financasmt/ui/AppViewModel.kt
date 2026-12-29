@@ -617,7 +617,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     UpdateRepository.openInstallPermissionSettings(app)
                 } else {
-                    UpdateRepository.installApk(app, file)
+                    UpdateRepository.installApk(app, file, info)
                 }
             } catch (e: Exception) {
                 _updateState.update {
@@ -637,7 +637,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _updateState.update { it.copy(needsInstallPermission = true) }
             UpdateRepository.openInstallPermissionSettings(app)
         } else {
-            UpdateRepository.installApk(app, file)
+            val info = _updateState.value.info ?: return
+            viewModelScope.launch {
+                try {
+                    UpdateRepository.installApk(app, file, info)
+                } catch (e: Exception) {
+                    _updateState.update { it.copy(error = e.message ?: "Atualização inválida.") }
+                }
+            }
         }
     }
 

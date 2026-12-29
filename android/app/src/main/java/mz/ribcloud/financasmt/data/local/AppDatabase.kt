@@ -11,9 +11,9 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Entity(tableName = "ops")
+@Entity(tableName = "ops", primaryKeys = ["uid", "opId"])
 data class OpEntity(
-    @PrimaryKey val opId: String,
+    val opId: String,
     val uid: String,
     val opJson: String,
     val synced: Boolean
@@ -46,12 +46,30 @@ interface MetaDao {
     suspend fun put(entity: MetaEntity)
 }
 
-@Database(entities = [OpEntity::class, MetaEntity::class], version = 2, exportSchema = false)
+@Database(entities = [OpEntity::class, MetaEntity::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun opDao(): OpDao
     abstract fun metaDao(): MetaDao
 
     companion object {
+        // Migrate inside Room's transaction. A key or storage failure rolls back all rows.
+        private val encryptOps = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE ops_secure (opId TEXT NOT NULL, uid TEXT NOT NULL, opJson TEXT NOT NULL, synced INTEGER NOT NULL, PRIMARY KEY(uid, opId))")
+                db.query("SELECT uid, opId, opJson, synced FROM ops").use { rows ->
+                    while (rows.moveToNext()) {
+                        val scope = rows.getString(0)
+                        val id = rows.getString(1)
+                        val encrypted = LocalCipher.encrypt(scope, id, rows.getString(2))
+                        db.execSQL("INSERT INTO ops_secure (uid, opId, opJson, synced) VALUES (?, ?, ?, ?)",
+                            arrayOf(scope, id, encrypted, rows.getInt(3)))
+                    }
+                }
+                db.execSQL("DROP TABLE ops")
+                db.execSQL("ALTER TABLE ops_secure RENAME TO ops")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -60,7 +78,7 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java,
                 "financas-mt.db"
-            ).fallbackToDestructiveMigration().build().also { instance = it }
+            ).addMigrations(encryptOps).build().also { instance = it }
         }
     }
 }

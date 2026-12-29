@@ -52,13 +52,21 @@ jobs:
 
       - name: Resolve version
         id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version_name }}
+          INPUT_CODE: ${{ inputs.version_code }}
         run: |
+          set -euo pipefail
+          pattern='^(0|[1-9][0-9]{0,4})[.](0|[1-9][0-9]?)[.](0|[1-9][0-9]?)$'
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VERSION_NAME="${{ inputs.version_name }}"
-            VERSION_CODE="${{ inputs.version_code }}"
+            VERSION_NAME="$INPUT_VERSION"
+            [[ "$VERSION_NAME" =~ $pattern ]]
+            VERSION_CODE="$INPUT_CODE"
+            [[ "$VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]]
             TAG="android-v${VERSION_NAME}"
           else
             VERSION_NAME="${GITHUB_REF_NAME#android-v}"
+            [[ "$VERSION_NAME" =~ $pattern ]]
             IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION_NAME"
             VERSION_CODE=$(( ${MAJOR:-0} * 10000 + ${MINOR:-0} * 100 + ${PATCH:-0} ))
             TAG="${GITHUB_REF_NAME}"
@@ -72,8 +80,9 @@ jobs:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KEYSTORE_B64" ]; then echo "ANDROID_KEYSTORE_BASE64 em falta"; exit 1; fi
+          umask 077
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          ls -la "$RUNNER_TEMP/release.jks"
+          test -s "$RUNNER_TEMP/release.jks"
 
       - name: Unit tests (projeção de ops)
         run: gradle -p android testDebugUnitTest --no-daemon
@@ -89,6 +98,10 @@ jobs:
             -PversionCode=${{ steps.version.outputs.version_code }} \
             -PversionName=${{ steps.version.outputs.version_name }} \
             assembleRelease --no-daemon
+
+      - name: Remove signing file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Verify signature and prepare artifacts
         env:

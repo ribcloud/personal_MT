@@ -25,6 +25,7 @@ import mz.ribcloud.financasmt.data.family.isMemberOpType
 import mz.ribcloud.financasmt.data.local.AppDatabase
 import mz.ribcloud.financasmt.data.local.MetaEntity
 import mz.ribcloud.financasmt.data.local.OpEntity
+import mz.ribcloud.financasmt.data.local.LocalCipher
 import mz.ribcloud.financasmt.data.ops.DataOp
 import mz.ribcloud.financasmt.data.ops.OPS_SCHEMA_VERSION
 import mz.ribcloud.financasmt.data.ops.ProjectionState
@@ -213,7 +214,7 @@ object SyncManager {
             val dropIds = ArrayList<String>()
             val map = LinkedHashMap<String, OpEntry>()
             for (row in stored) {
-                val op = DataOp.fromJsonString(row.opJson) ?: continue
+                val op = DataOp.fromJsonString(LocalCipher.decrypt(row)) ?: continue
                 if (!isOpAllowed(s, op)) {
                     dropIds.add(op.opId)
                     continue
@@ -423,7 +424,7 @@ object SyncManager {
                 }
                 for (id in pruned) db.opDao().delete(scopeName, id)
                 if (sameSession(session, s) && isOpAllowed(s, op)) {
-                    db.opDao().upsert(OpEntity(op.opId, scopeName, op.toJsonString(), true))
+                    db.opDao().upsert(OpEntity(op.opId, scopeName, LocalCipher.encrypt(scopeName, op.opId, op.toJsonString()), true))
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "persist remote op: ${e.message}")
@@ -513,7 +514,7 @@ object SyncManager {
         )
         synchronized(ops) { ops[op.opId] = OpEntry(op, false) }
         try {
-            db.opDao().upsert(OpEntity(op.opId, scopeName, op.toJsonString(), false))
+            db.opDao().upsert(OpEntity(op.opId, scopeName, LocalCipher.encrypt(scopeName, op.opId, op.toJsonString()), false))
         } catch (e: Exception) {
             Log.w(TAG, "persist local op: ${e.message}")
         }
@@ -566,7 +567,7 @@ object SyncManager {
                     }
                     synchronized(ops) { ops[op.opId]?.synced = true }
                     try {
-                        db.opDao().upsert(OpEntity(op.opId, scopeKey, op.toJsonString(), true))
+                        db.opDao().upsert(OpEntity(op.opId, scopeFor(s), LocalCipher.encrypt(scopeFor(s), op.opId, op.toJsonString()), true))
                     } catch (_: Exception) {
                     }
                     emitStatus()

@@ -31,6 +31,34 @@ data class UpdateInfo(
 )
 
 object UpdateRepository {
+    private const val MAX_BYTES = 128L * 1024 * 1024
+    private val hashFormat = Regex("[A-Fa-f0-9]{64}")
+    private val releaseUrl = Regex("""https://github[.]com/ribcloud/personal_MT/releases/download/android-v([0-9]+[.][0-9]+[.][0-9]+)/financas-mt-\1[.]apk""")
+
+    internal fun validRelease(url: String, hash: String) =
+        releaseUrl.matches(url) && hashFormat.matches(hash)
+
+    @Suppress("DEPRECATION")
+    internal fun verifyPackage(context: Context, file: File, info: UpdateInfo) {
+        require(file.canonicalFile.parentFile == File(context.cacheDir, "updates").canonicalFile)
+        require(file.length() in 1..MAX_BYTES && validRelease(info.apkUrl, info.sha256))
+        require(verifySha256(file, info.sha256)) { "O APK não corresponde ao resumo esperado." }
+        val pm = context.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= 28) android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+                    else android.content.pm.PackageManager.GET_SIGNATURES
+        val apk = requireNotNull(pm.getPackageArchiveInfo(file.absolutePath, flags))
+        val installed = pm.getPackageInfo(context.packageName, flags)
+        fun signers(pkg: android.content.pm.PackageInfo) =
+            if (Build.VERSION.SDK_INT >= 28) pkg.signingInfo?.apkContentsSigners?.toSet()
+            else pkg.signatures?.toSet()
+        val trusted = signers(installed)
+        val version = if (Build.VERSION.SDK_INT >= 28) apk.longVersionCode else apk.versionCode.toLong()
+        require(apk.packageName == context.packageName && version == info.versionCode.toLong() &&
+            isNewer(info) && !trusted.isNullOrEmpty() && signers(apk) == trusted) {
+            "Pacote, versão ou assinatura inválidos."
+        }
+    }
+
     const val CHANNEL_ID = "updates"
     const val NOTIFICATION_ID = 9001
 
@@ -44,11 +72,21 @@ object UpdateRepository {
                 instanceFollowRedirects = true
             }
             if (connection.responseCode !in 200..299) return@withContext null
-            val text = connection.inputStream.bufferedReader().use { it.readText() }
+            val text = connection.inputStream.bufferedReader().use { reader ->
+                val buffer = CharArray(65537)
+                var size = 0
+                while (size < buffer.size) {
+                    val count = reader.read(buffer, size, buffer.size - size)
+                    if (count < 0) break
+                    size += count
+                }
+                require(size < buffer.size)
+                String(buffer, 0, size)
+            }
             val json = JSONObject(text)
             val versionCode = json.optInt("versionCode", 0)
             val apkUrl = json.optString("apkUrl", "")
-            if (versionCode <= 0 || apkUrl.isBlank()) return@withContext null
+            if (versionCode <= 0 || !validRelease(apkUrl, json.optString("sha256", ""))) return@withContext null
             UpdateInfo(
                 versionCode = versionCode,
                 versionName = json.optString("versionName", versionCode.toString()),
@@ -72,6 +110,7 @@ object UpdateRepository {
         info: UpdateInfo,
         onProgress: (Int) -> Unit = {}
     ): File = withContext(Dispatchers.IO) {
+        require(isNewer(info) && validRelease(info.apkUrl, info.sha256))
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val target = File(dir, "financas-mt-${info.versionCode}.apk")
         if (target.exists() && verifySha256(target, info.sha256)) return@withContext target
@@ -98,6 +137,7 @@ object UpdateRepository {
                         if (read <= 0) break
                         output.write(buffer, 0, read)
                         written += read
+                        require(written <= MAX_BYTES) { "APK demasiado grande." }
                         if (total != null) {
                             val percent = ((written * 100) / total).toInt()
                             if (percent != lastPercent) {
@@ -125,7 +165,7 @@ object UpdateRepository {
     }
 
     fun verifySha256(file: File, expected: String): Boolean {
-        if (expected.isBlank()) return true
+        if (!hashFormat.matches(expected)) return false
         return try {
             val digest = MessageDigest.getInstance("SHA-256")
             file.inputStream().use { input ->
@@ -161,7 +201,8 @@ object UpdateRepository {
         }
     }
 
-    fun installApk(context: Context, file: File) {
+    suspend fun installApk(context: Context, file: File, info: UpdateInfo) {
+        withContext(Dispatchers.IO) { verifyPackage(context, file, info) }
         val uri = FileProvider.getUriForFile(context, "${BuildConfig.APPLICATION_ID}.fileprovider", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")

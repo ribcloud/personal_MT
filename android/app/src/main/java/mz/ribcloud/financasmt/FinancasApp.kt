@@ -12,6 +12,14 @@ import mz.ribcloud.financasmt.update.UpdateCheckWorker
 import mz.ribcloud.financasmt.update.UpdateRepository
 import java.util.concurrent.TimeUnit
 
+internal fun configureAppCheck(app: FirebaseApp) {
+    if (BuildConfig.ENABLE_APP_CHECK) {
+        com.google.firebase.appcheck.FirebaseAppCheck.getInstance(app).installAppCheckProviderFactory(
+            com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory.getInstance()
+        )
+    }
+}
+
 class FinancasApp : Application() {
     override fun onCreate() {
         super.onCreate()
@@ -26,11 +34,13 @@ class FinancasApp : Application() {
                 .build()
             FirebaseApp.initializeApp(this, options)
         }
+        configureAppCheck(FirebaseApp.getInstance())
         try {
             FirebaseDatabase.getInstance().setPersistenceEnabled(true)
         } catch (_: Exception) {
         }
         SyncManager.init(this)
+        if (BuildConfig.BUILD_TYPE == "staging") return
         UpdateRepository.ensureNotificationChannel(this)
         try {
             val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(12, TimeUnit.HOURS).build()

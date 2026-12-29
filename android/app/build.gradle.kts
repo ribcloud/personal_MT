@@ -18,6 +18,7 @@ android {
     defaultConfig {
         applicationId = "mz.ribcloud.financasmt"
         minSdk = 26
+        buildConfigField("boolean", "ENABLE_APP_CHECK", (project.findProperty("enableAppCheck") == "true").toString())
         targetSdk = 35
         versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
         versionName = (project.findProperty("versionName") as String?) ?: "1.0.0"
@@ -56,6 +57,7 @@ android {
         if (stagingFile.isFile) {
             create("staging") {
                 initWith(getByName("debug"))
+                isDebuggable = false
                 applicationIdSuffix = ".staging"
                 versionNameSuffix = "-staging"
                 matchingFallbacks += "debug"
@@ -128,6 +130,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-appcheck-playintegrity")
     implementation("com.google.firebase:firebase-auth-ktx")
     implementation("com.google.firebase:firebase-database-ktx")
 
