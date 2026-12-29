@@ -1,3 +1,4 @@
+import { PasswordField } from '../components/PasswordField';
 import { useEffect, useState } from 'react';
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, inMemoryPersistence, signInWithEmailAndPassword, signOut, sendEmailVerification, sendPasswordResetEmail } from 'firebase/auth';
@@ -114,7 +115,7 @@ export default function SuperAdmin() {
       <p className="text-xs font-bold tracking-widest text-[#923620]">FINANÇAS MT</p>
       <h1 className="text-3xl font-bold">Administração</h1>
       <label className="block">E-mail<input className={field} type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required /></label>
-      <label className="block">Palavra-passe<input className={field} type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required /></label>
+      <div><label htmlFor="operator-password">Palavra-passe</label><PasswordField id="operator-password" className={field} autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required /></div>
       {message}
       <button disabled={busy} className="w-full rounded-xl bg-[#923620] p-3 font-bold text-white">Entrar no painel</button>
       <button className="text-sm underline" disabled={busy || !email.trim()} type="button" onClick={()=>void login(true)}>Definir ou recuperar palavra-passe</button>

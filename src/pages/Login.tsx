@@ -1,3 +1,4 @@
+import { PasswordField } from '../components/PasswordField';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import React, { useState } from 'react';
@@ -172,9 +173,9 @@ export default function Login() {
                 <label className="text-sm font-medium text-text-secondary" htmlFor="password">
                   Palavra-passe
                 </label>
-                <input
+                <PasswordField
+                  key={mode}
                   id="password"
-                  type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
@@ -190,9 +191,8 @@ export default function Login() {
                   <label className="text-sm font-medium text-text-secondary" htmlFor="confirm-password">
                     Confirmar palavra-passe
                   </label>
-                  <input
+                  <PasswordField
                     id="confirm-password"
-                    type="password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"

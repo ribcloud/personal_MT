@@ -1,3 +1,4 @@
+import { PasswordField } from '../components/PasswordField';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { RecoveryEmail } from '../components/RecoveryEmail';
 import { signOut } from 'firebase/auth';
@@ -902,9 +903,8 @@ export default function Account() {
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-secondary" htmlFor="new-password">Palavra-passe inicial</label>
-                <input
+                <PasswordField
                   id="new-password"
-                  type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
@@ -916,9 +916,8 @@ export default function Account() {
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-secondary" htmlFor="new-confirm">Confirmar palavra-passe</label>
-                <input
+                <PasswordField
                   id="new-confirm"
-                  type="password"
                   value={newConfirm}
                   onChange={(e) => setNewConfirm(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
@@ -995,9 +994,8 @@ export default function Account() {
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-secondary" htmlFor="reissue-password">Nova palavra-passe</label>
-                <input
+                <PasswordField
                   id="reissue-password"
-                  type="password"
                   value={reissuePassword}
                   onChange={(e) => setReissuePassword(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
@@ -1009,9 +1007,8 @@ export default function Account() {
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-secondary" htmlFor="reissue-confirm">Confirmar palavra-passe</label>
-                <input
+                <PasswordField
                   id="reissue-confirm"
-                  type="password"
                   value={reissueConfirm}
                   onChange={(e) => setReissueConfirm(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
@@ -1098,9 +1095,8 @@ export default function Account() {
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-secondary" htmlFor="admin-current-password">Palavra-passe atual</label>
-                <input
+                <PasswordField
                   id="admin-current-password"
-                  type="password"
                   value={adminCurrentPassword}
                   onChange={(e) => setAdminCurrentPassword(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
@@ -1110,9 +1106,8 @@ export default function Account() {
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-secondary" htmlFor="admin-new-password">Nova palavra-passe</label>
-                <input
+                <PasswordField
                   id="admin-new-password"
-                  type="password"
                   value={adminNewPassword}
                   onChange={(e) => setAdminNewPassword(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
@@ -1123,9 +1118,8 @@ export default function Account() {
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-secondary" htmlFor="admin-confirm-password">Confirmar nova palavra-passe</label>
-                <input
+                <PasswordField
                   id="admin-confirm-password"
-                  type="password"
                   value={adminConfirmPassword}
                   onChange={(e) => setAdminConfirmPassword(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
