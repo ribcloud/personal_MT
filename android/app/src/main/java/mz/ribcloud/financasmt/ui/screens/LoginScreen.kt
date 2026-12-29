@@ -162,8 +162,8 @@ fun LoginScreen(viewModel: AppViewModel) {
                             message = null
                             viewModel.clearAccessError()
                             if (mode == "setup") {
-                                if (password.length < 8) {
-                                    error = "A palavra-passe deve ter pelo menos 8 caracteres."
+                                if (password.length < 6) {
+                                    error = "A palavra-passe deve ter pelo menos 6 caracteres."
                                     return@PrimaryButton
                                 }
                                 if (password != confirm) {

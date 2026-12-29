@@ -14,7 +14,7 @@
     "start": "node dist-server/server.cjs",
     "clean": "rm -rf dist dist-server server.js",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/data-utils.test.ts tests/ops.test.ts tests/family-utils.test.ts tests/local-store.test.ts tests/budget-utils.test.ts tests/recurring-schedule.test.ts",
+    "test": "node --import tsx --test tests/data-utils.test.ts tests/ops.test.ts tests/family-utils.test.ts tests/local-store.test.ts tests/budget-utils.test.ts tests/recurring-schedule.test.ts tests/recovery.test.mjs",
     "lint": "tsc --noEmit"
   },
   "dependencies": {

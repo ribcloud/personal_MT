@@ -24,8 +24,35 @@ export default function SuperAdmin() {
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
+  const [recovery,setRecovery] = useState<{name:string; link:string} | null>(null);
+  useEffect(() => {
+    if (!recovery) return;
+    const timer = window.setTimeout(()=>setRecovery(null), 120000);
+    return ()=>window.clearTimeout(timer);
+  }, [recovery]);
+
+  async function recover(key:string, name:string) {
+    const user = auth.currentUser;
+    if (!user || !confirm('Confirmou a identidade de @'+name+' por um canal de confiança? Quem receber o link poderá mudar a senha e entrar na conta.')) return;
+    setRecovery(null); setBusy(true); setNotice('');
+    try {
+      const response = await fetch('/api/recovery', {
+        method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+await user.getIdToken()},
+        body:JSON.stringify({uid:key})
+      });
+      if (response.status===403) {
+        setNotice('Confirme se a conta está ativa. Aguarde um minuto entre pedidos e volte a entrar se iniciou sessão há mais de cinco minutos.');
+        return;
+      }
+      if (!response.ok) throw Error();
+      const {link} = await response.json();
+      if (auth.currentUser===user && link) setRecovery({name,link});
+    } catch { setNotice('Não foi possível gerar o link. Tente novamente mais tarde.'); }
+    finally { setBusy(false); }
+  }
+
   function exit(message = '') {
-    setUid(''); setEntries({}); setNames({}); setHolds({}); setQuery('');
+    setRecovery(null); setUid(''); setEntries({}); setNames({}); setHolds({}); setQuery('');
     setLoaded(false); setNotice(message); void signOut(auth);
   }
   useEffect(() => {
@@ -98,6 +125,18 @@ export default function SuperAdmin() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{[['Famílias',ids.length],['Contas',users.length],['Famílias suspensas',ids.filter(id=>holds.families?.[id]).length],['Contas suspensas',users.filter(([id])=>holds.accounts?.[id]).length]].map(([label,total])=><div className="rounded-2xl border border-stone-200 bg-white p-4" key={label}><p className="text-sm text-stone-600">{label}</p><strong className="text-3xl">{total}</strong></div>)}</div>
       <input className={field} placeholder="Pesquisar família ou utilizador" aria-label="Pesquisar" value={query} onChange={e=>setQuery(e.target.value)}/>
       {message}
+      {recovery && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+        <section role="dialog" aria-modal="true" aria-label="Repor senha" className="max-w-md w-full rounded-2xl bg-white p-5 space-y-4">
+          <h2 className="font-bold">Repor senha de @{recovery.name}</h2>
+          <p>Envie este link de uso único em privado ao titular. Qualquer pessoa com o link pode escolher uma nova senha.</p>
+          <input readOnly aria-label="Link de recuperação" className={field} value={recovery.link} onFocus={e=>e.target.select()}/>
+          <div className="flex justify-between"><button className="font-bold" onClick={async e=>{
+            const button=e.currentTarget;
+            try { await navigator.clipboard.writeText(recovery.link); button.textContent='Copiado'; }
+            catch { button.textContent='Selecione e copie o texto acima'; }
+          }}>Copiar link</button><button onClick={()=>setRecovery(null)}>Fechar</button></div>
+        </section>
+      </div>}
       {ids.length===0 && <p>{loaded ? 'Ainda não há famílias.' : 'A carregar…'}</p>}
       {ids.map(id=>{
         const group=users.filter(([,u])=>u.familyId===id);
@@ -105,7 +144,7 @@ export default function SuperAdmin() {
         if (![name,...group.map(([,u])=>u.username)].join(' ').toLowerCase().includes(query.trim().toLowerCase())) return null;
         return <section key={id} className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
           <header className="flex items-center justify-between gap-3 bg-stone-100 p-4"><div className="min-w-0"><h2 className="font-bold text-xl break-all">{name}</h2><p className="text-xs break-all">{holds.families?.[id] ? 'Suspensa' : 'Ativa'} · {id}</p></div>{action('families',id,name)}</header>
-          {group.map(([key,u])=><div key={key} className="flex justify-between items-center gap-3 border-t border-stone-100 p-4"><div className="min-w-0"><strong className="break-all">@{u.username}</strong><p className="text-sm text-stone-600">{u.role==='admin'?'Administrador':'Membro'} · {holds.accounts?.[key]?'Conta suspensa':!u.active?'Perfil inativo':holds.families?.[id]?'Família suspensa':'Ativo'}</p></div>{action('accounts',key,'@'+u.username)}</div>)}
+          {group.map(([key,u])=><div key={key} className="flex justify-between items-center gap-3 border-t border-stone-100 p-4"><div className="min-w-0"><strong className="break-all">@{u.username}</strong><p className="text-sm text-stone-600">{u.role==='admin'?'Administrador':'Membro'} · {holds.accounts?.[key]?'Conta suspensa':!u.active?'Perfil inativo':holds.families?.[id]?'Família suspensa':'Ativo'}</p></div><div className="flex flex-wrap justify-end gap-2"><button className="text-sm font-semibold text-[#913622] disabled:opacity-50" disabled={busy || !loaded || !u.active || !!holds.accounts?.[key] || !!holds.families?.[id]} onClick={()=>void recover(key,u.username)}>Repor senha</button>{action('accounts',key,'@'+u.username)}</div></div>)}
         </section>;
       })}
     </div>

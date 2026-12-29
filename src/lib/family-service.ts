@@ -46,7 +46,7 @@ export function translateFamilyError(
     case 'auth/email-already-in-use':
       return new Error('Este nome de utilizador já está em uso. Escolha outro.');
     case 'auth/weak-password':
-      return new Error('A palavra-passe deve ter pelo menos 8 caracteres.');
+      return new Error('A palavra-passe deve ter pelo menos 6 caracteres.');
     case 'auth/invalid-email':
     case 'auth/user-not-found':
     case 'auth/wrong-password':

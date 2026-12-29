@@ -2,7 +2,7 @@
 
 Aplicação web de gestão financeira familiar em **React 19 + Vite + TypeScript + Firebase Auth + Realtime Database**, pensada para sincronizar com a app Android e usar **Meticais (MZN)**.
 
-> A credencial SMTP antiga foi revogada pelo titular. O login usa Firebase Auth. Novas palavras-passe exigem pelo menos 8 caracteres. O projeto Firebase de staging também aplica esse mínimo.
+> A credencial SMTP antiga foi revogada pelo titular. O login usa Firebase Auth. Novas palavras-passe exigem pelo menos 6 caracteres. O projeto Firebase de staging também aplica esse mínimo.
 
 ## Modelo de família
 

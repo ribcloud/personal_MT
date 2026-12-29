@@ -74,6 +74,15 @@
           ".read": "auth != null && auth.uid === $uid"
         }
       },
+      "resetRequests": {
+        "$id": {
+          ".write": "auth != null && auth.token.email_verified === true && auth.token.email != null && auth.token.auth_time * 1000 >= now - 300000 && root.child('platform/operators').child(auth.uid).val() === auth.token.email && auth.uid !== $id && !root.child('platform/operators').child($id).exists() && root.child('userIndex').child($id).child('active').val() === true && !root.child('platform/holds/accounts').child($id).exists() && !root.child('platform/holds/families').child(root.child('userIndex').child($id).child('familyId').val()).exists() && newData.exists() && (!data.exists() || data.child('at').val() <= now - 60000)",
+          ".validate": "newData.child('by').val() === auth.uid && newData.child('at').val() === now",
+          "at": { ".validate": true },
+          "by": { ".validate": true },
+          "$other": { ".validate": false }
+        }
+      },
       "holds": {
         ".read": "auth != null && auth.token.email_verified === true && auth.token.email != null && root.child('platform/operators').child(auth.uid).val() === auth.token.email",
         "accounts": {

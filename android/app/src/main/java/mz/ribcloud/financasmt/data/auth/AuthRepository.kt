@@ -25,7 +25,7 @@ fun familyErrorMessage(error: Throwable?, fallback: String = "Não foi possível
     val message = error.message.orEmpty()
     return when {
         code == "ERROR_EMAIL_ALREADY_IN_USE" -> "Este nome de utilizador já está em uso. Escolha outro."
-        code == "ERROR_WEAK_PASSWORD" -> "A palavra-passe deve ter pelo menos 8 caracteres."
+        code == "ERROR_WEAK_PASSWORD" -> "A palavra-passe deve ter pelo menos 6 caracteres."
         code == "ERROR_REQUIRES_RECENT_LOGIN" -> "Por segurança, termine sessão e volte a iniciar sessão antes de alterar as credenciais."
         code in setOf(
             "ERROR_INVALID_EMAIL", "ERROR_USER_NOT_FOUND", "ERROR_WRONG_PASSWORD",

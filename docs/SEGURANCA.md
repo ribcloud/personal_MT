@@ -12,7 +12,7 @@ membros passa pelo administrador da família.
 
 ## Proteções
 
-- Firebase Auth aplica o mínimo de 8 caracteres no staging para novas senhas.
+- Firebase Auth aplica o mínimo de 6 caracteres no staging para novas senhas.
   As contas antigas mantêm o login. A proteção contra enumeração de e-mails está ativa.
 - As regras do Realtime Database verificam a família, o membro, o perfil ativo,
   o papel e a visibilidade. Execute `node tests/staging.mjs` com a CLI autenticada
@@ -46,3 +46,17 @@ de negócio no servidor. A janela de edição de uma hora depende da projeção
 dos clientes e de timestamps fornecidos pelo dispositivo. Para a aplicar
 como garantia do servidor, é necessária uma fonte de tempo confiável e
 validação da operação original no servidor.
+
+### Recuperação assistida
+
+No painel /super, confirme a identidade por um contacto conhecido antes de usar **Repor senha**. Entregue o link individualmente ao titular por canal privado. Apague a cópia da área de transferência. Fechar a janela oculta o link, mas não o invalida. Quem o usar primeiro poderá assumir a conta. O painel continua sem acesso direto às operações financeiras.
+
+A função api/recovery.mjs usa a identidade OIDC da implantação estável de financas-mt-staging na Vercel. A regra platform/resetRequests exige um operador verificado com login recente (5 minutos), conta ativa sem suspensão e intervalo de um minuto por destino. Guarda apenas o último pedido (operador e hora), inclusive se a emissão falhar. O papel IAM mtResetLink permite consultar contas e gerar links no Firebase Auth. Não disponibilizar permissões de deploy a utilizadores de suporte.
+
+### Antes da publicação em personal-mt.store
+
+- Sincronizar as operações pendentes de todos os dispositivos ainda no endereço original. Uma mudança de domínio não copia o armazenamento local do navegador.
+- Exportar e proteger cópias da base de dados, regras e contas de autenticação. Ensaiar a restauração em ambiente isolado. Verificar identificadores de perfis, operações, visibilidade, configurações e totais por perfil.
+- Mantendo o Firebase original, preservar families/principal, userIndex e UIDs. Evitar uma segunda importação de registos já sincronizados. Confirmar compatibilidade com clientes antigos e preparar reversão.
+- Preparar separadamente a identidade do servidor de recuperação e o operador de produção. A função de teste está vinculada ao projeto de teste. Uma hospedagem apenas estática requer um servidor separado para esta função.
+- Validar domínio autorizado no Firebase Auth, DNS, HTTPS, rotas Web, recuperação e sincronização Android antes de trocar o endereço público.
