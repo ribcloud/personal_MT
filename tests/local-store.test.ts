@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createLocalStore } from '../src/lib/local-store';
@@ -30,7 +31,7 @@ function makeOp(opId: string, lamport: number): DataOp {
   };
 }
 
-test('local store persists ops, metadata and sync flags (localStorage fallback)', async () => {
+test('local store persists ops, metadata and sync flags (IndexedDB)', async () => {
   const original = (globalThis as { localStorage?: Storage }).localStorage;
   (globalThis as { localStorage?: Storage }).localStorage = fakeLocalStorage();
 
@@ -79,4 +80,30 @@ test('local store persists ops, metadata and sync flags (localStorage fallback)'
       (globalThis as { localStorage?: Storage }).localStorage = original;
     }
   }
+});
+
+test('encrypted records survive reopening and reject modified ciphertext', async () => {
+  const store = await createLocalStore();
+  await store.putOp('family::profile', makeOp('one', 1), false);
+  const reopened = await createLocalStore();
+  assert.equal((await reopened.getAllOps('family::profile'))[0].op.opId, 'one');
+  const req = indexedDB.open('financas-mt-local');
+  await new Promise<void>((resolve, reject) => {
+    req.onsuccess = () => {
+      const tx = req.result.transaction('ops', 'readwrite');
+      const ops = tx.objectStore('ops');
+      const read = ops.get('family::profile::one');
+      read.onsuccess = () => {
+        const row = read.result;
+        assert.equal(row.op, undefined);
+        new Uint8Array(row.encrypted)[0] ^= 1;
+        ops.put(row);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    };
+    req.onerror = () => reject(req.error);
+  });
+  await assert.rejects(reopened.getAllOps('family::profile'));
+  req.result.close();
 });

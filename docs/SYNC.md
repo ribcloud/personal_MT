@@ -118,11 +118,9 @@ B (lamport 2, deviceId maior): E.amount = 200
 
 ## 4. Persistência local e listeners
 
-- **Web:** IndexedDB `financas-mt-local` (stores `ops`/`meta`, fallback
-  `localStorage`), com scope durável `${familyId}::${profileId}`. Cada op tem
-  `{ op, synced }`; o outbox são as ops com `synced = false`.
-- **Android (a portar após aprovação web):** Room com tabelas equivalentes e
-  scope por família/perfil + projeção em StateFlow.
+- A Web usa IndexedDB com os armazéns `ops`, `meta` e `keys`. O conteúdo das operações é cifrado com AES-GCM. Na abertura, os registos antigos são migrados e as novas gravações exigem HTTPS ou localhost com Web Crypto.
+- O Android usa Room v3 e Android Keystore. A migração de v2 preserva as operações pendentes. A chave primária combina o âmbito da sessão com o identificador da operação.
+- As duas aplicações separam os dados por `familyId::profileId`. Operações com `synced = false` aguardam envio.
 
 Fluxo:
 1. Sessão resolvida (`userIndex`, perfil ativo, `profiles`, `meta`,

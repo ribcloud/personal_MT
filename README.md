@@ -2,7 +2,7 @@
 
 Aplicação web de gestão financeira familiar em **React 19 + Vite + TypeScript + Firebase Auth + Realtime Database**, pensada para sincronizar com a app Android e usar **Meticais (MZN)**.
 
-> **Aviso de segurança importante:** a versão original deste projeto (o ZIP `finanças-mt.zip`) continha uma palavra-passe de aplicação SMTP do Gmail em texto simples no `server.ts`. Essa credencial deve ser **revogada imediatamente** na conta Google. O código atual já não contém SMTP nem OTP: a autenticação e os e-mails de recuperação são geridos pelo Firebase Auth.
+> A credencial SMTP antiga foi revogada pelo titular. O login usa Firebase Auth. Novas palavras-passe exigem pelo menos 15 caracteres. O projeto Firebase de staging também aplica esse mínimo.
 
 ## Modelo de família
 
@@ -26,7 +26,7 @@ Os dados ficam em `families/{familyId}/{meta,members,profiles,visibility,configO
 - Dívidas com pagamentos parciais, objetivos de poupança, orçamentos por categoria e transações recorrentes com lançamento manual.
 - Sincronização offline-first via log de operações append-only em `families/{familyId}/{configOps,ops/{actorProfileId}}/{opId}` (ver `docs/SYNC.md`): escrita local imediata em IndexedDB com scope por família/perfil, fila de envio, listeners filtrados pela visibilidade e merge determinístico entre dispositivos.
 - Indicador de estado `Offline / A sincronizar / Sincronizado` e PWA com service worker para abrir sem rede.
-- Painel flutuante de avisos de segurança (modo desenvolvimento) com checklist do que falta endurecer antes de produção (`src/lib/security-audit.ts`).
+- O painel técnico de segurança só aparece no servidor de desenvolvimento. As versões distribuídas incluem as proteções descritas em [Segurança](docs/SEGURANCA.md).
 - Exportação de relatório em CSV.
 - Backup JSON: exportação dos dados visíveis para qualquer membro; importação e reset apenas para o administrador.
 - Página **Conta e Família**: gestão de perfis/credenciais/visibilidade (admin) e resumo do próprio acesso (membros).

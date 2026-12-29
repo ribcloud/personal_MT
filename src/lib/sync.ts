@@ -611,10 +611,8 @@ export async function appendOp(
   const existing = rt.ops.get(op.opId);
   if (existing) return existing.op;
 
+  await rt.store.putOp(rt.scopeKey, op, false);
   rt.ops.set(op.opId, { op, synced: false });
-  await rt.store.putOp(rt.scopeKey, op, false).catch((err) => {
-    console.warn('Falha ao persistir a operação local:', err);
-  });
   recompute(rt);
   void flush(rt);
   return op;

@@ -1,7 +1,4 @@
-// Development-mode security checklist. The project is intentionally in
-// "personal / open" mode: the notice stays visible in the corner so nothing
-// insecure is forgotten when the app is hardened for real production use.
-
+// Development reminders only. Server-side controls are verified separately.
 export type SecuritySeverity = 'high' | 'medium' | 'low' | 'info';
 
 export interface SecurityFinding {
@@ -12,118 +9,44 @@ export interface SecurityFinding {
   productionAction: string;
 }
 
-export const DEV_SECURITY_NOTICES = true;
-
-const SEVERITY_ORDER: Record<SecuritySeverity, number> = {
-  high: 0,
-  medium: 1,
-  low: 2,
-  info: 3,
-};
+export const DEV_SECURITY_NOTICES = import.meta.env.DEV;
 
 export function getSecurityFindings(
   context: { usingFallbackFirebaseConfig?: boolean } = {}
 ): SecurityFinding[] {
-  const usingFallback =
-    context.usingFallbackFirebaseConfig ?? !import.meta.env.VITE_FIREBASE_API_KEY;
-
-  const findings: SecurityFinding[] = [
-    {
-      id: 'smtp-legacy-secret',
+  const items: SecurityFinding[] = [];
+  if (context.usingFallbackFirebaseConfig ?? !import.meta.env.VITE_FIREBASE_API_KEY) {
+    items.push({
+      id: 'fallback',
       severity: 'high',
-      title: 'Credencial SMTP antiga exposta',
-      detail:
-        'A versão original (ribcloud/personal_MT) tinha uma palavra-passe de aplicação Gmail em texto simples no server.ts. O código atual já não usa SMTP, mas a credencial continua exposta no histórico público do GitHub.',
-      productionAction:
-        'Revogar a palavra-passe de aplicação em myaccount.google.com/apppasswords e confirmar que nenhuma chave real está em .env, no Git ou em bundles.',
-    },
-    {
-      id: 'rtdb-rules',
-      severity: 'high',
-      title: 'Regras do Realtime Database não verificadas',
-      detail:
-        'O cliente não consegue confirmar se as regras publicadas protegem families/principal (ops append-only por perfil, configOps só admin, leitura por visibilidade) e userIndex. O database.rules.json só protege depois de publicado no Console; em modo de teste os dados ficam abertos.',
-      productionAction:
-        'Publicar database.rules.json em Firebase Console > Realtime Database > Rules e testar no Rules Playground (um membro restrito não pode ler ops de perfis não autorizados nem escrever ops de outro perfil).',
-    },
-    {
-      id: 'firebase-fallback-project',
+      title: 'Configuração de produção',
+      detail: 'A aplicação está a usar a configuração Firebase predefinida.',
+      productionAction: 'Desenvolva com um projeto separado e dados fictícios.',
+    });
+  }
+  if (!import.meta.env.VITE_APP_CHECK_SITE_KEY) {
+    items.push({
+      id: 'app-check',
       severity: 'medium',
-      title: usingFallback
-        ? 'Projeto Firebase de desenvolvimento em uso'
-        : 'Projeto Firebase configurado por variáveis de ambiente',
-      detail: usingFallback
-        ? 'src/lib/firebase.ts usa o fallback embutido (projeto personalfineceapp) porque VITE_FIREBASE_* não estão definidas. É o projeto onde vive a família principal e os dados legados.'
-        : 'As variáveis VITE_FIREBASE_* apontam para um projeto próprio. Confirmar que Auth e regras desse projeto estão configurados.',
-      productionAction:
-        'Definir VITE_FIREBASE_* no alojamento se quiser separar produção, mantendo as regras e o App Check ativos.',
-    },
-    {
-      id: 'no-app-check',
-      severity: 'medium',
-      title: 'App Check não ativado',
-      detail:
-        'A API key web do Firebase é pública por design; sem App Check pode ser usada fora da app/site.',
-      productionAction:
-        'Ativar App Check (reCAPTCHA Enterprise na web, Play Integrity no Android) e restringir a API key no Google Cloud Console.',
-    },
-    {
-      id: 'legacy-pins',
-      severity: 'medium',
-      title: 'PINs legados em texto simples',
-      detail:
-        'Contas antigas podem ainda ter o nó users/{uid} com PINs em texto simples e perfis hardcoded (ex.: PIN 3121). O modelo de família ignora-os, os backups excluem-nos e as regras bloqueiam o nó legado, mas os dados podem continuar na base de dados.',
-      productionAction:
-        'Apagar o nó legado users/ na consola do Firebase e confirmar que não restam perfis/PINs em texto simples.',
-    },
-    {
-      id: 'firebase-web-key',
-      severity: 'low',
-      title: 'Configuração Firebase web no bundle',
-      detail:
-        'apiKey, authDomain e databaseURL ficam visíveis no JavaScript. Isso é normal no Firebase web; a segurança depende das regras e do App Check.',
-      productionAction:
-        'Restringir a API key por domínios autorizados e por package/SHA-1 no Android.',
-    },
-    {
-      id: 'offline-local-data',
-      severity: 'low',
-      title: 'Dados offline sem cifra',
-      detail:
-        'As operações e a projeção ficam guardadas em IndexedDB/localStorage sem cifra. Num dispositivo partilhado, qualquer pessoa com acesso ao browser pode lê-las.',
-      productionAction:
-        'Usar bloqueio do dispositivo/conta, limpar dados em dispositivos partilhados e, no Android, armazenamento cifrado.',
-    },
-    {
-      id: 'dev-mode-notice',
-      severity: 'info',
-      title: 'Avisos de segurança em modo desenvolvimento',
-      detail:
-        'Este painel existe de propósito: o projeto está em modo pessoal e as credenciais/regras podem ficar expostas. O aviso permanece visível até os pontos acima serem resolvidos.',
-      productionAction:
-        'Depois de resolver os pontos acima, definir DEV_SECURITY_NOTICES = false em src/lib/security-audit.ts.',
-    },
-  ];
-
-
-  return findings
-    .map((finding, index) => ({ finding, index }))
-    .sort(
-      (a, b) =>
-        SEVERITY_ORDER[a.finding.severity] - SEVERITY_ORDER[b.finding.severity] ||
-        a.index - b.index
-    )
-    .map(({ finding }) => finding);
+      title: 'App Check sem chave Web',
+      detail: 'Não foi configurada uma chave do reCAPTCHA Enterprise para esta compilação.',
+      productionAction: 'Verifique a atestação de cada cliente antes de exigir tokens no Firebase.',
+    });
+  }
+  items.push({
+    id: 'isolation',
+    severity: 'info',
+    title: 'Isolamento de famílias',
+    detail: 'O navegador não consegue certificar as regras instaladas no servidor.',
+    productionAction: 'Execute a suíte de staging e compare as regras com a versão a publicar.',
+  });
+  return items;
 }
 
-export function countSevereFindings(findings: SecurityFinding[]): {
-  high: number;
-  medium: number;
-  total: number;
-} {
+export function countSevereFindings(findings: SecurityFinding[]) {
   return {
-    high: findings.filter((finding) => finding.severity === 'high').length,
-    medium: findings.filter((finding) => finding.severity === 'medium').length,
+    high: findings.filter(f => f.severity === 'high').length,
+    medium: findings.filter(f => f.severity === 'medium').length,
     total: findings.length,
   };
 }

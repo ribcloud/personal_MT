@@ -134,7 +134,7 @@ export default function App() {
         <BrowserRouter>
           <AppRoutes />
         </BrowserRouter>
-        <SecurityNotice />
+        {import.meta.env.DEV && <SecurityNotice />}
       </AuthProvider>
     </ErrorBoundary>
   );

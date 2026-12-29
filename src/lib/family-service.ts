@@ -8,7 +8,8 @@ import {
   EmailAuthProvider,
   createUserWithEmailAndPassword,
   deleteUser,
-  getAuth,
+  initializeAuth,
+  inMemoryPersistence,
   reauthenticateWithCredential,
   signInWithEmailAndPassword,
   signOut,
@@ -18,7 +19,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { get, getDatabase, ref, update } from 'firebase/database';
-import { auth, db, firebaseConfig } from './firebase';
+import { auth, db, firebaseConfig, configureAppCheck } from './firebase';
 import { generateUUID } from './sync';
 import {
   normalizeUsername,
@@ -45,7 +46,7 @@ export function translateFamilyError(
     case 'auth/email-already-in-use':
       return new Error('Este nome de utilizador já está em uso. Escolha outro.');
     case 'auth/weak-password':
-      return new Error('A palavra-passe deve ter pelo menos 6 caracteres.');
+      return new Error('A palavra-passe deve ter pelo menos 15 caracteres.');
     case 'auth/invalid-email':
     case 'auth/user-not-found':
     case 'auth/wrong-password':
@@ -76,7 +77,8 @@ function createSecondaryAuth(): { app: FirebaseApp; secondaryAuth: Auth } {
     firebaseConfig,
     `provision-${Date.now()}-${Math.random().toString(36).slice(2)}`
   );
-  return { app, secondaryAuth: getAuth(app) };
+  configureAppCheck(app);
+  return { app, secondaryAuth: initializeAuth(app, { persistence: inMemoryPersistence }) };
 }
 
 async function cleanupSecondary(app: FirebaseApp, secondaryAuth: Auth): Promise<void> {
@@ -461,7 +463,7 @@ export async function updateAdminCredentials(input: AdminCredentialsInput): Prom
   const normalized = normalizeUsername(input.username);
   const email = usernameToEmail(normalized);
   const finalPassword = input.newPassword || input.currentPassword;
-  const finalPasswordError = validatePassword(finalPassword);
+  const finalPasswordError = user.email.toLowerCase() !== email ? validatePassword(finalPassword) : null;
   if (finalPasswordError) throw new Error(finalPasswordError);
   const now = Date.now();
 

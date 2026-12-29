@@ -7,16 +7,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon.svg" />
-    <script>
-      try {
-        var storedTheme = localStorage.getItem('financas-mt-theme');
-        if (storedTheme === 'dark') {
-          document.documentElement.classList.add('dark');
-        } else if (storedTheme === 'classic') {
-          document.documentElement.classList.add('classic');
-        }
-      } catch (e) {}
-    </script>
+    <script src="/theme-init.js"></script>
     <title>Finanças MT — Gestão Financeira</title>
   </head>
   <body>

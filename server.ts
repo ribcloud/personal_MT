@@ -10,7 +10,7 @@ dotenv.config({ quiet: true });
 async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
-  const HOST = process.env.HOST || "0.0.0.0";
+  const HOST = process.env.HOST || (process.env.npm_lifecycle_event === "dev" ? "127.0.0.1" : "0.0.0.0");
 
   app.disable("x-powered-by");
   app.use((_req, res, next) => {
@@ -18,6 +18,12 @@ async function startServer() {
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    if (!isDevelopment) {
+      res.setHeader("Content-Security-Policy", "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://www.recaptcha.net/recaptcha/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://www.gstatic.com; manifest-src 'self'; worker-src 'self'; frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseappcheck.googleapis.com https://firebaseinstallations.googleapis.com https://www.google.com/recaptcha/ https://www.recaptcha.net/recaptcha/ https://*.europe-west1.firebasedatabase.app wss://*.europe-west1.firebasedatabase.app; upgrade-insecure-requests");
+      res.setHeader("Strict-Transport-Security", "max-age=31536000");
+      res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+      res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    }
     next();
   });
 

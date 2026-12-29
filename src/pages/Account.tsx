@@ -253,8 +253,8 @@ export default function Account() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreateError('');
-    if (newPassword.length < 6) {
-      setCreateError('A palavra-passe deve ter pelo menos 6 caracteres.');
+    if (newPassword.length < 15) {
+      setCreateError('A palavra-passe deve ter pelo menos 15 caracteres.');
       return;
     }
     if (newPassword !== newConfirm) {
@@ -337,8 +337,8 @@ export default function Account() {
     e.preventDefault();
     if (!reissueProfile) return;
     setReissueError('');
-    if (reissuePassword.length < 6) {
-      setReissueError('A palavra-passe deve ter pelo menos 6 caracteres.');
+    if (reissuePassword.length < 15) {
+      setReissueError('A palavra-passe deve ter pelo menos 15 caracteres.');
       return;
     }
     if (reissuePassword !== reissueConfirm) {
@@ -378,8 +378,8 @@ export default function Account() {
   const handleAdminCredentials = async (e: React.FormEvent) => {
     e.preventDefault();
     setAdminCredsError('');
-    if (adminNewPassword && adminNewPassword.length < 6) {
-      setAdminCredsError('A nova palavra-passe deve ter pelo menos 6 caracteres.');
+    if (adminNewPassword && adminNewPassword.length < 15) {
+      setAdminCredsError('A nova palavra-passe deve ter pelo menos 15 caracteres.');
       return;
     }
     if (adminNewPassword !== adminConfirmPassword) {
@@ -906,9 +906,9 @@ export default function Account() {
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
-                  placeholder="Mínimo 6 caracteres"
+                  placeholder="Mínimo 15 caracteres"
                   autoComplete="new-password"
-                  minLength={6}
+                  minLength={15}
                   required
                 />
               </div>
@@ -922,7 +922,7 @@ export default function Account() {
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                   placeholder="Repita a palavra-passe"
                   autoComplete="new-password"
-                  minLength={6}
+                  minLength={15}
                   required
                 />
               </div>
@@ -999,9 +999,9 @@ export default function Account() {
                   value={reissuePassword}
                   onChange={(e) => setReissuePassword(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
-                  placeholder="Mínimo 6 caracteres"
+                  placeholder="Mínimo 15 caracteres"
                   autoComplete="new-password"
-                  minLength={6}
+                  minLength={15}
                   required
                 />
               </div>
@@ -1014,7 +1014,7 @@ export default function Account() {
                   onChange={(e) => setReissueConfirm(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                   autoComplete="new-password"
-                  minLength={6}
+                  minLength={15}
                   required
                 />
               </div>
@@ -1116,7 +1116,7 @@ export default function Account() {
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                   placeholder="Deixe vazio para manter a atual"
                   autoComplete="new-password"
-                  minLength={6}
+                  minLength={15}
                 />
               </div>
               <div className="space-y-1.5">

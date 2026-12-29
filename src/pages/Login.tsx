@@ -32,8 +32,8 @@ export default function Login() {
     clearAccessError();
 
     if (mode === 'setup') {
-      if (password.length < 6) {
-        setError('A palavra-passe deve ter pelo menos 6 caracteres.');
+      if (password.length < 15) {
+        setError('A palavra-passe deve ter pelo menos 15 caracteres.');
         return;
       }
       if (password !== confirmPassword) {
@@ -178,7 +178,7 @@ export default function Login() {
                   className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                   placeholder="••••••••"
                   autoComplete={mode === 'setup' ? 'new-password' : 'current-password'}
-                  minLength={mode === 'setup' ? 6 : undefined}
+                  minLength={mode === 'setup' ? 15 : undefined}
                   required
                 />
               </div>
@@ -196,7 +196,7 @@ export default function Login() {
                     className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                     placeholder="••••••••"
                     autoComplete="new-password"
-                    minLength={6}
+                    minLength={15}
                     required
                   />
                 </div>

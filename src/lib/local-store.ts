@@ -1,5 +1,5 @@
 // Durable local storage for ops (source of truth while offline) and metadata.
-// Uses IndexedDB when available and falls back to localStorage.
+// Financial records use a non-extractable Web Crypto key stored in IndexedDB.
 
 import type { DataOp } from './ops';
 
@@ -19,7 +19,7 @@ export interface LocalStore {
 }
 
 const DB_NAME = 'financas-mt-local';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 function rowKey(uid: string, opId: string): string {
   return `${uid}::${opId}`;
@@ -33,7 +33,9 @@ interface OpRow {
   key: string;
   uid: string;
   opId: string;
-  op: DataOp;
+  op?: DataOp; // Only present before migration.
+  iv?: ArrayBuffer;
+  encrypted?: ArrayBuffer;
   synced: boolean;
 }
 
@@ -43,34 +45,77 @@ interface MetaRow {
 }
 
 class IndexedDbStore implements LocalStore {
-  constructor(private readonly db: IDBDatabase) {}
+  constructor(private readonly db: IDBDatabase, private readonly key: CryptoKey) {}
 
-  getAllOps(uid: string): Promise<StoredOp[]> {
+  private async seal(uid: string, op: DataOp, synced: boolean): Promise<OpRow> {
+    const key = rowKey(uid, op.opId);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const encoder = new TextEncoder();
+    const encrypted = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData: encoder.encode(key) },
+      this.key, encoder.encode(JSON.stringify(op))
+    );
+    return { key, uid, opId: op.opId, synced, iv: iv.buffer, encrypted };
+  }
+
+  private async open(row: OpRow): Promise<StoredOp> {
+    if (!row.encrypted || !row.iv || row.key !== rowKey(row.uid, row.opId)) {
+      throw new Error('Registo local inválido.');
+    }
+    const bytes = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: row.iv, additionalData: new TextEncoder().encode(row.key) },
+      this.key, row.encrypted
+    );
+    const op: DataOp = JSON.parse(new TextDecoder().decode(bytes));
+    if (op.opId !== row.opId) throw new Error('Identificador local inválido.');
+    return { op, synced: row.synced === true };
+  }
+
+  async migrate(): Promise<void> {
+    const rows = await requestResult<OpRow[]>(this.db.transaction('ops').objectStore('ops').getAll());
+    for (const row of rows) {
+      if (!row.op) continue;
+      const next = await this.seal(row.uid, row.op, row.synced);
+      if (next.key !== row.key) throw new Error('Operação antiga inválida.');
+      await this.save(next, true);
+    }
+    // Remove a legacy fallback only after all its records have been committed.
+    if (typeof localStorage === 'undefined') return;
+    for (const name of Object.keys(localStorage).filter(k => k.startsWith('financas_ops_v2_'))) {
+      const uid = name.slice('financas_ops_v2_'.length);
+      const raw = localStorage.getItem(name);
+      if (!raw) continue;
+      for (const entry of Object.values(JSON.parse(raw) as Record<string, StoredOp>)) {
+        await this.save(await this.seal(uid, entry.op, entry.synced), true);
+      }
+      if (localStorage.getItem(name) === raw) localStorage.removeItem(name);
+    }
+  }
+
+  async getAllOps(uid: string): Promise<StoredOp[]> {
+    const index = this.db.transaction('ops').objectStore('ops').index('uid');
+    const rows = await requestResult<OpRow[]>(index.getAll(uid));
+    return Promise.all(rows.map(row => this.open(row)));
+  }
+
+  private save(row: OpRow, migrating = false): Promise<void> {
     return new Promise((resolve, reject) => {
-      const request = this.db
-        .transaction('ops', 'readonly')
-        .objectStore('ops')
-        .index('uid')
-        .getAll(uid);
+      const tx = this.db.transaction('ops', 'readwrite');
+      const store = tx.objectStore('ops');
+      const request = store.get(row.key);
       request.onsuccess = () => {
-        const rows = (request.result ?? []) as OpRow[];
-        resolve(
-          rows
-            .filter((row) => row && row.op && row.op.opId)
-            .map((row) => ({ op: row.op, synced: row.synced === true }))
-        );
+        const current: OpRow | undefined = request.result;
+        if (migrating && current?.encrypted) return;
+        if (current?.synced) row.synced = true;
+        store.put(row);
       };
-      request.onerror = () => reject(request.error);
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
     });
   }
 
-  putOp(uid: string, op: DataOp, synced: boolean): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const row: OpRow = { key: rowKey(uid, op.opId), uid, opId: op.opId, op, synced };
-      const request = this.db.transaction('ops', 'readwrite').objectStore('ops').put(row);
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error);
-    });
+  async putOp(uid: string, op: DataOp, synced: boolean): Promise<void> {
+    await this.save(await this.seal(uid, op, synced));
   }
 
   async markSynced(uid: string, opIds: string[]): Promise<void> {
@@ -144,106 +189,48 @@ class IndexedDbStore implements LocalStore {
   }
 }
 
-class LocalStorageStore implements LocalStore {
-  private read<T>(key: string, fallback: T): T {
-    try {
-      if (typeof localStorage === 'undefined') return fallback;
-      const raw = localStorage.getItem(key);
-      return raw ? (JSON.parse(raw) as T) : fallback;
-    } catch {
-      return fallback;
-    }
-  }
+function requestResult<T>(req: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
 
-  private write(key: string, value: unknown): void {
-    try {
-      if (typeof localStorage === 'undefined') return;
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch (err) {
-      console.warn('Armazenamento local indisponível:', err);
-    }
-  }
-
-  private opsKey(uid: string): string {
-    return `financas_ops_v2_${uid}`;
-  }
-
-  private metaKey(uid: string): string {
-    return `financas_meta_v2_${uid}`;
-  }
-
-  async getAllOps(uid: string): Promise<StoredOp[]> {
-    const map = this.read<Record<string, StoredOp>>(this.opsKey(uid), {});
-    return Object.values(map)
-      .filter((entry) => entry && entry.op && entry.op.opId)
-      .map((entry) => ({ op: entry.op, synced: entry.synced === true }));
-  }
-
-  async putOp(uid: string, op: DataOp, synced: boolean): Promise<void> {
-    const map = this.read<Record<string, StoredOp>>(this.opsKey(uid), {});
-    map[op.opId] = { op, synced };
-    this.write(this.opsKey(uid), map);
-  }
-
-  async markSynced(uid: string, opIds: string[]): Promise<void> {
-    if (opIds.length === 0) return;
-    const map = this.read<Record<string, StoredOp>>(this.opsKey(uid), {});
-    for (const opId of opIds) {
-      if (map[opId]) map[opId].synced = true;
-    }
-    this.write(this.opsKey(uid), map);
-  }
-
-  async deleteOps(uid: string, opIds: string[]): Promise<void> {
-    if (opIds.length === 0) return;
-    const map = this.read<Record<string, StoredOp>>(this.opsKey(uid), {});
-    for (const opId of opIds) delete map[opId];
-    this.write(this.opsKey(uid), map);
-  }
-
-  async clearOps(uid: string): Promise<void> {
-    try {
-      if (typeof localStorage !== 'undefined') localStorage.removeItem(this.opsKey(uid));
-    } catch {
-      /* ignore */
-    }
-  }
-
-  async getMeta(uid: string, key: string): Promise<string | null> {
-    const map = this.read<Record<string, string>>(this.metaKey(uid), {});
-    return map[key] ?? null;
-  }
-
-  async setMeta(uid: string, key: string, value: string): Promise<void> {
-    const map = this.read<Record<string, string>>(this.metaKey(uid), {});
-    map[key] = value;
-    this.write(this.metaKey(uid), map);
-  }
+async function localKey(db: IDBDatabase): Promise<CryptoKey> {
+  const candidate = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('keys', 'readwrite');
+    const store = tx.objectStore('keys');
+    const request = store.get('ops');
+    request.onsuccess = () => {
+      if (!request.result) store.add(candidate, 'ops');
+    };
+    tx.oncomplete = () => resolve(request.result ?? candidate);
+    tx.onabort = () => reject(tx.error);
+  });
 }
 
 export async function createLocalStore(): Promise<LocalStore> {
-  if (typeof indexedDB !== 'undefined') {
-    try {
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, DB_VERSION);
-        request.onupgradeneeded = () => {
-          const database = request.result;
-          if (!database.objectStoreNames.contains('ops')) {
-            const store = database.createObjectStore('ops', { keyPath: 'key' });
-            store.createIndex('uid', 'uid', { unique: false });
-          }
-          if (!database.objectStoreNames.contains('meta')) {
-            database.createObjectStore('meta', { keyPath: 'key' });
-          }
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-        request.onblocked = () => reject(new Error('IndexedDB bloqueado'));
-      });
-      return new IndexedDbStore(db);
-    } catch (err) {
-      console.warn('IndexedDB indisponível, a usar localStorage:', err);
-    }
+  if (typeof indexedDB === 'undefined' || !globalThis.crypto?.subtle) {
+    throw new Error('O armazenamento seguro requer HTTPS e IndexedDB.');
   }
-  return new LocalStorageStore();
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains('ops')) {
+        const store = database.createObjectStore('ops', { keyPath: 'key' });
+        store.createIndex('uid', 'uid', { unique: false });
+      }
+      if (!database.objectStoreNames.contains('meta')) database.createObjectStore('meta', { keyPath: 'key' });
+      if (!database.objectStoreNames.contains('keys')) database.createObjectStore('keys');
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('Feche os outros separadores da aplicação e tente novamente.'));
+  });
+  db.onversionchange = () => db.close();
+  const store = new IndexedDbStore(db, await localKey(db));
+  await store.migrate();
+  return store;
 }
