@@ -43,7 +43,7 @@ assinado no GitHub Actions. Ver `docs/ANDROID.md` e `docs/SYNC.md`.
 |---|---|
 | UI | React 19, React Router 7, Tailwind CSS 4, Lucide, Recharts |
 | Build | Vite 6, esbuild, TypeScript 5.8 |
-| Servidor | Express 4 (apenas serving do build e Vite em desenvolvimento) |
+| Servidor | Express 4 (aplicação Web e recuperação assistida) |
 | Dados/Auth | Firebase Auth + Realtime Database |
 
 ## Arranque local
@@ -53,7 +53,7 @@ Pré-requisitos: Node.js 22.12+ e npm 10+.
 ```bash
 npm ci --ignore-scripts
 cp .env.example .env.local
-# preencher as variáveis VITE_FIREBASE_* se usar outro projeto Firebase
+# preencher as variáveis VITE_FIREBASE_* do Firebase de teste
 npm run dev
 ```
 
@@ -164,18 +164,13 @@ database.rules.json
 vercel.json      # rewrite de SPA + cabeçalhos de segurança
 ```
 
-## Deploy
+## Hostinger em staging
 
-- **Frontend estático (Vercel/Netlify):** `npm run build` e publicar `dist/`. O `vercel.json` já faz o rewrite da SPA. Como não há endpoints `/api/*`, o modelo de contas e o backup funcionam integralmente.
-- **Hostinger (personal-mt.store):**
-  1. hPanel → **Websites** → **Add Website** → **Push your code, we host it** (Web App). Ligar o GitHub `ribcloud/personal_MT`, branch `main`.
-  2. Preset **Vite/React**: build command `npm run build`, output directory `dist` (site estático; não é preciso entry file Node). Ativar auto-deploy no push para `main`.
-  3. Associar o domínio `personal-mt.store` (e `www.personal-mt.store`) ao site e ativar o SSL grátis.
-  4. Firebase Console → Authentication → Settings → **Authorized domains**: adicionar `personal-mt.store` e `www.personal-mt.store`.
-  5. Os dados existentes **não são migrados**: continuam no projeto Firebase `personalfineceapp` (Auth + Realtime Database). O build usa a configuração pública desse projeto; o Android continua a usar o mesmo backend.
-  6. O ficheiro `public/.htaccess` (copiado para `dist/`) faz o rewrite da SPA, cabeçalhos de segurança e cache (sem cache para `index.html`/`sw.js`).
-  - Alternativa manual: `npm run build` e enviar o conteúdo de `dist/` para `public_html` via File Manager/FTP.
-- **Servidor Node (Render/Railway/Fly.io/VPS):** `npm ci --ignore-scripts && npm run build && npm start`, com `PORT`/`HOST` configurados. O servidor serve `dist/`.
+1. Escolha a branch `saas-multitenant`, Express, Node.js 22.x, npm e raiz `./`.
+2. Defina as sete variáveis públicas `VITE_FIREBASE_*` do Firebase de teste no ambiente de compilação. Use a porta atribuída pela plataforma. O servidor escuta em `0.0.0.0` por padrão.
+3. Instale também as dependências de desenvolvimento durante a compilação. Execute `npm run build` e escolha `dist-server/server.cjs` como entrada.
+4. Teste `/login`, `/super` e a recuperação numa conta de ensaio. A rota Express `/api/recovery` encaminha apenas o identificador da conta e o token de sessão do operador ao serviço de teste na Vercel. A identidade privilegiada continua lá.
+5. Para produção, prepare a validação do projeto, o serviço de recuperação e a identidade de servidor próprios. Consulte `docs/SEGURANCA.md` antes da mudança.
 
 ## Licença
 
@@ -194,8 +189,7 @@ na raiz, usando os nomes `VITE_FIREBASE_*` de `src/lib/firebase.ts`.
 Execute `npm run build:staging` para gerar `build/web-staging`.
 Para desenvolvimento use `npx vite --mode staging --port 5180 --strictPort`
 num perfil de navegador separado para isolar os dados locais.
-O modo staging valida o projeto antes de iniciar. Os comandos habituais
-de desenvolvimento e produção continuam a usar a configuração habitual.
+Os dois comandos de compilação validam o projeto de teste antes de gerar a aplicação.
 
 ### Android
 

@@ -12,21 +12,16 @@ export function configureAppCheck(app: FirebaseApp) {
   });
 }
 
-// A configuração web do Firebase é pública por design. As variáveis de ambiente
-// permitem apontar para outro projeto; os valores abaixo mantêm o projeto atual
-// a funcionar enquanto a migração para .env é feita.
+// The SaaS client must never fall back to the original family's project.
 export const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyCtqrC6La8tkfxmFOqX-tsboyzECSh0_Zs",
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "personalfineceapp.firebaseapp.com",
-  databaseURL:
-    import.meta.env.VITE_FIREBASE_DATABASE_URL ||
-    "https://personalfineceapp-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "personalfineceapp",
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "personalfineceapp.firebasestorage.app",
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "321516502203",
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:321516502203:web:52f49927c06bb1d9627d9e",
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
-
 // Initialize Firebase
 const app = getApps().find(item => item.name === "[DEFAULT]") ?? initializeApp(firebaseConfig);
 configureAppCheck(app);

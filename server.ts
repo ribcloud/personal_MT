@@ -27,8 +27,37 @@ async function startServer() {
     next();
   });
 
-  // OTP endpoints were removed with the single-account model. Return JSON (not
-  // the SPA HTML) so old clients fail explicitly.
+  // Only the staging Vercel deployment has the IAM grant for assisted recovery.
+  app.post("/api/recovery", express.json({ limit: "2kb" }), async (req, res) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    const authorization = req.get("Authorization");
+    const uid = req.body?.uid;
+    if (!authorization?.match(/^Bearer [\w.-]+$/) || typeof uid !== "string" || !/^[\w-]{1,128}$/.test(uid)) {
+      res.status(400).json({ ok: false });
+      return;
+    }
+    try {
+      const upstream = await fetch("https://financas-mt-staging.vercel.app/api/recovery", {
+        method: "POST",
+        headers: { authorization, "Content-Type": "application/json" },
+        body: JSON.stringify({ uid }),
+        redirect: "error",
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!upstream.ok) {
+        res.status(upstream.status).json({ ok: false });
+        return;
+      }
+      const { link } = await upstream.json();
+      if (new URL(link).origin !== "https://financas-mt-staging.firebaseapp.com") {
+        throw new Error("Unexpected recovery host");
+      }
+      res.json({ link });
+    } catch {
+      res.status(502).json({ ok: false });
+    }
+  });
+
   app.all("/api/*", (_req, res) => {
     res.status(404).json({ error: "Endpoint não disponível." });
   });
