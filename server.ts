@@ -77,6 +77,12 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
+    const apk = "Financas-MT-Teste.apk";
+    app.get("/" + apk, (_req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      res.type("application/vnd.android.package-archive");
+      res.download(path.join(distPath, apk), apk);
+    });
     app.use(express.static(distPath, { index: false }));
     app.get("*", (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));

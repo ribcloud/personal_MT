@@ -94,3 +94,17 @@
  .mt-totals{margin:15px 0}.mt-goal{padding:10px 12px;right:0;bottom:-33px;width:85%}.mt-goal span{width:34px;height:34px}
  .mt-site footer{flex-direction:column}.mt-scene{background-size:920px auto;background-position:89% bottom}.mt-site summary{font-size:16px}.mt-caption{font-size:11px}
 }
+
+.mt-site .mt-download{display:inline-flex;align-items:center;justify-content:center;gap:9px;white-space:nowrap;border-radius:100px;padding:15px 22px;border:1px solid #ad624a;color:var(--rust);background:#fffaf1;font-weight:600}
+.mt-site .mt-download:hover{background:#ffecda;transform:translateY(-2px)}
+.mt-copy .mt-actions{gap:14px}
+.mt-android{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:22px;color:#f4dac9}
+.mt-android .mt-download{padding:11px 18px;border:0}
+@media(max-width:560px){
+ .mt-copy .mt-actions{gap:10px;flex-wrap:wrap}
+ .mt-copy .mt-download{padding:12px 15px;gap:6px}
+}
+@media(max-width:360px){
+ .mt-copy .mt-actions{font-size:13px;gap:7px}
+ .mt-copy .mt-actions a{padding-inline:11px}
+}

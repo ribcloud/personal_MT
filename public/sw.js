@@ -35,6 +35,7 @@ self.addEventListener('fetch', (event) => {
   } catch {
     return;
   }
+  if (url.pathname.endsWith('.apk')) return;
   if (url.origin !== self.location.origin || url.search || request.headers.has('authorization')) return;
   if (request.mode !== 'navigate' && !SHELL.includes(url.pathname) &&
       !/^\/assets\/[\w.-]+\.(js|css|woff2|svg|png)$/.test(url.pathname)) return;

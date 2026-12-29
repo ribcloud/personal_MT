@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, ArrowDownLeft, ChevronLeft, ChevronRight, Wallet, House, ShoppingBasket, BusFront, Plus, Users, Target, CalendarDays, Laptop, Smartphone, Check } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ArrowDownLeft, ChevronLeft, ChevronRight, Wallet, House, ShoppingBasket, BusFront, Plus, Users, Target, CalendarDays, Laptop, Smartphone, Check, Download } from 'lucide-react';
 import './landing.css';
 
 const months = [
@@ -51,11 +51,18 @@ const features = [
   {icon:Target, title:'Metas e orçamentos', text:'Defina quanto quer gastar no mercado e acompanhe o que já conseguiu poupar para uma meta.'},
 ];
 const questions = [
+  ['Como instalo no Android?', 'No telemóvel, toque em “Baixar APK” e abra o ficheiro Financas-MT-Teste.apk. A aplicação requer Android 8 ou superior e aparece como Finanças MT Teste. Pode instalá-la ao lado da aplicação original.'],
   ['Posso usar o Finanças MT sozinho?', 'Sim. Pode criar uma família só com o seu perfil e adicionar outras pessoas quando quiser.'],
   ['Preciso de ligar a minha conta bancária?', 'Não. Introduz os valores manualmente. O Finanças MT organiza os seus registos e não movimenta dinheiro.'],
   ['Posso registar despesas sem internet?', 'Sim. Depois de entrar na conta, pode fazer registos offline. Volte a ligar o dispositivo à internet para sincronizar as alterações.'],
   ['Como experimento a aplicação?', 'Escolha “Criar família”, invente um nome para a família e crie o seu perfil de administrador. Esta versão é de teste. Use apenas dados fictícios.'],
 ];
+function DownloadApk() {
+  return <a className="mt-download" href="/Financas-MT-Teste.apk" download="Financas-MT-Teste.apk">
+    <Download size={18} aria-hidden="true"/> Baixar APK
+  </a>;
+}
+
 function Brand() {
   return <a className="mt-brand" href="#inicio"><span><Wallet size={23}/></span>Finanças MT</a>;
 }
@@ -74,7 +81,7 @@ export default function Landing() {
             <div className="mt-caption"><span/> Registos em meticais</div>
             <h1>As contas da casa,<br/><em>num só lugar.</em></h1>
             <p>Registe as despesas e receitas da família, veja para onde vai o dinheiro e acompanhe as metas do mês.</p>
-            <div className="mt-actions"><Link to="/criar-familia" className="mt-primary">Criar família <ArrowRight size={19}/></Link><a href="#como">Como funciona <ChevronRight size={17}/></a></div>
+            <div className="mt-actions"><Link to="/criar-familia" className="mt-primary">Criar família <ArrowRight size={19}/></Link><DownloadApk/></div>
             <small>Versão de teste · Use apenas dados fictícios.</small>
           </div>
           <Example/>
@@ -87,7 +94,8 @@ export default function Landing() {
       </section>
       <section id="como" className="mt-band">
         <div className="mt-shell mt-block mt-split">
-          <div><div className="mt-caption">Como funciona</div><h2>Comece com a próxima despesa.</h2><div className="mt-devices"><Laptop/> Web <Smartphone/> Android</div></div>
+          <div><div className="mt-caption">Como funciona</div><h2>Comece com a próxima despesa.</h2><div className="mt-devices"><Laptop/> Web <Smartphone/> Android 8+</div>
+            <div className="mt-android"><DownloadApk/><small>9,4 MB · Versão de teste</small></div></div>
           <ol>{[
             ['Crie o espaço da família', 'Escolha um nome de utilizador e uma palavra-passe. Adicione outros perfis se quiser partilhar os registos.'],
             ['Anote o que pagou', 'Por exemplo, registe 350 MT em alimentação depois de uma ida ao mercado.'],
