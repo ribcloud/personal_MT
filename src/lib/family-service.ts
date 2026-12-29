@@ -46,7 +46,7 @@ export function translateFamilyError(
     case 'auth/email-already-in-use':
       return new Error('Este nome de utilizador já está em uso. Escolha outro.');
     case 'auth/weak-password':
-      return new Error('A palavra-passe deve ter pelo menos 15 caracteres.');
+      return new Error('A palavra-passe deve ter pelo menos 8 caracteres.');
     case 'auth/invalid-email':
     case 'auth/user-not-found':
     case 'auth/wrong-password':
@@ -162,11 +162,11 @@ export async function bootstrapFamily(input: BootstrapInput): Promise<void> {
 }
 
 export async function signInWithUsername(username: string, password: string): Promise<void> {
-  const usernameError = validateUsername(username);
+  const usernameError = username.includes('@') ? null : validateUsername(username);
   if (usernameError) throw new Error(usernameError);
   if (!password) throw new Error('Indique a palavra-passe.');
   try {
-    await signInWithEmailAndPassword(auth, usernameToEmail(username), password);
+    await signInWithEmailAndPassword(auth, username.includes('@') ? username.trim() : usernameToEmail(username), password);
   } catch (error) {
     throw translateFamilyError(error);
   }
@@ -461,7 +461,7 @@ export async function updateAdminCredentials(input: AdminCredentialsInput): Prom
   if (!profileSnapshot.exists()) throw new Error('Perfil de administrador não encontrado.');
 
   const normalized = normalizeUsername(input.username);
-  const email = usernameToEmail(normalized);
+  const email = user.email.endsWith('@familia.financasmt.app') ? usernameToEmail(normalized) : user.email;
   const finalPassword = input.newPassword || input.currentPassword;
   const finalPasswordError = user.email.toLowerCase() !== email ? validatePassword(finalPassword) : null;
   if (finalPasswordError) throw new Error(finalPasswordError);

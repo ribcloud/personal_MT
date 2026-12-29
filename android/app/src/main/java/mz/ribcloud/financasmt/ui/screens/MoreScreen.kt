@@ -173,6 +173,10 @@ fun AccountScreen(viewModel: AppViewModel) {
     val isAdmin = session.isAdmin
     val profiles = session.profiles
 
+    val privacy = remember(context) { context.getSharedPreferences("privacy", 0) }
+    var recoveryEmail by remember(session.uid) { mutableStateOf("") }
+    var recoveryNotice by remember(session.uid) { mutableStateOf("") }
+    var blockScreenshots by remember { mutableStateOf(privacy.getBoolean("blockScreenshots", false)) }
     var showLogout by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -642,6 +646,42 @@ fun AccountScreen(viewModel: AppViewModel) {
             }
         }
 
+        if (isAdmin) {
+            item {
+                FinancasCard(Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Recuperar acesso", color = TextPrimaryColor, fontWeight = FontWeight.Bold)
+                        Text("Depois de confirmar o link, use o e-mail para entrar e recuperar a palavra-passe. O nome de utilizador deixa de servir para entrar.", color = TextMutedColor)
+                        LabeledField("E-mail pessoal", recoveryEmail, { recoveryEmail = it })
+                        PrimaryButton(text = "Enviar confirmação", onClick = {
+                            val email = recoveryEmail.trim()
+                            if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches() ||
+                                email.endsWith("@familia.financasmt.app", true)) {
+                                recoveryNotice = "Indique um e-mail válido."
+                            } else {
+                                com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.verifyBeforeUpdateEmail(email)?.addOnCompleteListener {
+                                    recoveryNotice = if (it.isSuccessful) "Confirme o link recebido e volte a entrar com o e-mail."
+                                        else "Volte a iniciar sessão e confirme se o endereço está disponível."
+                                }
+                            }
+                        })
+                        if (recoveryNotice.isNotEmpty()) Text(recoveryNotice, color = TextMutedColor)
+                    }
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Bloquear capturas de ecrã neste dispositivo", modifier = Modifier.weight(1f), color = TextPrimaryColor)
+                androidx.compose.material3.Switch(checked = blockScreenshots, onCheckedChange = { enabled ->
+                    val window = (context as? android.app.Activity)?.window ?: return@Switch
+                    val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+                    if (enabled) window.addFlags(flag) else window.clearFlags(flag)
+                    privacy.edit().putBoolean("blockScreenshots", enabled).apply()
+                    blockScreenshots = enabled
+                })
+            }
+        }
         item {
             Text("Proteja o dispositivo com bloqueio de ecrã. Os ficheiros de backup exportados contêm dados financeiros. Guarde-os num local privado.",
                 color = TextMutedColor, fontSize = 12.sp)

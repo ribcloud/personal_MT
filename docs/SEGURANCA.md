@@ -12,7 +12,7 @@ membros passa pelo administrador da família.
 
 ## Proteções
 
-- Firebase Auth aplica o mínimo de 15 caracteres no staging para novas senhas.
+- Firebase Auth aplica o mínimo de 8 caracteres no staging para novas senhas.
   As contas antigas mantêm o login. A proteção contra enumeração de e-mails está ativa.
 - As regras do Realtime Database verificam a família, o membro, o perfil ativo,
   o papel e a visibilidade. Execute `node tests/staging.mjs` com a CLI autenticada
@@ -23,7 +23,7 @@ membros passa pelo administrador da família.
 - A Web usa uma chave local não exportável e o Android usa o Android Keystore
   para cifrar o conteúdo das operações. O identificador, o âmbito e o estado
   de sincronização continuam disponíveis para consulta local.
-- O Android bloqueia capturas de ecrã, cópias automáticas e tráfego HTTP.
+- O Android permite bloquear capturas de ecrã em Conta. Bloqueia cópias automáticas e tráfego HTTP.
   O atualizador verifica a origem, o SHA-256, o identificador, a versão e o
   certificado do APK antes de iniciar a instalação. O staging não recebe
   atualizações de produção.

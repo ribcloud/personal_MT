@@ -34,8 +34,8 @@ class FamilyModelsTest {
         assertNotNull(validateUsername("joao@silva"))
         assertNotNull(validateUsername(".joao"))
         assertNotNull(validateUsername("joao..silva"))
-        assertNull(validatePassword("exemplo-de-teste"))
-        assertNotNull(validatePassword("12345678901234"))
+        assertNull(validatePassword("exemplo8"))
+        assertNotNull(validatePassword("1234567"))
         assertNull(validateProfileName("Ana"))
         assertNotNull(validateProfileName("A"))
     }

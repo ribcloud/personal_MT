@@ -49,7 +49,7 @@ export interface FamilySessionInfo {
 }
 
 export const USERNAME_DOMAIN = 'familia.financasmt.app';
-export const MIN_PASSWORD_LENGTH = 15;
+export const MIN_PASSWORD_LENGTH = 8;
 export const TRANSACTION_EDIT_WINDOW_MS = 60 * 60 * 1000;
 
 export const CONFIG_OP_TYPES = [

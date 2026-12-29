@@ -1,3 +1,5 @@
+import { sendPasswordResetEmail } from 'firebase/auth';
+import { auth } from '../lib/firebase';
 import React, { useState } from 'react';
 import { AlertCircle, CheckCircle2, ShieldCheck, WalletIcon } from 'lucide-react';
 import { Card, Button } from '../components/ui';
@@ -32,8 +34,8 @@ export default function Login() {
     clearAccessError();
 
     if (mode === 'setup') {
-      if (password.length < 15) {
-        setError('A palavra-passe deve ter pelo menos 15 caracteres.');
+      if (password.length < 8) {
+        setError('A palavra-passe deve ter pelo menos 8 caracteres.');
         return;
       }
       if (password !== confirmPassword) {
@@ -65,7 +67,7 @@ export default function Login() {
   const subtitle =
     mode === 'setup'
       ? 'Crie a conta de administrador que vai gerir perfis, carteiras e visibilidade.'
-      : 'Entre com o nome de utilizador e a palavra-passe atribuídos pelo administrador da família.';
+      : 'Entre na sua família ou crie uma nova conta de administrador.';
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative">
@@ -146,7 +148,7 @@ export default function Login() {
 
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-secondary" htmlFor="username">
-                  Nome de utilizador
+                  {mode === 'login' ? 'Utilizador ou e-mail' : 'Nome de utilizador'}
                 </label>
                 <input
                   id="username"
@@ -162,7 +164,7 @@ export default function Login() {
                   required
                 />
                 <p className="text-xs text-text-muted">
-                  Letras, números, ponto, hífen ou underscore (3 a 24 caracteres).
+                  {mode === 'setup' ? 'Use 3 a 24 letras, números, pontos, hífen ou underscore.' : 'Se já confirmou o e-mail em Conta, entre com esse endereço.'}
                 </p>
               </div>
 
@@ -178,7 +180,7 @@ export default function Login() {
                   className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                   placeholder="••••••••"
                   autoComplete={mode === 'setup' ? 'new-password' : 'current-password'}
-                  minLength={mode === 'setup' ? 15 : undefined}
+                  minLength={mode === 'setup' ? 8 : undefined}
                   required
                 />
               </div>
@@ -196,12 +198,28 @@ export default function Login() {
                     className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-3 text-text-base placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors"
                     placeholder="••••••••"
                     autoComplete="new-password"
-                    minLength={15}
+                    minLength={8}
                     required
                   />
                 </div>
               )}
 
+              {mode === 'login' && <button type="button" className="text-sm font-semibold text-accent" disabled={loading} onClick={async () => {
+                setError('');
+                clearAccessError();
+                setMessage('');
+                const email = username.trim().toLowerCase();
+                if (!email.includes('@') || email.endsWith('@familia.financasmt.app')) {
+                  setMessage('Indique acima o e-mail já confirmado em Conta. Sem e-mail, um membro pode pedir novas credenciais ao administrador.');
+                  return;
+                }
+                setLoading(true);
+                try {
+                  await sendPasswordResetEmail(auth, email);
+                  setMessage('Se a conta existir, receberá um link por e-mail.');
+                } catch { setError('Não foi possível processar o pedido. Tente mais tarde.'); }
+                finally { setLoading(false); }
+              }}>Esqueci a palavra-passe</button>}
               <Button type="submit" disabled={loading} className="w-full py-3 mt-4 text-base font-semibold">
                 {loading
                   ? 'A processar...'

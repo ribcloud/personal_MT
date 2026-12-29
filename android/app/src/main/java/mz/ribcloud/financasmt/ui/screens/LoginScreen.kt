@@ -105,7 +105,7 @@ fun LoginScreen(viewModel: AppViewModel) {
                         LabeledField("O seu nome (administrador)", name, { name = it })
                     }
                     LabeledField(
-                        "Nome de utilizador",
+                        if (mode == "login") "Utilizador ou e-mail" else "Nome de utilizador",
                         username,
                         { username = it },
                         keyboardType = KeyboardType.Ascii
@@ -132,6 +132,24 @@ fun LoginScreen(viewModel: AppViewModel) {
                         )
                     }
 
+                    if (mode == "login") {
+                        androidx.compose.material3.TextButton(enabled = !loading, onClick = {
+                            error = null
+                            message = null
+                            val email = username.trim()
+                            if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches() ||
+                                email.endsWith("@familia.financasmt.app", true)) {
+                                message = "Indique acima o e-mail já confirmado em Conta. Sem e-mail, um membro pode pedir novas credenciais ao administrador."
+                            } else {
+                                loading = true
+                                com.google.firebase.auth.FirebaseAuth.getInstance().sendPasswordResetEmail(email).addOnCompleteListener {
+                                    loading = false
+                                    if (it.isSuccessful) message = "Se a conta existir, receberá um link por e-mail."
+                                    else error = "Não foi possível processar o pedido. Tente mais tarde."
+                                }
+                            }
+                        }) { Text("Esqueci a palavra-passe") }
+                    }
                     PrimaryButton(
                         text = when {
                             loading -> "A processar..."
@@ -144,8 +162,8 @@ fun LoginScreen(viewModel: AppViewModel) {
                             message = null
                             viewModel.clearAccessError()
                             if (mode == "setup") {
-                                if (password.length < 15) {
-                                    error = "A palavra-passe deve ter pelo menos 15 caracteres."
+                                if (password.length < 8) {
+                                    error = "A palavra-passe deve ter pelo menos 8 caracteres."
                                     return@PrimaryButton
                                 }
                                 if (password != confirm) {

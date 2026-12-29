@@ -2,14 +2,14 @@
 
 Aplicação web de gestão financeira familiar em **React 19 + Vite + TypeScript + Firebase Auth + Realtime Database**, pensada para sincronizar com a app Android e usar **Meticais (MZN)**.
 
-> A credencial SMTP antiga foi revogada pelo titular. O login usa Firebase Auth. Novas palavras-passe exigem pelo menos 15 caracteres. O projeto Firebase de staging também aplica esse mínimo.
+> A credencial SMTP antiga foi revogada pelo titular. O login usa Firebase Auth. Novas palavras-passe exigem pelo menos 8 caracteres. O projeto Firebase de staging também aplica esse mínimo.
 
 ## Modelo de família
 
 Na Web e no Android, escolha **Criar família** para abrir um espaço independente e entrar como administrador. Os nomes de utilizador são únicos no projeto. A sessão lê `userIndex/{uid}.familyId`. A família original continua em `families/principal` e o marcador `system/family` é legado, apenas para leitura.
 
 - O administrador cria/apaga perfis, atribui nome de utilizador e palavra-passe (login por username; o Firebase Auth usa um e-mail sintético `username@familia.financasmt.app`) e define a visibilidade de cada perfil (toda a família ou apenas perfis selecionados).
-- Os membros entram com as credenciais criadas pelo administrador. Não há recuperação por e-mail; se um membro perder o acesso, o administrador reemite novas credenciais para o mesmo perfil (mantendo o histórico).
+- Os membros entram com as credenciais criadas pelo administrador. Se perderem o acesso, o administrador pode reemitir as credenciais do mesmo perfil, mantendo o histórico.
 - Perfis inativos ou apagados perdem o acesso; o histórico de um perfil apagado continua atribuído a esse perfil e visível para o administrador.
 - Cada transação é atribuída ao perfil que a registou. Um membro só pode editar/apagar as **suas próprias** transações durante **1 hora**. Transferências entre carteiras podem ser criadas por todos, mas **só o administrador** as pode editar ou apagar.
 - Todos os membros podem criar/pagar/editar dívidas, objetivos, orçamentos e recorrências, e fazer transferências/depósitos.
@@ -206,3 +206,11 @@ Crie `android/.env.staging.local` a partir da configuração da aplicação
 e `FIREBASE_GCM_SENDER_ID`. Use o ID Android e o número do projeto como sender ID.
 Com o ficheiro presente, execute `gradle -p android :app:assembleStaging`.
 A variante de teste usa a assinatura de debug e instala-se separadamente.
+
+## Recuperação e administração
+
+Em Conta, o administrador da família pode indicar um e-mail pessoal. O Firebase envia uma confirmação e só muda o login depois da validação. A partir daí, entre com o e-mail e a palavra-passe existente. Para recuperar a senha, introduza o endereço confirmado na entrada e escolha **Esqueci a palavra-passe**. O vínculo à família mantém o mesmo UID. Um administrador que ainda não registou um endereço real não recebe mensagens pelo identificador sintético.
+
+O painel Web em `/super` usa uma sessão em memória. Para atribuir acesso, associe o UID de uma conta dedicada ao seu e-mail verificado em `platform/operators/{uid}` com privilégios de servidor. Remova essa entrada para revogar. Nunca guarde senhas nesse caminho. O painel só consulta o índice de contas, nomes das famílias e suspensões. Os bloqueios em `platform/holds` controlam o acesso à base de dados, sem apagar registos nem remover ficheiros já descarregados em dispositivos offline.
+
+No Android, a opção **Bloquear capturas de ecrã neste dispositivo** fica em Conta. A preferência inicial permite capturas.

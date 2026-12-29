@@ -25,7 +25,7 @@ fun familyErrorMessage(error: Throwable?, fallback: String = "Não foi possível
     val message = error.message.orEmpty()
     return when {
         code == "ERROR_EMAIL_ALREADY_IN_USE" -> "Este nome de utilizador já está em uso. Escolha outro."
-        code == "ERROR_WEAK_PASSWORD" -> "A palavra-passe deve ter pelo menos 15 caracteres."
+        code == "ERROR_WEAK_PASSWORD" -> "A palavra-passe deve ter pelo menos 8 caracteres."
         code == "ERROR_REQUIRES_RECENT_LOGIN" -> "Por segurança, termine sessão e volte a iniciar sessão antes de alterar as credenciais."
         code in setOf(
             "ERROR_INVALID_EMAIL", "ERROR_USER_NOT_FOUND", "ERROR_WRONG_PASSWORD",
@@ -61,11 +61,11 @@ class AuthRepository(private val context: Context) {
     }
 
     suspend fun signIn(username: String, password: String): FirebaseUser {
-        val usernameError = validateUsername(username)
+        val usernameError = if (username.contains("@")) null else validateUsername(username)
         if (usernameError != null) throw Exception(usernameError)
         if (password.isBlank()) throw Exception("Indique a palavra-passe.")
         return try {
-            val result = auth.signInWithEmailAndPassword(usernameToEmail(username), password).await()
+            val result = auth.signInWithEmailAndPassword(if (username.contains("@")) username.trim() else usernameToEmail(username), password).await()
             result.user ?: throw Exception("Não foi possível iniciar sessão.")
         } catch (e: Exception) {
             throw Exception(familyErrorMessage(e, "Utilizador ou palavra-passe incorretos."))
@@ -413,7 +413,7 @@ class AuthRepository(private val context: Context) {
         val currentEmail = user.email ?: throw Exception("A sessão não tem e-mail associado.")
         val (familyId, profileId) = currentAdmin()
         val normalized = normalizeUsername(username)
-        val newEmail = usernameToEmail(normalized)
+        val newEmail = if (currentEmail.endsWith("@familia.financasmt.app")) usernameToEmail(normalized) else currentEmail
         val finalPassword = newPassword.ifBlank { currentPassword }
         if (!currentEmail.equals(newEmail, ignoreCase = true)) validatePassword(finalPassword)?.let { throw Exception(it) }
 

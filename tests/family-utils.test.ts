@@ -33,8 +33,8 @@ test('username normalization, validation and synthetic email', () => {
   assert.notEqual(validateUsername('joao@silva'), null);
   assert.notEqual(validateUsername('.joao'), null);
   assert.notEqual(validateUsername('joao..silva'), null);
-  assert.equal(validatePassword('exemplo-de-teste'), null);
-  assert.notEqual(validatePassword('12345678901234'), null);
+  assert.equal(validatePassword('exemplo8'), null);
+  assert.notEqual(validatePassword('1234567'), null);
   assert.equal(validateProfileName('Ana'), null);
   assert.notEqual(validateProfileName('A'), null);
 });

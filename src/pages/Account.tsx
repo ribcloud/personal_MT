@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { RecoveryEmail } from '../components/RecoveryEmail';
 import { signOut } from 'firebase/auth';
 import { onValue, ref } from 'firebase/database';
 import {
@@ -253,8 +254,8 @@ export default function Account() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreateError('');
-    if (newPassword.length < 15) {
-      setCreateError('A palavra-passe deve ter pelo menos 15 caracteres.');
+    if (newPassword.length < 8) {
+      setCreateError('A palavra-passe deve ter pelo menos 8 caracteres.');
       return;
     }
     if (newPassword !== newConfirm) {
@@ -337,8 +338,8 @@ export default function Account() {
     e.preventDefault();
     if (!reissueProfile) return;
     setReissueError('');
-    if (reissuePassword.length < 15) {
-      setReissueError('A palavra-passe deve ter pelo menos 15 caracteres.');
+    if (reissuePassword.length < 8) {
+      setReissueError('A palavra-passe deve ter pelo menos 8 caracteres.');
       return;
     }
     if (reissuePassword !== reissueConfirm) {
@@ -378,8 +379,8 @@ export default function Account() {
   const handleAdminCredentials = async (e: React.FormEvent) => {
     e.preventDefault();
     setAdminCredsError('');
-    if (adminNewPassword && adminNewPassword.length < 15) {
-      setAdminCredsError('A nova palavra-passe deve ter pelo menos 15 caracteres.');
+    if (adminNewPassword && adminNewPassword.length < 8) {
+      setAdminCredsError('A nova palavra-passe deve ter pelo menos 8 caracteres.');
       return;
     }
     if (adminNewPassword !== adminConfirmPassword) {
@@ -515,6 +516,7 @@ export default function Account() {
         </span>
       </div>
 
+      {isAdmin && <RecoveryEmail />}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card className="p-6">
           <div className="flex items-center gap-4">
@@ -594,7 +596,7 @@ export default function Account() {
             </li>
           </ul>
           <p className="mt-4 text-xs text-text-muted">
-            Credenciais de login usam o Firebase Auth (e-mail sintético derivado do utilizador).
+            Se confirmou um e-mail pessoal, use-o para iniciar sessão.
             Não há PIN local nem login por e-mail.
           </p>
         </Card>
@@ -906,9 +908,9 @@ export default function Account() {
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
-                  placeholder="Mínimo 15 caracteres"
+                  placeholder="Mínimo 8 caracteres"
                   autoComplete="new-password"
-                  minLength={15}
+                  minLength={8}
                   required
                 />
               </div>
@@ -922,7 +924,7 @@ export default function Account() {
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                   placeholder="Repita a palavra-passe"
                   autoComplete="new-password"
-                  minLength={15}
+                  minLength={8}
                   required
                 />
               </div>
@@ -999,9 +1001,9 @@ export default function Account() {
                   value={reissuePassword}
                   onChange={(e) => setReissuePassword(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
-                  placeholder="Mínimo 15 caracteres"
+                  placeholder="Mínimo 8 caracteres"
                   autoComplete="new-password"
-                  minLength={15}
+                  minLength={8}
                   required
                 />
               </div>
@@ -1014,7 +1016,7 @@ export default function Account() {
                   onChange={(e) => setReissueConfirm(e.target.value)}
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                   autoComplete="new-password"
-                  minLength={15}
+                  minLength={8}
                   required
                 />
               </div>
@@ -1116,7 +1118,7 @@ export default function Account() {
                   className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent"
                   placeholder="Deixe vazio para manter a atual"
                   autoComplete="new-password"
-                  minLength={15}
+                  minLength={8}
                 />
               </div>
               <div className="space-y-1.5">
