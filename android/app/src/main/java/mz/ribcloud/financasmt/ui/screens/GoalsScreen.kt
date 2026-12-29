@@ -37,6 +37,7 @@ import mz.ribcloud.financasmt.ui.components.DateField
 import mz.ribcloud.financasmt.ui.components.DropdownField
 import mz.ribcloud.financasmt.ui.components.EmptyState
 import mz.ribcloud.financasmt.ui.components.FinancasCard
+import mz.ribcloud.financasmt.ui.components.recordMotion
 import mz.ribcloud.financasmt.ui.components.FormDialog
 import mz.ribcloud.financasmt.ui.components.LabeledField
 import mz.ribcloud.financasmt.ui.components.PrimaryButton
@@ -144,7 +145,7 @@ fun GoalsScreen(viewModel: AppViewModel) {
         items(goals, key = { it.id }) { goal ->
             val progress = if (goal.targetAmount > 0) (goal.currentAmount / goal.targetAmount).toFloat() else 0f
             val isCompleted = goal.currentAmount >= goal.targetAmount
-            FinancasCard(Modifier.fillMaxWidth()) {
+            FinancasCard(recordMotion().fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

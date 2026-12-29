@@ -53,6 +53,7 @@ import mz.ribcloud.financasmt.ui.components.DateField
 import mz.ribcloud.financasmt.ui.components.DropdownField
 import mz.ribcloud.financasmt.ui.components.EmptyState
 import mz.ribcloud.financasmt.ui.components.FinancasCard
+import mz.ribcloud.financasmt.ui.components.recordMotion
 import mz.ribcloud.financasmt.ui.components.FormDialog
 import mz.ribcloud.financasmt.ui.components.LabeledField
 import mz.ribcloud.financasmt.ui.components.PrimaryButton
@@ -251,7 +252,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
             val product = debtKind(debt) == "product"
             val progress = if (debt.totalAmount > 0) (debt.paidAmount / debt.totalAmount).toFloat() else 0f
             val linkedWallet = debt.walletId?.let { id -> wallets.find { it.id == id } }
-            FinancasCard(Modifier.fillMaxWidth()) {
+            FinancasCard(recordMotion().fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

@@ -25,12 +25,12 @@ function Example() {
         <div><strong>Família Matola</strong><small>Dados de exemplo</small></div>
         <div className="mt-switch">
           <button aria-label="Mês anterior" disabled={!index} onClick={()=>select(index-1)}><ChevronLeft size={17}/></button>
-          <b>{month}</b>
+          <b key={month}>{month}</b>
           <button aria-label="Mês seguinte" disabled={index===months.length-1} onClick={()=>select(index+1)}><ChevronRight size={17}/></button>
         </div>
       </div>
       <div aria-live="polite" aria-atomic="true">
-        <div className="mt-totals">
+        <div key={month} className="mt-totals">
           <div><span><ArrowDownLeft size={16}/> Receitas</span><strong>{money(income)}</strong></div>
           <div><span><ArrowUpRight size={16}/> Despesas</span><strong>{money(total)}</strong></div>
         </div>

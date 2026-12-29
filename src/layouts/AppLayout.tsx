@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { SaveFeedbackProvider } from '../components/SaveFeedback';
 import { Sidebar } from '../components/Sidebar';
 import { SyncIndicator } from '../components/SyncIndicator';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -13,7 +14,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
 
       {/* Main Content Viewport */}
-      <div className="flex-1 flex flex-col min-h-screen w-full">
+      <div className="min-w-0 flex-1 flex flex-col min-h-screen w-full">
         {/* Mobile Navbar Header */}
         <header className="flex md:hidden items-center justify-between p-4 bg-nav-bg border-b border-nav-border sticky top-0 z-40">
           <div className="flex items-center gap-2">
@@ -46,7 +47,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             <div className="hidden md:flex justify-end mb-2">
               <SyncIndicator />
             </div>
-            {children}
+            <SaveFeedbackProvider>
+              <div className="app-view">{children}</div>
+            </SaveFeedbackProvider>
           </div>
         </main>
       </div>

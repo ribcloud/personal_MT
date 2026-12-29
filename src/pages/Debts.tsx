@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, CreditCard, CheckCircle, Circle } from 'lucide-react';
 import { format } from 'date-fns';
+import { useSaveFeedback } from '../components/SaveFeedback';
 import { useAuth } from '../contexts/AuthContext';
 import { subscribeToList, createDebt, updateDebt, deleteDebt, amortizeDebt } from '../lib/api';
 import { Card, Button } from '../components/ui';
@@ -10,6 +11,7 @@ const debtKindOf = (d: Debt): DebtKind => (d.kind === 'product' ? 'product' : 'm
 
 export default function Debts() {
   const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
+  const saved = useSaveFeedback();
   const [profileFilter, setProfileFilter] = useState('all');
   const [directionFilter, setDirectionFilter] = useState<'all' | DebtDirection>('all');
 
@@ -132,6 +134,7 @@ export default function Debts() {
         walletId: kind === 'money' ? walletId : null,
       });
     }
+    saved('Dívida guardada');
     closeModal();
   };
 
@@ -203,6 +206,7 @@ export default function Debts() {
       timestamp: Date.now(),
     });
 
+    saved(amortizeReceivable ? 'Recebimento registado' : 'Pagamento registado');
     setIsAmortizeModalOpen(false);
     setAmortizeDebtId(null);
   };
@@ -243,11 +247,11 @@ export default function Debts() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h1 className="text-2xl font-display font-bold text-text-primary">Gestão de Dívidas</h1>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3 max-[430px]:flex-col max-[430px]:items-stretch">
           <select
             value={profileFilter}
             onChange={(e) => setProfileFilter(e.target.value)}
-            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
+            className="min-w-0 max-w-full truncate bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
             aria-label="Filtrar dívidas por perfil"
           >
             <option value="all">Todas as dívidas visíveis</option>
@@ -331,7 +335,7 @@ export default function Debts() {
                 
                 <div className="h-2 w-full bg-surface-variant rounded-full overflow-hidden">
                   <div 
-                    className={`h-full transition-all duration-500 ${d.isCompleted ? 'bg-success' : receivable ? 'bg-info' : 'bg-primary'}`}
+                    className={`h-full progress-fill ${d.isCompleted ? 'bg-success' : receivable ? 'bg-info' : 'bg-primary'}`}
                     style={{ width: `${Math.min(100, Math.max(0, (d.paidAmount / d.totalAmount) * 100))}%` }}
                   />
                 </div>
@@ -374,7 +378,7 @@ export default function Debts() {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-xl font-display font-semibold mb-6">
               {editingId !== null ? 'Editar Dívida' : 'Nova Dívida'}
@@ -575,7 +579,7 @@ export default function Debts() {
 
       {/* Amortize / Receive modal */}
       {isAmortizeModalOpen && amortizeTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-2">
               {amortizeReceivable ? 'Receber Pagamento' : 'Pagar Dívida'}

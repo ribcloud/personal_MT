@@ -40,6 +40,7 @@ import mz.ribcloud.financasmt.ui.components.ConfirmDialog
 import mz.ribcloud.financasmt.ui.components.DropdownField
 import mz.ribcloud.financasmt.ui.components.EmptyState
 import mz.ribcloud.financasmt.ui.components.FinancasCard
+import mz.ribcloud.financasmt.ui.components.recordMotion
 import mz.ribcloud.financasmt.ui.components.FormDialog
 import mz.ribcloud.financasmt.ui.components.LabeledField
 import mz.ribcloud.financasmt.ui.components.PrimaryButton
@@ -125,7 +126,7 @@ fun BudgetsScreen(viewModel: AppViewModel) {
             val spent = currentMonthBudgetSpent(budget.category, budget.profileId, expenses)
             val progress = if (budget.limitAmount > 0) (spent / budget.limitAmount).toFloat() else 0f
             val over = spent > budget.limitAmount
-            FinancasCard(Modifier.fillMaxWidth()) {
+            FinancasCard(recordMotion().fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

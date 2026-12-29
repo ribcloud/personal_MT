@@ -67,6 +67,7 @@ import mz.ribcloud.financasmt.ui.components.DateField
 import mz.ribcloud.financasmt.ui.components.DropdownField
 import mz.ribcloud.financasmt.ui.components.EmptyState
 import mz.ribcloud.financasmt.ui.components.FinancasCard
+import mz.ribcloud.financasmt.ui.components.recordMotion
 import mz.ribcloud.financasmt.ui.components.FormDialog
 import mz.ribcloud.financasmt.ui.components.GhostButton
 import mz.ribcloud.financasmt.ui.components.LabeledField
@@ -363,8 +364,8 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
 
         if (postponed.isNotEmpty()) {
             item { Text("Adiadas", color = TextPrimaryColor, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
-            items(postponed) { entry ->
-                FinancasCard(Modifier.fillMaxWidth()) {
+            items(postponed, key = { "postponed:${it.recurring.id}:${it.occurrence.scheduledDate}" }) { entry ->
+                FinancasCard(recordMotion().fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(entry.recurring.description + " · " + money(entry.recurring.amount), color = TextPrimaryColor)
                         Text("Novo vencimento: " + entry.occurrence.effectiveDate +
@@ -382,7 +383,7 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
             val configured = isRecurringConfigured(item)
             val linkedWallet = item.walletId?.let { id -> wallets.find { it.id == id } }
             val next = if (configured) nextOccurrenceForDisplay(item, settledIds, today) else null
-            FinancasCard(Modifier.fillMaxWidth(), padding = 12) {
+            FinancasCard(recordMotion().fillMaxWidth(), padding = 12) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(item.description, color = TextPrimaryColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)

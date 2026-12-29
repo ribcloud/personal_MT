@@ -12,7 +12,7 @@
 .mt-actions,.mt-site nav{gap:clamp(18px,2.6vw,40px)}
 .mt-actions a,.mt-site footer a,.mt-end p,.mt-devices{gap:8px}
 .mt-site .mt-primary{display:inline-flex;align-items:center;justify-content:center;gap:14px;color:white;background:var(--rust);border-radius:100px;padding:16px 25px;font-weight:600;white-space:nowrap}
-.mt-site .mt-primary:hover{transform:translateY(-2px);background:#762710;color:white}
+.mt-site .mt-primary:hover{background:#762710;color:white}
 .mt-site header .mt-primary{padding:11px 20px}
 .mt-hero{isolation:isolate;position:relative;background:linear-gradient(125deg,#fff8ef 10%,#ffecda 62%,#ffd9b9);overflow:hidden}
 .mt-scene{position:absolute;inset:0;z-index:-1;background:url(/baia.svg) center bottom/100% auto no-repeat;mask-image:linear-gradient(to bottom,transparent,#000 15%)}
@@ -107,4 +107,13 @@
 @media(max-width:360px){
  .mt-copy .mt-actions{font-size:13px;gap:7px}
  .mt-copy .mt-actions a{padding-inline:11px}
+}
+
+@media (prefers-reduced-motion:no-preference){
+ .mt-example{--enter-y:9px;animation:mt-enter 290ms var(--ease-enter)}
+ .mt-site .mt-primary:hover{transform:translateY(-1px)}
+ .mt-site .mt-primary:active{transform:translateY(0)}
+ .mt-site summary svg{transition:transform 175ms var(--ease-enter)}
+ .mt-site details[open] p{--enter-y:-3px;animation:mt-enter 155ms var(--ease-enter)}
+ .mt-switch b,.mt-totals strong{animation:mt-fade 160ms ease-out}
 }

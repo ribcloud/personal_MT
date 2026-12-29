@@ -75,7 +75,7 @@ export default function Login({ initialMode = 'login' }: { initialMode?: Mode })
       <div className="absolute top-4 right-4">
         <ThemeToggle compact surface />
       </div>
-      <Card className="w-full max-w-md p-8 shadow-2xl">
+      <Card className="auth-panel w-full max-w-md p-8 shadow-2xl">
         <div className="flex flex-col flex-wrap items-center justify-center mb-8 gap-3">
           <div className="bg-surface-variant p-4 rounded-full">
             <WalletIcon className="w-10 h-10 text-accent drop-shadow-[0_0_15px_rgba(147,44,23,0.8)]" />

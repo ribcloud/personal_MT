@@ -851,7 +851,7 @@ export default function Account() {
 
       {/* Create profile modal */}
       {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 border border-border-subtle bg-surface shadow-2xl">
             <div className="flex items-start justify-between gap-4 mb-5">
               <div>
@@ -941,7 +941,7 @@ export default function Account() {
 
       {/* Reissue credentials modal */}
       {reissueProfile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 border border-border-subtle bg-surface shadow-2xl">
             <div className="flex items-start justify-between gap-4 mb-5">
               <div>
@@ -1031,7 +1031,7 @@ export default function Account() {
 
       {/* Own admin credentials modal */}
       {adminCredsOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 border border-border-subtle bg-surface shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-4 mb-5">
               <div>
@@ -1141,7 +1141,7 @@ export default function Account() {
 
       {/* Reset confirmation modal */}
       {resetOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 border-2 border-error/50 shadow-2xl">
             <div className="flex items-center gap-3 text-error-text mb-4">
               <AlertTriangle className="w-8 h-8" />

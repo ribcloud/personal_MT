@@ -39,6 +39,7 @@ import {
   Legend
 } from 'recharts';
 
+import { useSaveFeedback } from '../components/SaveFeedback';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -58,6 +59,7 @@ import { parseDateOnly } from '../lib/recurring-schedule';
 
 export default function Dashboard() {
   const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
+  const saved = useSaveFeedback();
   const navigate = useNavigate();
   
   // Real database states
@@ -348,7 +350,7 @@ export default function Dashboard() {
         });
       }
 
-      // Close modal & reset fields
+      saved('Registo guardado');
       closeModal();
     } catch (err) {
       console.error("Error saving quick action:", err);
@@ -594,7 +596,7 @@ export default function Dashboard() {
 
             {/* Notification Dropdown panel */}
             {isNotificationsOpen && (
-              <div className="absolute right-0 mt-2.5 w-80 bg-surface border border-border-subtle rounded-xl p-4 shadow-2xl z-40 animate-in fade-in slide-in-from-top-2 duration-150">
+              <div className="absolute right-0 mt-2.5 w-80 bg-surface border border-border-subtle rounded-xl p-4 shadow-2xl z-40 menu-popover from-top">
                 <div className="flex items-center justify-between pb-3 border-b border-border-subtle mb-3">
                   <span className="text-xs font-bold text-text-primary uppercase tracking-wider">Notificações</span>
                   <button onClick={() => setIsNotificationsOpen(false)} className="text-[10px] text-accent hover:underline font-semibold">Marcar lidas</button>
@@ -637,14 +639,14 @@ export default function Dashboard() {
           <Card className="p-6 h-full flex flex-col justify-between relative overflow-hidden group">
             {chartSlideIndex === 0 ? (
               // SLIDE 0: Original Bar chart
-              <div className="flex flex-col h-full animate-in fade-in slide-in-from-right-4 duration-300">
+              <div key="flow" className="flex flex-col h-full chart-panel previous">
                 <div className="flex items-center justify-between mb-4">
                   <div>
                     <h2 className="text-lg font-display font-bold text-text-primary tracking-wide">Fluxo do Período</h2>
                     <p className="text-text-muted text-xs">Entradas vs Saídas</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button onClick={() => setChartSlideIndex(1)} className="p-2 border border-border-subtle hover:border-accent/50 hover:text-text-primary rounded-full bg-surface transition-colors text-text-muted">
+                    <button aria-label="Ver evolução" onClick={() => setChartSlideIndex(1)} className="p-2 border border-border-subtle hover:border-accent/50 hover:text-text-primary rounded-full bg-surface transition-colors text-text-muted">
                       <ChevronRight className="w-4 h-4" />
                     </button>
                   </div>
@@ -683,12 +685,12 @@ export default function Dashboard() {
                         axisLine={false} 
                         tickFormatter={(v) => v >= 1000 ? `${v / 1000}k` : v}
                       />
-                      <Tooltip 
+                      <Tooltip animationDuration={100}
                         cursor={{ fill: 'var(--color-border-subtle)', fillOpacity: 0.25 }}
                         contentStyle={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border-subtle)', color: 'var(--color-text-primary)', borderRadius: '12px' }}
                         formatter={(v) => [formatMT(Number(v ?? 0)), 'Total']}
                       />
-                      <Bar dataKey="valor" radius={[8, 8, 0, 0]} maxBarSize={90}>
+                      <Bar animationDuration={280} animationEasing="ease-out" dataKey="valor" radius={[8, 8, 0, 0]} maxBarSize={90}>
                         {barChartData.map((entry, index) => (
                           <Cell key={`cell-${index}`} fill={entry.fill} />
                         ))}
@@ -699,14 +701,14 @@ export default function Dashboard() {
               </div>
             ) : (
               // SLIDE 1: Evolução Diária Chart (Area Chart)
-              <div className="flex flex-col h-full animate-in fade-in slide-in-from-left-4 duration-300">
+              <div key="trend" className="flex flex-col h-full chart-panel">
                 <div className="flex items-center justify-between mb-4">
                   <div>
                     <h2 className="text-lg font-display font-bold text-text-primary tracking-wide">Análise de Desempenho</h2>
                     <p className="text-text-muted text-xs">Gráfico Comparativo de Fluxo</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button onClick={() => setChartSlideIndex(0)} className="p-2 border border-border-subtle hover:border-accent/50 hover:text-text-primary rounded-full bg-surface transition-colors text-text-muted">
+                    <button aria-label="Ver fluxo do período" onClick={() => setChartSlideIndex(0)} className="p-2 border border-border-subtle hover:border-accent/50 hover:text-text-primary rounded-full bg-surface transition-colors text-text-muted">
                       <ChevronLeft className="w-4 h-4" />
                     </button>
                     <div className="p-2 border border-border-subtle rounded-full bg-surface-variant text-accent">
@@ -771,7 +773,7 @@ export default function Dashboard() {
                         </defs>
                         <XAxis dataKey="name" stroke="var(--color-text-muted)" tickLine={false} axisLine={false} dy={10} />
                         <YAxis stroke="var(--color-text-muted)" tickLine={false} axisLine={false} tick={false} width={0} />
-                        <Tooltip 
+                        <Tooltip animationDuration={100}
                           contentStyle={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border-subtle)', color: 'var(--color-text-primary)', borderRadius: '12px' }}
                           itemStyle={{ fontSize: '11px', fontWeight: 'bold' }}
                         />
@@ -779,8 +781,8 @@ export default function Dashboard() {
                           iconType="circle" 
                           wrapperStyle={{ fontSize: '11px', paddingTop: '15px' }}
                         />
-                        <Area type="monotone" dataKey="ganhos" name={accumulatedPeriod ? 'Ganhos acumulados' : 'Ganhos'} stroke="var(--color-success-text)" strokeWidth={3} fillOpacity={1} fill="url(#colorGanhos)" dot={{ stroke: 'var(--color-surface)', strokeWidth: 2, r: 4, fill: 'var(--color-success-text)' }} activeDot={{ r: 6 }} />
-                        <Area type="monotone" dataKey="gastos" name={accumulatedPeriod ? 'Gastos acumulados' : 'Gastos'} stroke="var(--color-expense)" strokeWidth={3} fillOpacity={1} fill="url(#colorGastos)" dot={{ stroke: 'var(--color-surface)', strokeWidth: 2, r: 4, fill: 'var(--color-expense)' }} activeDot={{ r: 6 }} />
+                        <Area animationDuration={280} animationEasing="ease-out" type="monotone" dataKey="ganhos" name={accumulatedPeriod ? 'Ganhos acumulados' : 'Ganhos'} stroke="var(--color-success-text)" strokeWidth={3} fillOpacity={1} fill="url(#colorGanhos)" dot={{ stroke: 'var(--color-surface)', strokeWidth: 2, r: 4, fill: 'var(--color-success-text)' }} activeDot={{ r: 6 }} />
+                        <Area animationDuration={280} animationEasing="ease-out" type="monotone" dataKey="gastos" name={accumulatedPeriod ? 'Gastos acumulados' : 'Gastos'} stroke="var(--color-expense)" strokeWidth={3} fillOpacity={1} fill="url(#colorGastos)" dot={{ stroke: 'var(--color-surface)', strokeWidth: 2, r: 4, fill: 'var(--color-expense)' }} activeDot={{ r: 6 }} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
@@ -955,7 +957,7 @@ export default function Dashboard() {
                         </span>
                       </div>
                       <div className="h-2 w-full bg-surface-variant rounded-full overflow-hidden">
-                        <div className="h-full rounded-full transition-all duration-300" style={{ width: `${pct}%`, backgroundColor: progressColor }} />
+                        <div className="h-full rounded-full progress-fill" style={{ width: `${pct}%`, backgroundColor: progressColor }} />
                       </div>
                     </div>
                   );
@@ -1146,8 +1148,8 @@ export default function Dashboard() {
 
       {/* DYNAMIC MODALS FOR QUICK ACTIONS */}
       {activeModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm animate-in fade-in duration-150">
-          <Card className="w-full max-w-md p-6 border-2 border-border-subtle shadow-2xl bg-surface animate-in zoom-in-95 duration-200">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm">
+          <Card className="w-full max-w-md p-6 border-2 border-border-subtle shadow-2xl bg-surface">
             <h2 className="text-xl font-display font-semibold mb-6 flex items-center gap-2">
               <span className="p-2 bg-primary/10 rounded-lg text-accent">
                 <Plus className="w-5 h-5" />

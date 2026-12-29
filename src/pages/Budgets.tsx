@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, PieChart } from 'lucide-react';
+import { useSaveFeedback } from '../components/SaveFeedback';
 import { useAuth } from '../contexts/AuthContext';
 import { subscribeToList, createBudget, updateBudget, deleteBudget } from '../lib/api';
 import { Card, Button } from '../components/ui';
@@ -21,6 +22,7 @@ const CATEGORY_OPTIONS = [
 
 export default function Budgets() {
   const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
+  const saved = useSaveFeedback();
   const [profileFilter, setProfileFilter] = useState('all');
 
   const [budgets, setBudgets] = useState<CategoryBudget[]>([]);
@@ -75,6 +77,7 @@ export default function Budgets() {
       } else {
         await createBudget(currentUser.uid, payload);
       }
+      saved('Orçamento guardado');
       closeModal();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Não foi possível guardar o orçamento.');
@@ -114,11 +117,11 @@ export default function Budgets() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h1 className="text-2xl font-display font-bold text-text-primary">Orçamentos por Categoria</h1>
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3 max-[430px]:flex-col max-[430px]:items-stretch">
           <select
             value={profileFilter}
             onChange={(e) => setProfileFilter(e.target.value)}
-            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
+            className="min-w-0 max-w-full truncate bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
             aria-label="Filtrar orçamentos por perfil"
           >
             <option value="all">Todos os orçamentos visíveis</option>
@@ -168,7 +171,7 @@ export default function Budgets() {
                 
                 <div className="h-2 w-full bg-surface-variant rounded-full overflow-hidden">
                   <div 
-                    className={`h-full transition-all duration-500 shadow-sm ${isOverLimit ? 'bg-error' : progress > 80 ? 'bg-warning' : 'bg-primary'}`}
+                    className={`h-full progress-fill shadow-sm ${isOverLimit ? 'bg-error' : progress > 80 ? 'bg-warning' : 'bg-primary'}`}
                     style={{ width: `${progress}%` }}
                   />
                 </div>
@@ -192,7 +195,7 @@ export default function Budgets() {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               {editingId !== null ? 'Editar Orçamento' : 'Novo Orçamento'}

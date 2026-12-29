@@ -1,6 +1,14 @@
 package mz.ribcloud.financasmt.ui.screens
 
 import android.graphics.Paint
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -201,23 +209,38 @@ fun DashboardScreen(viewModel: AppViewModel, navController: NavHostController) {
 
         item {
             FinancasCard(Modifier.fillMaxWidth(), padding = 18) {
-                if (chartSlide == 0) {
-                    FlowPeriodContent(
-                        totalIncome = totalIncome,
-                        totalExpense = totalExpense,
-                        balance = balance,
-                        relativeGainsPercentage = relativeGainsPercentage,
-                        onNext = { chartSlide = 1 }
-                    )
-                } else {
-                    PerformanceContent(
-                        points = lineChartData,
-                        period = lineChartPeriod,
-                        onPeriodChange = { lineChartPeriod = it },
-                        periodIncome = periodIncome,
-                        periodExpense = periodExpense,
-                        onBack = { chartSlide = 0 }
-                    )
+                AnimatedContent(
+                    targetState = chartSlide,
+                    transitionSpec = {
+                        val direction = if (targetState > initialState) 1 else -1
+                        val enter = fadeIn(tween(140, delayMillis = 50)) +
+                            slideInHorizontally(tween(190, easing = LinearOutSlowInEasing)) { width ->
+                                direction * width / 28
+                            }
+                        (enter togetherWith fadeOut(tween(85))).using(
+                            SizeTransform { _, _ -> tween(190, easing = LinearOutSlowInEasing) }
+                        )
+                    },
+                    label = "Gráfico do resumo"
+                ) { slide ->
+                    if (slide == 0) {
+                        FlowPeriodContent(
+                            totalIncome = totalIncome,
+                            totalExpense = totalExpense,
+                            balance = balance,
+                            relativeGainsPercentage = relativeGainsPercentage,
+                            onNext = { chartSlide = 1 }
+                        )
+                    } else {
+                        PerformanceContent(
+                            points = lineChartData,
+                            period = lineChartPeriod,
+                            onPeriodChange = { lineChartPeriod = it },
+                            periodIncome = periodIncome,
+                            periodExpense = periodExpense,
+                            onBack = { chartSlide = 0 }
+                        )
+                    }
                 }
             }
         }

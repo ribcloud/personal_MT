@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, Trash2, Edit2, ArrowDownRight, ArrowUpRight, Play, Check, Clock, X } from 'lucide-react';
+import { useSaveFeedback } from '../components/SaveFeedback';
 import { useAuth } from '../contexts/AuthContext';
 import {
   subscribeToList,
@@ -47,6 +48,7 @@ function formatDateLabel(value: string): string {
 
 export default function Recurrents() {
   const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
+  const saved = useSaveFeedback();
   const [profileFilter, setProfileFilter] = useState('all');
 
   const [recurrents, setRecurrents] = useState<RecurringTransaction[]>([]);
@@ -205,6 +207,7 @@ export default function Recurrents() {
       }
       setTodayDate(formatDateOnly(new Date()));
       if (!editingId) setProfileFilter('all');
+      saved('Recorrência guardada');
       closeModal();
       if (dueCount && !autoLaunch) requestAnimationFrame(() =>
         document.getElementById('pending-recurring')?.scrollIntoView({block:'nearest'}));
@@ -233,10 +236,10 @@ export default function Recurrents() {
       };
       if (t.isExpense) {
         await recordExpense(currentUser.uid, common);
-        alert(`Transação extra de MT ${t.amount.toLocaleString('pt-PT', { minimumFractionDigits: 2 })} lançada em Despesa.`);
+        saved(`Transação extra de MT ${t.amount.toLocaleString('pt-PT', { minimumFractionDigits: 2 })} lançada em Despesa.`);
       } else {
         await recordIncome(currentUser.uid, common);
-        alert(`Transação extra de MT ${t.amount.toLocaleString('pt-PT', { minimumFractionDigits: 2 })} lançada em Receita.`);
+        saved(`Transação extra de MT ${t.amount.toLocaleString('pt-PT', { minimumFractionDigits: 2 })} lançada em Receita.`);
       }
     } catch (err) {
       console.error(err);
@@ -279,6 +282,7 @@ export default function Recurrents() {
         confirmWalletId,
         date.getTime()
       );
+      saved(confirming.recurring.isExpense ? 'Pagamento confirmado' : 'Recebimento confirmado');
       setConfirming(null);
     } catch (err) {
       setConfirmError(err instanceof Error ? err.message : 'Não foi possível confirmar.');
@@ -309,6 +313,7 @@ export default function Recurrents() {
         rescheduleDate
       );
       setTodayDate(formatDateOnly(new Date()));
+      saved('Vencimento alterado para ' + formatDateLabel(rescheduleDate));
       setRescheduling(null);
     } catch (err) {
       setRescheduleError(err instanceof Error ? err.message : 'Não foi possível adiar.');
@@ -330,11 +335,11 @@ export default function Recurrents() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h1 className="text-2xl font-display font-bold text-text-primary">Transações Recorrentes</h1>
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3 max-[430px]:flex-col max-[430px]:items-stretch">
           <select
             value={profileFilter}
             onChange={(e) => setProfileFilter(e.target.value)}
-            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
+            className="min-w-0 max-w-full truncate bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
             aria-label="Filtrar recorrências por perfil"
           >
             <option value="all">Todas as recorrências visíveis</option>
@@ -527,7 +532,7 @@ export default function Recurrents() {
       </Card>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-xl font-display font-semibold mb-6">
               {editingId !== null ? 'Editar Recorrente' : 'Nova Recorrente'}
@@ -661,7 +666,7 @@ export default function Recurrents() {
       )}
 
       {confirming && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-2">
               {confirming.recurring.isExpense ? 'Confirmar pagamento' : 'Confirmar recebimento'}
@@ -730,7 +735,7 @@ export default function Recurrents() {
       )}
 
       {rescheduling && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-2">Alterar vencimento</h2>
             <p className="text-sm text-text-muted mb-5">{rescheduling.recurring.description} · Vencimento atual: {formatDateLabel(rescheduling.occurrence.effectiveDate)}</p>

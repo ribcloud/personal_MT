@@ -1,5 +1,11 @@
 package mz.ribcloud.financasmt.ui.components
 
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,6 +122,12 @@ fun formatDate(millis: Long, withTime: Boolean = false): String {
     val pattern = if (withTime) "dd/MM/yyyy HH:mm" else "dd/MM/yyyy"
     return SimpleDateFormat(pattern, ptLocale).format(Date(millis))
 }
+
+fun LazyItemScope.recordMotion(): Modifier = Modifier.animateItem(
+    fadeInSpec = tween(120),
+    placementSpec = tween(190, easing = LinearOutSlowInEasing),
+    fadeOutSpec = null
+)
 
 @Composable
 fun FinancasCard(
@@ -449,9 +462,20 @@ fun PrimaryButton(
     color: Color = BrandPrimary,
     contentColor: Color = OnBrandPrimary
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.985f else 1f,
+        animationSpec = tween(if (pressed) 75 else 130),
+        label = "Pressão no botão"
+    )
     Button(
         onClick = onClick,
-        modifier = modifier,
+        interactionSource = interaction,
+        modifier = modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        },
         enabled = enabled,
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = contentColor)
@@ -474,7 +498,11 @@ fun GhostButton(
 
 @Composable
 fun ProgressBar(progress: Float, color: Color, modifier: Modifier = Modifier) {
-    val clamped = progress.coerceIn(0f, 1f)
+    val clamped by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = tween(280, easing = LinearOutSlowInEasing),
+        label = "Progresso"
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()

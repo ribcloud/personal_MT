@@ -56,6 +56,7 @@ import mz.ribcloud.financasmt.ui.components.DateField
 import mz.ribcloud.financasmt.ui.components.DropdownField
 import mz.ribcloud.financasmt.ui.components.EmptyState
 import mz.ribcloud.financasmt.ui.components.FinancasCard
+import mz.ribcloud.financasmt.ui.components.recordMotion
 import mz.ribcloud.financasmt.ui.components.FormDialog
 import mz.ribcloud.financasmt.ui.components.LabeledField
 import mz.ribcloud.financasmt.ui.components.PrimaryButton
@@ -384,7 +385,7 @@ fun TransactionsScreen(viewModel: AppViewModel) {
             val walletName = row.walletId?.let { id -> wallets.find { it.id == id }?.name } ?: "-"
             val canMutate = mutabilityOf(row)
             val owner = profileLabel(profiles, row.profileId) + if (row.profileId == profileId) " (eu)" else ""
-            FinancasCard(Modifier.fillMaxWidth(), padding = 12) {
+            FinancasCard(recordMotion().fillMaxWidth(), padding = 12) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(row.description, color = TextPrimaryColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)

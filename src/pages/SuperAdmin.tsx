@@ -156,7 +156,7 @@ export default function SuperAdmin() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{[['Famílias',ids.length],['Contas',users.length],['Famílias suspensas',ids.filter(id=>holds.families?.[id]).length],['Contas suspensas',users.filter(([id])=>holds.accounts?.[id]).length]].map(([label,total])=><div className="rounded-2xl border border-stone-200 bg-white p-4" key={label}><p className="text-sm text-stone-600">{label}</p><strong className="text-3xl">{total}</strong></div>)}</div>
       <input className={field} placeholder="Pesquisar família ou utilizador" aria-label="Pesquisar" value={query} onChange={e=>setQuery(e.target.value)}/>
       {message}
-      {recovery && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+      {recovery && <div className="dialog-layer fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
         <section role="dialog" aria-modal="true" aria-label="Repor senha" className="max-w-md w-full rounded-2xl bg-white p-5 space-y-4">
           <h2 className="font-bold">Repor senha de @{recovery.name}</h2>
           <p>Envie este link de uso único em privado ao titular. Qualquer pessoa com o link pode escolher uma nova senha.</p>

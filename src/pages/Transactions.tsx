@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, Trash2, Edit2, Calendar, CreditCard, Filter, ToggleLeft, ToggleRight, ArrowLeftRight } from 'lucide-react';
 import { format } from 'date-fns';
 import { Link, useLocation } from 'react-router-dom';
+import { useSaveFeedback } from '../components/SaveFeedback';
 import { useAuth } from '../contexts/AuthContext';
 import {
   subscribeToList,
@@ -74,6 +75,7 @@ function combineDateWithTime(dateText: string, referenceMillis: number): number 
 
 export default function Transactions({ type }: TransactionsProps) {
   const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
+  const saved = useSaveFeedback();
   const location = useLocation();
   const [transactions, setTransactions] = useState<(Expense | Income)[]>([]);
   const [wallets, setWallets] = useState<Wallet[]>([]);
@@ -183,6 +185,7 @@ export default function Transactions({ type }: TransactionsProps) {
       } else {
         await recordIncome(currentUser.uid, common);
       }
+      saved('Transação guardada');
       closeModal();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Não foi possível guardar a transação.');
@@ -221,6 +224,7 @@ export default function Transactions({ type }: TransactionsProps) {
         currentBalance: parseFloat(walletBalance) || 0,
         profileId: profile?.id || null,
       });
+      saved('Carteira criada');
       setWalletName('');
       setWalletBalance('');
       setIsWalletModalOpen(false);
@@ -261,6 +265,7 @@ export default function Transactions({ type }: TransactionsProps) {
           profileId: profile?.id || null,
           walletId: targetWallet.id,
         });
+        saved('Depósito registado');
       } catch (err) {
         setActionError(err instanceof Error ? err.message : 'Não foi possível registar o depósito.');
       }
@@ -317,6 +322,7 @@ export default function Transactions({ type }: TransactionsProps) {
         timestamp: Date.now(),
       });
 
+      saved('Transferência registada');
       setIsTransferModalOpen(false);
       setTransferFromWalletId('');
       setTransferToWalletId('');
@@ -414,19 +420,24 @@ export default function Transactions({ type }: TransactionsProps) {
       )}
 
       {/* Tabs navigation list */}
-      <div className="flex bg-surface border border-border-subtle p-1.5 rounded-xl max-w-sm">
-        <Link 
-          to="/incomes" 
-          className={`flex-1 py-1.5 text-center text-xs font-bold tracking-wide uppercase rounded-lg transition-all ${type === 'incomes' ? 'bg-success/20 text-success-text border border-success/30 font-extrabold shadow-sm' : 'text-text-muted hover:text-text-primary hover:bg-surface-variant'}`}
-        >
-          Entradas (Ganhos)
-        </Link>
-        <Link 
-          to="/expenses" 
-          className={`flex-1 py-1.5 text-center text-xs font-bold tracking-wide uppercase rounded-lg transition-all ${type === 'expenses' ? 'bg-expense/20 text-expense border border-expense/30 font-extrabold shadow-sm' : 'text-text-muted hover:text-text-primary hover:bg-surface-variant'}`}
-        >
-          Saídas (Gastos)
-        </Link>
+      <div className="bg-surface border border-border-subtle p-1.5 rounded-xl max-w-sm">
+        <div className="relative flex">
+          <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1/2 rounded-lg border shadow-sm transition-[translate,background-color,border-color] duration-200 ease-out ${type === 'incomes' ? 'bg-success/20 border-success/30' : 'translate-x-full bg-expense/20 border-expense/30'}`} />
+          <Link
+            to="/incomes"
+            aria-current={type === 'incomes' ? 'page' : undefined}
+            className={`relative flex-1 py-1.5 text-center text-xs font-bold tracking-wide uppercase rounded-lg border border-transparent transition-colors ${type === 'incomes' ? 'text-success-text font-extrabold' : 'text-text-muted hover:text-text-primary hover:bg-surface-variant'}`}
+          >
+            Entradas (Ganhos)
+          </Link>
+          <Link
+            to="/expenses"
+            aria-current={type === 'expenses' ? 'page' : undefined}
+            className={`relative flex-1 py-1.5 text-center text-xs font-bold tracking-wide uppercase rounded-lg border border-transparent transition-colors ${type === 'expenses' ? 'text-expense font-extrabold' : 'text-text-muted hover:text-text-primary hover:bg-surface-variant'}`}
+          >
+            Saídas (Gastos)
+          </Link>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -647,7 +658,7 @@ export default function Transactions({ type }: TransactionsProps) {
 
       {/* Transaction Addition Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 border border-border-subtle bg-surface shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               {editingId !== null ? `Editar ${title.slice(0, -1)}` : `Nova ${title.slice(0, -1)}`}
@@ -731,7 +742,7 @@ export default function Transactions({ type }: TransactionsProps) {
 
       {/* Wallet Addition Modal */}
       {isWalletModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 border border-border-subtle bg-surface shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">Criar Nova Carteira</h2>
             <form onSubmit={handleCreateWallet} className="space-y-4">
@@ -771,8 +782,8 @@ export default function Transactions({ type }: TransactionsProps) {
 
       {/* Deposit Modal */}
       {isDepositModalOpen && depositWalletId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <Card className="w-full max-w-sm p-6 border border-border-subtle bg-surface shadow-2xl animate-fade-in">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <Card className="w-full max-w-sm p-6 border border-border-subtle bg-surface shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">Carregar Carteira</h2>
             <form onSubmit={handleDeposit} className="space-y-4">
               <div className="p-3 bg-surface-variant rounded-xl border border-border-subtle mb-2">
@@ -806,8 +817,8 @@ export default function Transactions({ type }: TransactionsProps) {
 
       {/* Transfer Wallet Modal */}
       {isTransferModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <Card className="w-full max-w-md p-6 border border-border-subtle bg-surface shadow-2xl animate-fade-in">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <Card className="w-full max-w-md p-6 border border-border-subtle bg-surface shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">Transferência Entre Carteiras</h2>
             <form onSubmit={handleTransfer} className="space-y-4">
               {transferError && (
@@ -881,7 +892,7 @@ export default function Transactions({ type }: TransactionsProps) {
       
       {/* Delete Confirmation Modal */}
       {deleteConfirmId && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-sm p-5 border border-error/20 bg-surface shadow-2xl">
             <h3 className="text-xl font-bold text-text-primary mb-2 font-display">Confirmar Remoção</h3>
             <p className="text-sm text-text-muted mb-5 leading-relaxed">

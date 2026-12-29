@@ -4,7 +4,6 @@ import {
   Home, 
   RefreshCw, 
   ChevronDown, 
-  ChevronUp, 
   Receipt, 
   PieChart, 
   CreditCard, 
@@ -141,11 +140,11 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       {isOpen && (
         <div 
           onClick={onClose}
-          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-45 md:hidden pointer-events-auto transition-opacity duration-300"
+          className="menu-scrim fixed inset-0 bg-black/60 backdrop-blur-xs z-45 md:hidden pointer-events-auto"
         />
       )}
 
-      <div className={`flex flex-col w-64 bg-nav-bg border-r border-nav-border h-screen fixed md:sticky top-0 left-0 bottom-0 font-sans select-none z-50 md:z-30 transition-transform duration-300 ease-in-out md:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <div className={`flex flex-col w-64 shrink-0 bg-nav-bg border-r border-nav-border h-screen fixed md:sticky top-0 left-0 bottom-0 font-sans select-none z-50 md:z-30 transition-transform duration-200 ease-out md:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         {/* Sidebar Header Logo */}
         <div className="p-6 flex items-center justify-between border-b border-nav-border/60">
           <div className="flex items-center gap-3">
@@ -208,6 +207,8 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
         {/* Planeamento (Dropdown Section) */}
         <div>
           <button
+            aria-expanded={isPlanningOpen}
+            aria-controls="planning-links"
             onClick={() => setIsPlanningOpen(!isPlanningOpen)}
             className="w-full flex items-center justify-between px-3.5 py-3 rounded-lg text-nav-muted hover:text-nav-text hover:bg-nav-hover-bg transition-colors"
           >
@@ -220,11 +221,12 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
               </svg>
               <span className="text-sm tracking-wide">Planeamento</span>
             </div>
-            {isPlanningOpen ? <ChevronDown className="w-4 h-4 text-nav-muted" /> : <ChevronUp className="w-4 h-4 text-nav-muted" />}
+            <ChevronDown aria-hidden="true" className={`w-4 h-4 text-nav-muted transition-transform duration-200 ${isPlanningOpen ? '' : '-rotate-90'}`} />
           </button>
 
-          {isPlanningOpen && (
-            <div className="pl-8 pr-2 mt-1 space-y-1 transition-all">
+          <div id="planning-links" inert={!isPlanningOpen}
+            className={`grid transition-[grid-template-rows] duration-200 ease-out ${isPlanningOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+            <div className="min-h-0 overflow-hidden pl-8 pr-2 space-y-1">
               {/* Recorrentes */}
               <Link
                 to="/recurrents"
@@ -253,7 +255,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
                 <span>Orçamentos</span>
               </Link>
             </div>
-          )}
+          </div>
         </div>
 
         {/* Dívidas */}
@@ -321,7 +323,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
 
         {/* Account Menu Popover */}
         {showProfileMenu && (
-          <div className="absolute bottom-full mb-2 left-4 right-4 bg-nav-popover border border-nav-border rounded-xl py-2 shadow-2xl z-40 animate-in fade-in slide-in-from-bottom-2 duration-150">
+          <div className="absolute bottom-full mb-2 left-4 right-4 bg-nav-popover border border-nav-border rounded-xl py-2 shadow-2xl z-40 menu-popover">
             <p className="px-3.5 py-1 text-[10px] font-bold text-nav-muted uppercase tracking-wider">
               Conta
             </p>
@@ -358,7 +360,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     </div>
 
       {isReportOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div className="w-full max-w-md p-8 rounded-xl border border-border-subtle bg-surface shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div>

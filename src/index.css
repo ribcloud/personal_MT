@@ -172,3 +172,92 @@ select option {
 .font-mono {
   font-variant-numeric: tabular-nums;
 }
+
+.dialog-layer > :first-child {
+  max-height: 90vh;
+  max-height: min(90dvh, 100%);
+  overflow-y: auto;
+}
+
+/* Movimento curto nas mudanças de contexto. A navegação e os totais ficam estáveis. */
+@keyframes mt-fade {
+  from { opacity: 0; }
+}
+
+@keyframes mt-enter {
+  from {
+    opacity: 0;
+    translate: var(--enter-x, 0) var(--enter-y, 6px);
+  }
+}
+
+@keyframes mt-check {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes mt-saved {
+  0% { opacity: 0; translate: 0 5px; }
+  8%, 92% { opacity: 1; translate: 0 0; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root { --ease-enter: cubic-bezier(.2, .75, .25, 1); }
+
+  /* Só opacidade aqui para não deslocar os diálogos de posição fixa. */
+  .app-view > :first-child,
+  .dialog-layer,
+  .menu-scrim {
+    animation: mt-fade 150ms ease-out;
+  }
+
+  .dialog-layer > :first-child,
+  .auth-panel {
+    --enter-y: 8px;
+    animation: mt-enter 190ms var(--ease-enter);
+  }
+
+  .menu-popover {
+    --enter-y: 4px;
+    animation: mt-enter 145ms var(--ease-enter);
+  }
+
+  .menu-popover.from-top { --enter-y: -4px; }
+
+  .chart-panel {
+    --enter-y: 0;
+    --enter-x: 10px;
+    animation: mt-enter 190ms var(--ease-enter);
+  }
+
+  .chart-panel.previous { --enter-x: -10px; }
+
+  .action-button {
+    transition: background-color 140ms, color 140ms, border-color 140ms,
+                scale 135ms var(--ease-enter);
+  }
+
+  .action-button:active:enabled {
+    scale: .985;
+    transition-duration: 75ms;
+  }
+
+  .progress-fill {
+    transition: width 280ms var(--ease-enter), background-color 180ms;
+  }
+
+  .save-feedback { animation: mt-saved 2400ms ease-out both; }
+  .save-feedback svg path {
+    stroke-dasharray: 24;
+    animation: mt-check 210ms 55ms var(--ease-enter) backwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

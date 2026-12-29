@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, Target } from 'lucide-react';
 import { format } from 'date-fns';
+import { useSaveFeedback } from '../components/SaveFeedback';
 import { useAuth } from '../contexts/AuthContext';
 import { subscribeToList, createGoal, updateGoal, deleteGoal, depositToGoal } from '../lib/api';
 import { Card, Button } from '../components/ui';
@@ -8,6 +9,7 @@ import { Goal, Wallet } from '../types';
 
 export default function Goals() {
   const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
+  const saved = useSaveFeedback();
   const [profileFilter, setProfileFilter] = useState('all');
 
   const [goals, setGoals] = useState<Goal[]>([]);
@@ -56,6 +58,7 @@ export default function Goals() {
     } else {
       await createGoal(currentUser.uid, payload);
     }
+    saved('Objetivo guardado');
     closeModal();
   };
 
@@ -106,6 +109,7 @@ export default function Goals() {
       timestamp: Date.now(),
     });
 
+    saved('Reforço registado');
     setIsFundModalOpen(false);
     setFundGoalId(null);
   };
@@ -123,11 +127,11 @@ export default function Goals() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h1 className="text-2xl font-display font-bold text-text-primary">Objetivos de Poupança</h1>
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3 max-[430px]:flex-col max-[430px]:items-stretch">
           <select
             value={profileFilter}
             onChange={(e) => setProfileFilter(e.target.value)}
-            className="bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
+            className="min-w-0 max-w-full truncate bg-surface-variant border border-border-subtle rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
             aria-label="Filtrar objetivos por perfil"
           >
             <option value="all">Todos os objetivos visíveis</option>
@@ -160,10 +164,10 @@ export default function Goals() {
                   </p>
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={() => openEditModal(g)} className="p-1.5 text-text-muted hover:text-accent transition-colors animate-fade-in" title="Editar">
+                  <button onClick={() => openEditModal(g)} className="p-1.5 text-text-muted hover:text-accent transition-colors" title="Editar">
                     <Edit2 className="w-4 h-4" />
                   </button>
-                  <button onClick={() => handleDelete(g.id)} className="p-1.5 text-text-muted hover:text-error-text transition-colors animate-fade-in" title="Apagar">
+                  <button onClick={() => handleDelete(g.id)} className="p-1.5 text-text-muted hover:text-error-text transition-colors" title="Apagar">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
@@ -181,7 +185,7 @@ export default function Goals() {
                 
                 <div className="h-3 w-full bg-surface-variant/80 rounded-full overflow-hidden border border-border-subtle">
                   <div 
-                    className={`h-full transition-all duration-1000 ${isCompleted ? 'bg-success shadow-[0_0_8px_rgba(29,106,81,0.8)]' : 'bg-info shadow-[0_0_8px_rgba(0,88,105,0.5)]'}`}
+                    className={`h-full progress-fill ${isCompleted ? 'bg-success shadow-[0_0_8px_rgba(29,106,81,0.8)]' : 'bg-info shadow-[0_0_8px_rgba(0,88,105,0.5)]'}`}
                     style={{ width: `${progress}%` }}
                   />
                 </div>
@@ -214,7 +218,7 @@ export default function Goals() {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               {editingId !== null ? 'Editar Meta' : 'Nova Meta'}
@@ -279,7 +283,7 @@ export default function Goals() {
 
       {/* Fund / Deposit Modal */}
       {isFundModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
               Depositar Valor no Objetivo

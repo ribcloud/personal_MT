@@ -8,6 +8,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -139,7 +145,18 @@ private fun MainApp(viewModel: AppViewModel) {
         bottomBar = { BottomBar(navController) }
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            NavHost(navController = navController, startDestination = "dashboard") {
+            val offset = with(LocalDensity.current) { 6.dp.roundToPx() }
+            NavHost(
+                navController = navController,
+                startDestination = "dashboard",
+                enterTransition = {
+                    fadeIn(tween(145, delayMillis = 35)) +
+                        slideInVertically(tween(180, easing = LinearOutSlowInEasing)) { offset }
+                },
+                exitTransition = { fadeOut(tween(80)) },
+                popEnterTransition = { fadeIn(tween(145, delayMillis = 35)) },
+                popExitTransition = { fadeOut(tween(80)) }
+            ) {
                 composable("dashboard") { DashboardScreen(viewModel, navController) }
                 composable("transactions") { TransactionsScreen(viewModel) }
                 composable("debts") { DebtsScreen(viewModel) }

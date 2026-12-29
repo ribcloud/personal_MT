@@ -18,7 +18,7 @@ export function Button({
   className = "", 
   ...props 
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' }) {
-  const baseStyle = "px-4 py-2 rounded-lg font-medium transition-colors flex items-center justify-center cursor-pointer";
+  const baseStyle = "action-button px-4 py-2 rounded-lg font-medium transition-colors flex items-center justify-center cursor-pointer";
   
   const variants = {
     primary: "bg-primary hover:bg-primary-dark text-white shadow-lg shadow-primary/20",
