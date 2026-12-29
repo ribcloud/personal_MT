@@ -29,6 +29,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.res.painterResource
+import mz.ribcloud.financasmt.R
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -149,6 +152,8 @@ fun LabeledField(
     keyboardType: KeyboardType = KeyboardType.Text,
     singleLine: Boolean = true
 ) {
+    val isPassword = keyboardType == KeyboardType.Password
+    var revealed by remember(label, isPassword) { mutableStateOf(false) }
     Column(modifier = modifier) {
         Text(label, color = TextMutedColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(4.dp))
@@ -158,7 +163,18 @@ fun LabeledField(
             modifier = Modifier.fillMaxWidth(),
             singleLine = singleLine,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            visualTransformation = if (keyboardType == KeyboardType.Password) {
+            trailingIcon = if (isPassword) {
+                {
+                    IconButton(onClick = { revealed = !revealed }) {
+                        Icon(
+                            painterResource(if (revealed) R.drawable.ic_hide_password else R.drawable.ic_show_password),
+                            contentDescription = if (revealed) "Ocultar palavra-passe" else "Mostrar palavra-passe",
+                            tint = TextMutedColor
+                        )
+                    }
+                }
+            } else null,
+            visualTransformation = if (isPassword && !revealed) {
                 androidx.compose.ui.text.input.PasswordVisualTransformation()
             } else androidx.compose.ui.text.input.VisualTransformation.None,
             shape = RoundedCornerShape(12.dp),
