@@ -1,10 +1,10 @@
 {
   "packageName": "mz.ribcloud.financasmt.staging",
-  "versionCode": 6,
-  "versionName": "1.0.5",
+  "versionCode": 7,
+  "versionName": "1.0.6",
   "apkUrl": "https://personal-mt.store/Financas-MT.apk",
-  "sha256": "a884d8b03d0ee2a746874190d7d04f2cf71bd0d8132522ccde9d3ddc6a528b25",
+  "sha256": "b2203b81658225d74e430a2ff7bba667f708ed905c0e876be80972c3eac540bc",
   "size": 9375696,
-  "notes": "Agora pode procurar e baixar atualizações no Finanças MT. O Android pede a sua confirmação antes de instalar.",
+  "notes": "Os empréstimos de «Devem-me» aparecem nas saídas, sem descontar o valor duas vezes da carteira.",
   "mandatory": false
 }
