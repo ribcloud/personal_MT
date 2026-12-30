@@ -1,6 +1,8 @@
 package mz.ribcloud.financasmt
 
 import android.app.Application
+import androidx.work.Constraints
+import androidx.work.NetworkType
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -40,10 +42,12 @@ class FinancasApp : Application() {
         } catch (_: Exception) {
         }
         SyncManager.init(this)
-        if (BuildConfig.BUILD_TYPE == "staging") return
         UpdateRepository.ensureNotificationChannel(this)
         try {
-            val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(12, TimeUnit.HOURS).build()
+            val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(12, TimeUnit.HOURS)
+                .setInitialDelay(12, TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
             WorkManager.getInstance(this).enqueueUniquePeriodicWork(
                 "update_check",
                 ExistingPeriodicWorkPolicy.KEEP,

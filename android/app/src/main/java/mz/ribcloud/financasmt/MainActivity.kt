@@ -1,6 +1,7 @@
 package mz.ribcloud.financasmt
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -81,6 +82,11 @@ class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra("open_updates", false)) viewModel.checkForUpdates(manual = true)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (getSharedPreferences("privacy", MODE_PRIVATE).getBoolean("blockScreenshots", false)) {
@@ -102,6 +108,9 @@ class MainActivity : ComponentActivity() {
                     session.firebaseUser != null -> LoadingScreen("A carregar a sua conta...")
                     else -> LoginScreen(viewModel)
                 }
+                val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) { viewModel.checkForUpdatesOnStartIfNeeded() }
+                UpdateDialog(updateState, viewModel)
             }
         }
     }
@@ -134,9 +143,6 @@ private val BOTTOM_ITEMS = listOf(
 @Composable
 private fun MainApp(viewModel: AppViewModel) {
     val navController = rememberNavController()
-    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
-
-    LaunchedEffect(Unit) { viewModel.checkForUpdatesOnStartIfNeeded() }
     LaunchedEffect(Unit) { viewModel.processDueRecurringAutomations() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.processDueRecurringAutomations() }
 
@@ -169,7 +175,6 @@ private fun MainApp(viewModel: AppViewModel) {
         }
     }
 
-    UpdateDialog(updateState, viewModel)
 }
 
 @Composable
@@ -263,7 +268,7 @@ private fun UpdateDialog(state: UpdateUiState, viewModel: AppViewModel) {
             title = { Text("Atualização pronta", color = TextPrimaryColor, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    state.message ?: "O APK foi descarregado e o SHA-256 foi verificado. Toque em Instalar para concluir.",
+                    state.message ?: "Toque em Instalar e confirme a atualização no Android.",
                     color = TextMutedColor,
                     fontSize = 13.sp
                 )

@@ -564,18 +564,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // --- Atualizações ---
 
     fun checkForUpdates(manual: Boolean = false) {
-        if (BuildConfig.BUILD_TYPE == "staging") {
-            if (manual) _updateState.update { it.copy(message = "Para atualizar, baixe o APK em personal-mt.store e abra o ficheiro no telemóvel.") }
-            return
-        }
+        val current = _updateState.value
+        if (current.checking || current.downloading || current.info != null) return
+        _updateState.value = UpdateUiState(checking = true)
         viewModelScope.launch {
-            _updateState.update { it.copy(checking = true, error = null, message = null) }
             val info = UpdateRepository.fetchLatest()
             if (info == null) {
                 _updateState.update {
                     it.copy(
                         checking = false,
-                        message = if (manual) "Não foi possível verificar atualizações agora. Verifique a internet." else null
+                        error = if (manual) "Não foi possível verificar atualizações agora. Verifique a internet." else null
                     )
                 }
                 return@launch
@@ -601,55 +599,51 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun downloadAndInstall() {
         val info = _updateState.value.info ?: return
+        if (_updateState.value.downloading || _updateState.value.apkFile != null) return
+        _updateState.update { it.copy(downloading = true, progress = 0, error = null, needsInstallPermission = false) }
         viewModelScope.launch {
-            _updateState.update { it.copy(downloading = true, progress = 0, error = null, needsInstallPermission = false) }
             try {
                 val file = UpdateRepository.downloadApk(app, info) { percent ->
                     _updateState.update { it.copy(progress = percent) }
                 }
                 _updateState.update { it.copy(downloading = false, progress = null, apkFile = file) }
-                if (!UpdateRepository.canInstallPackages(app)) {
-                    _updateState.update {
-                        it.copy(
-                            needsInstallPermission = true,
-                            message = "Autorize a instalação de apps desconhecidas para a Finanças MT e toque em Instalar."
-                        )
-                    }
-                    UpdateRepository.openInstallPermissionSettings(app)
-                } else {
-                    UpdateRepository.installApk(app, file, info)
-                }
+                installDownloaded()
             } catch (e: Exception) {
                 _updateState.update {
-                    it.copy(
-                        downloading = false,
-                        progress = null,
-                        error = e.message ?: "Falha ao descarregar a atualização."
-                    )
+                    it.copy(downloading = false, progress = null,
+                        error = "Não foi possível descarregar a atualização. Verifique a ligação e tente novamente.")
                 }
             }
         }
     }
 
     fun installDownloaded() {
-        val file = _updateState.value.apkFile ?: return
-        if (!UpdateRepository.canInstallPackages(app)) {
-            _updateState.update { it.copy(needsInstallPermission = true) }
-            UpdateRepository.openInstallPermissionSettings(app)
-        } else {
-            val info = _updateState.value.info ?: return
-            viewModelScope.launch {
-                try {
+        val state = _updateState.value
+        val info = state.info ?: return
+        val file = state.apkFile ?: return
+        viewModelScope.launch {
+            try {
+                if (!UpdateRepository.canInstallPackages(app)) {
+                    _updateState.update {
+                        it.copy(needsInstallPermission = true, error = null,
+                            message = "Autorize a instalação pelo Finanças MT. Depois volte e toque em Instalar.")
+                    }
+                    UpdateRepository.openInstallPermissionSettings(app)
+                } else {
+                    _updateState.update { it.copy(needsInstallPermission = false, message = null, error = null) }
                     UpdateRepository.installApk(app, file, info)
-                } catch (e: Exception) {
-                    _updateState.update { it.copy(error = e.message ?: "Atualização inválida.") }
+                }
+            } catch (e: Exception) {
+                _updateState.update {
+                    it.copy(apkFile = null, message = null, needsInstallPermission = false,
+                        error = "Não foi possível instalar a atualização. Feche esta janela e procure novamente.")
                 }
             }
         }
     }
 
     fun dismissUpdateDialog() {
-        _updateState.update { if (it.info?.mandatory == true) it else it.copy(info = null, error = null) }
+        _updateState.update { if (it.downloading || it.info?.mandatory == true) it else UpdateUiState() }
     }
 
     fun clearUpdateMessages() {

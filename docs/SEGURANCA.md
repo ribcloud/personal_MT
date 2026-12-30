@@ -25,8 +25,10 @@ membros passa pelo administrador da família.
   de sincronização continuam disponíveis para consulta local.
 - O Android permite bloquear capturas de ecrã em Conta. Bloqueia cópias automáticas e tráfego HTTP.
   O atualizador verifica a origem, o SHA-256, o identificador, a versão e o
-  certificado do APK antes de iniciar a instalação. O staging não recebe
-  atualizações de produção.
+  certificado do APK antes de iniciar a instalação. A aplicação distribuída
+  pelo site consulta apenas https://personal-mt.store/android-latest.json
+  e aceita apenas https://personal-mt.store/Financas-MT.apk, sem redirecionamentos.
+  A aplicação original mantém o canal separado do GitHub.
 
 ## Limites
 
@@ -67,4 +69,23 @@ O operador tem de iniciar sessão há menos de cinco minutos e confirmar o nome 
 
 A conta fica bloqueada durante o pedido. Se a operação for interrompida, o operador pode repetir a eliminação. A conclusão apaga as credenciais, a associação, o índice e a visibilidade, substitui os dados do perfil por um marcador e mantém o UID técnico para impedir a reutilização. Os registos financeiros e as cópias externas permanecem. Não existe reversão da exclusão no Auth.
 
-O nome público é Finanças MT. Os identificadores internos da aplicação Android e do projeto Firebase permanecem os mesmos para preservar as instalações e as contas existentes. O ficheiro distribuído em /Financas-MT.apk é a versão 1.0.4 (5).
+O nome público é Finanças MT. Os identificadores internos da aplicação Android e do projeto Firebase permanecem os mesmos para preservar as instalações e as contas existentes. O ficheiro distribuído em /Financas-MT.apk é a versão 1.0.5 (6).
+
+### Publicar uma atualização Android do site
+
+1. Compile `assembleStaging` com a chave usada no APK publicado. Aumente
+   `-PversionCode` e escolha `-PversionName` no formato `X.Y.Z`.
+2. Na raiz do repositório, com `aapt`, `apksigner` e Java no PATH, execute
+   `npm run android:update -- caminho/para/app-staging.apk "Novidades desta versão"`.
+   O comando lê o novo ficheiro antes de substituir o APK público. Confere
+   o identificador, o certificado e o número de versão e gera
+   `public/android-latest.json` com o tamanho e o SHA-256.
+3. Publique o JSON e o APK juntos na branch `saas-multitenant`. O comando
+   `npm run build` verifica se os dois ficheiros correspondem. Após a publicação,
+   confira o JSON e o APK servidos pelo domínio.
+
+A versão 1.0.5 é a primeira a consultar este canal. As versões anteriores
+precisam de uma instalação manual por cima da versão existente. A app verifica
+ao abrir, no botão de Atualizações e em segundo plano com internet a cada
+12 horas, conforme o agendamento do Android. O utilizador escolhe quando
+descarregar e confirma a instalação no sistema.

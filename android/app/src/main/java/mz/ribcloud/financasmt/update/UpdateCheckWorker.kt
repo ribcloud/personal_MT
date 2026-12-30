@@ -9,7 +9,6 @@ class UpdateCheckWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        if (mz.ribcloud.financasmt.BuildConfig.BUILD_TYPE == "staging") return Result.success()
         val info = UpdateRepository.fetchLatest() ?: return Result.success()
         if (UpdateRepository.isNewer(info)) {
             UpdateRepository.notifyUpdateAvailable(applicationContext, info)

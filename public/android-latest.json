@@ -1,0 +1,10 @@
+{
+  "packageName": "mz.ribcloud.financasmt.staging",
+  "versionCode": 6,
+  "versionName": "1.0.5",
+  "apkUrl": "https://personal-mt.store/Financas-MT.apk",
+  "sha256": "a884d8b03d0ee2a746874190d7d04f2cf71bd0d8132522ccde9d3ddc6a528b25",
+  "size": 9375696,
+  "notes": "Agora pode procurar e baixar atualizações no Finanças MT. O Android pede a sua confirmação antes de instalar.",
+  "mandatory": false
+}

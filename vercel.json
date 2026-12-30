@@ -7,6 +7,10 @@
   ],
   "headers": [
     {
+      "source": "/android-latest.json",
+      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+    },
+    {
       "source": "/Financas-MT.apk",
       "headers": [
         { "key": "Content-Disposition", "value": "attachment; filename=Financas-MT.apk" },

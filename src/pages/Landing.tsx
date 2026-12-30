@@ -52,6 +52,7 @@ const features = [
 ];
 const questions = [
   ['Como instalo no Android?', 'No telemóvel, toque em “Baixar APK” e abra o ficheiro Financas-MT.apk. A aplicação requer Android 8 ou superior e aparece como Finanças MT. Pode instalá-la ao lado da aplicação original.'],
+  ['Como atualizo a app no Android?', 'A partir da versão 1.0.5, toque em Atualizar quando aparecer o aviso ou vá a Mais → Conta & Família → Atualizações → Procurar atualização. Confirme a instalação no Android. Se usa uma versão anterior, baixe o APK aqui e abra o ficheiro para atualizar sem desinstalar.'],
   ['Posso usar o Finanças MT sozinho?', 'Sim. Pode criar uma família só com o seu perfil e adicionar outras pessoas quando quiser.'],
   ['Preciso de ligar a minha conta bancária?', 'Não. Introduz os valores manualmente. O Finanças MT organiza os seus registos e não movimenta dinheiro.'],
   ['Posso registar despesas sem internet?', 'Sim. Depois de entrar na conta, pode fazer registos offline. Volte a ligar o dispositivo à internet para sincronizar as alterações.'],

@@ -83,6 +83,10 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
+    app.get("/android-latest.json", (_req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      res.sendFile(path.join(distPath, "android-latest.json"));
+    });
     const apk = "Financas-MT.apk";
     app.get("/" + apk, (_req, res) => {
       res.setHeader("Cache-Control", "no-store");
