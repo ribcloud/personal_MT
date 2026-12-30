@@ -210,26 +210,31 @@ function debtWalletEffect(debt: Entity): { walletId: string | null; delta: numbe
 }
 
 const LOAN_INCOME_PREFIX = 'loan-in:';
-export const isLoanIncome = (id: string) => id.startsWith(LOAN_INCOME_PREFIX);
+const LOAN_EXPENSE_PREFIX = 'loan-out:';
+export const isLoanMovement = (id: string) => id.startsWith(LOAN_INCOME_PREFIX) || id.startsWith(LOAN_EXPENSE_PREFIX);
 
-// A dívida já ajustou a carteira. Esta entrada só representa o crédito no histórico.
-function syncLoanIncome(maps: Maps, debt: Entity, previous?: Entity, restoring = false): void {
-  const id = LOAN_INCOME_PREFIX + debt.id;
+// A dívida já ajustou a carteira. Este movimento só representa o fluxo no histórico.
+function syncLoanMovement(maps: Maps, debt: Entity, previous?: Entity, restoring = false): void {
+  const outgoing = debtDirectionOf(debt) === 'owed';
+  const id = (outgoing ? LOAN_EXPENSE_PREFIX : LOAN_INCOME_PREFIX) + debt.id;
+  const history = outgoing ? maps.expenses : maps.incomes;
+  if (outgoing) maps.incomes.delete(LOAN_INCOME_PREFIX + debt.id);
+  else maps.expenses.delete(LOAN_EXPENSE_PREFIX + debt.id);
   const { walletId, delta } = debtWalletEffect(debt);
-  const entry = maps.incomes.get(id);
-  let amount = delta;
+  const entry = history.get(id);
+  let amount = Math.abs(delta);
   if (restoring && entry) {
     amount = Number(entry.amount);
   } else if (previous && entry) {
-    // Amortizações já são saídas. Só uma correção da dívida altera o valor recebido.
-    amount = Number(entry.amount) + (delta - Math.max(0, debtWalletEffect(previous).delta));
+    // As amortizações têm movimentos próprios. Preserve o valor original.
+    amount = Number(entry.amount) + (Math.abs(delta) - Math.abs(debtWalletEffect(previous).delta));
   }
-  if (!walletId || debt.isDeleted || debtDirectionOf(debt) !== 'owe' || !(amount > 0)) {
-    maps.incomes.delete(id);
+  if (!walletId || debt.isDeleted || !(amount > 0)) {
+    history.delete(id);
     return;
   }
-  maps.incomes.set(id, {
-    id, description: `Empréstimo recebido: ${debt.title ?? ''}`,
+  history.set(id, {
+    id, description: `Empréstimo ${outgoing ? 'concedido' : 'recebido'}: ${debt.title ?? ''}`,
     amount, category: 'Outros', walletId, timestamp: entry?.timestamp ?? debt.updatedAt,
     profileId: debt.profileId, isDeleted: false, updatedAt: debt.updatedAt, source: debt.source,
   });
@@ -272,7 +277,7 @@ function updateDebtEntity(maps: Maps, payload: Record<string, any>, op: DataOp):
     if (newEffect.walletId) adjustWallet(maps, newEffect.walletId, newEffect.delta);
   }
   maps.debts.set(id, next);
-  syncLoanIncome(maps, next, old);
+  syncLoanMovement(maps, next, old);
 }
 
 function createTx(
@@ -304,7 +309,7 @@ function updateTx(
   if (typeof id !== 'string') return;
   const old = maps[collection].get(id);
   if (!old) return;
-  if (kind === 'income' && isLoanIncome(id)) return;
+  if (isLoanMovement(id)) return;
   if (!canMutateTx(origins, id, op)) return;
   const rawPatch = isRecord(payload.patch) ? payload.patch : {};
   const patch: Record<string, any> = {};
@@ -380,7 +385,7 @@ function softDelete(
   if (typeof id !== 'string') return;
   const old = maps[collection].get(id);
   if (!old) return;
-  if (kind === 'income' && isLoanIncome(id)) return;
+  if (isLoanMovement(id)) return;
   if (kind && !canMutateTx(origins, id, op)) return;
   if (kind && !old.isDeleted) adjustWallet(maps, old.walletId, -txDelta(old, kind));
   maps[collection].set(id, {
@@ -402,7 +407,7 @@ function applyOp(maps: Maps, origins: TxOrigins, op: DataOp): void {
           const entity = normalizeEntity(raw, op);
           if (!entity) continue;
           maps[collection].set(entity.id, entity);
-          if (collection === 'debts') syncLoanIncome(maps, entity, undefined, true);
+          if (collection === 'debts') syncLoanMovement(maps, entity, undefined, true);
           if (TX_COLLECTIONS.includes(collection)) {
             origins.delete(entity.id);
             if (op.actorProfileId) {
@@ -455,7 +460,7 @@ function applyOp(maps: Maps, origins: TxOrigins, op: DataOp): void {
       if (entity.kind === 'product') entity.walletId = null;
       else if (typeof entity.walletId !== 'string' || !entity.walletId) entity.walletId = null;
       maps.debts.set(entity.id, entity);
-      syncLoanIncome(maps, entity);
+      syncLoanMovement(maps, entity);
       const effect = debtWalletEffect(entity);
       if (effect.walletId) adjustWallet(maps, effect.walletId, effect.delta);
       return;
@@ -469,6 +474,7 @@ function applyOp(maps: Maps, origins: TxOrigins, op: DataOp): void {
       const effect = debtWalletEffect(old);
       if (effect.walletId) adjustWallet(maps, effect.walletId, -effect.delta);
       maps.incomes.delete(LOAN_INCOME_PREFIX + old.id);
+      maps.expenses.delete(LOAN_EXPENSE_PREFIX + old.id);
       softDelete(maps, origins, 'debts', payload, op);
       return;
     }

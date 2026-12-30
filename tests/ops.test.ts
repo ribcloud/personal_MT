@@ -354,6 +354,11 @@ test('receivable money debt debits the wallet on create and credits on receive',
   assert.equal(state.debts.find((d) => d.id === 'd-rec')?.kind, 'money');
   assert.equal(state.debts.find((d) => d.id === 'd-rec')?.walletId, 'w1');
 
+  assert.equal(state.expenses.length, 1);
+  assert.equal(state.expenses[0].id, 'loan-out:d-rec');
+  assert.equal(state.expenses[0].walletId, 'w1');
+  assert.equal(state.expenses[0].amount, 800);
+  const issuedAt = state.expenses[0].timestamp;
   const receive = op('device-a', 2, 'debt.amortize', {
     debtId: 'd-rec',
     title: 'Empréstimo João',
@@ -367,14 +372,24 @@ test('receivable money debt debits the wallet on create and credits on receive',
   assert.equal(state.wallets.find((w) => w.id === 'w2')?.currentBalance, 350);
   assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, -300);
   assert.equal(state.debts.find((d) => d.id === 'd-rec')?.paidAmount, 250);
-  assert.equal(state.expenses.length, 0);
+  assert.equal(state.expenses.length, 1);
+  assert.equal(state.expenses[0].timestamp, issuedAt);
+  assert.equal(state.incomes[0].amount - state.expenses[0].amount, -550);
   const received = state.incomes.find((i) => i.id === 'inc-rec');
   assert.equal(received?.description, 'Recebimento de Dívida: Empréstimo João');
   assert.equal(received?.amount, 250);
   assert.equal(received?.walletId, 'w2');
 
+  const edit = op('device-a', 3, 'debt.update', { id: 'd-rec', patch: { totalAmount: 900 } });
+  const edited = project([base, create, receive, edit]);
+  assert.equal(edited.expenses.length, 1);
+  assert.equal(edited.expenses[0].amount, 900);
+  assert.equal(edited.expenses[0].timestamp, issuedAt);
+  assert.equal(edited.wallets.find((w) => w.id === 'w1')?.currentBalance, -400);
+
   const del = op('device-a', 3, 'debt.delete', { id: 'd-rec' });
   state = project([base, create, receive, del]);
+  assert.equal(state.expenses.length, 0);
   assert.equal(state.wallets.find((w) => w.id === 'w1')?.currentBalance, 250);
   assert.equal(state.wallets.find((w) => w.id === 'w2')?.currentBalance, 350);
 });

@@ -102,6 +102,14 @@ Regras de atribuição e edição:
   projeção e na camada de API/UI; as regras garantem o caminho do ator,
   `actorRole`, tipos permitidos, write-once e visibilidade.
 
+### Saída de dinheiro emprestado
+
+Em «Devem-me» com dinheiro e carteira, a projeção gera uma saída em
+`expenses` com o identificador `loan-out:<id da dívida>`. Só a dívida
+debita a carteira. A saída entra no saldo do mês do empréstimo e cada
+devolução entra como receita na data de recebimento. A edição e a
+eliminação são feitas em Dívidas. Bens e produtos ficam de fora.
+
 ### Entrada de dinheiro emprestado
 
 Ao registar «Eu devo» em dinheiro com carteira, a projeção inclui em

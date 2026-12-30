@@ -27,7 +27,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import mz.ribcloud.financasmt.data.ops.isLoanIncome
+import mz.ribcloud.financasmt.data.ops.isLoanMovement
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -403,7 +403,7 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
-                        if (tab == "incomes" && isLoanIncome(row.id)) {
+                        if (isLoanMovement(row.id)) {
                             Text("Editar em Dívidas", color = TextMutedColor, fontSize = 11.sp)
                         } else Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             IconButton(

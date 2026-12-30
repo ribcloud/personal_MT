@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, Trash2, Edit2, Calendar, CreditCard, Filter, ToggleLeft, ToggleRight, ArrowLeftRight } from 'lucide-react';
 import { format } from 'date-fns';
 import { Link, useLocation } from 'react-router-dom';
-import { isLoanIncome } from '../lib/ops';
+import { isLoanMovement } from '../lib/ops';
 import { useSaveFeedback } from '../components/SaveFeedback';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -592,7 +592,7 @@ export default function Transactions({ type }: TransactionsProps) {
               ) : (
                 [...filteredTransactions].sort((a,b) => b.timestamp - a.timestamp).map((t) => {
                   const wName = t.walletId ? wallets.find(w => w.id === t.walletId)?.name || 'Outra' : '-';
-                  const loan = kind === 'income' && isLoanIncome(t.id);
+                  const loan = isLoanMovement(t.id);
                   const mutate = canMutate(t);
                   return (
                     <tr key={t.id} className="hover:bg-surface-variant/30 transition-colors">

@@ -270,7 +270,9 @@ class OpsProjectionTest {
         assertEquals(350.0, state.wallets.first { it.id == "w2" }.currentBalance, 0.001)
         assertEquals(-300.0, state.wallets.first { it.id == "w1" }.currentBalance, 0.001)
         assertEquals(250.0, state.debts.first().paidAmount, 0.001)
-        assertEquals(0, state.expenses.size)
+        assertEquals("loan-out:d-rec", state.expenses.single().id)
+        assertEquals("w1", state.expenses.single().walletId)
+        assertEquals(800.0, state.expenses.single().amount, 0.001)
         val received = state.incomes.first { it.id == "inc-rec" }
         assertEquals("Recebimento de Dívida: Empréstimo João", received.description)
         assertEquals(250.0, received.amount, 0.001)
@@ -278,6 +280,7 @@ class OpsProjectionTest {
 
         val del = op("device-a", 3, "debt.delete", jsonObjectOf("id" to "d-rec"))
         state = project(listOf(base, create, receive, del))
+        assertTrue(state.expenses.isEmpty())
         assertEquals(250.0, state.wallets.first { it.id == "w1" }.currentBalance, 0.001)
         assertEquals(350.0, state.wallets.first { it.id == "w2" }.currentBalance, 0.001)
     }
