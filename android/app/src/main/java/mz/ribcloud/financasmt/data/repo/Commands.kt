@@ -607,6 +607,7 @@ object Commands {
             jsonObjectOf(
                 "id" to it.id, "title" to it.title, "totalAmount" to it.totalAmount,
                 "paidAmount" to it.paidAmount, "dueDateMillis" to it.dueDateMillis,
+                "direction" to it.direction, "kind" to it.kind, "walletId" to it.walletId,
                 "isCompleted" to it.isCompleted, "profileId" to it.profileId,
                 "isDeleted" to it.isDeleted, "updatedAt" to it.updatedAt, "source" to it.source
             )

@@ -289,6 +289,12 @@ test('payable debt credits the linked wallet and adjusts on update/pay/delete', 
   assert.equal(state.wallets[0].currentBalance, 1400); // 500 + (1000 - 100)
   assert.equal(state.debts.find((d) => d.id === 'd-pay')?.direction, 'owe');
   assert.equal(state.debts.find((d) => d.id === 'd-pay')?.walletId, 'w1');
+  assert.equal(state.incomes.length, 1);
+  const opening = state.incomes[0];
+  assert.equal(opening.amount, 900);
+  assert.equal(opening.walletId, 'w1');
+  assert.equal(opening.description, 'Empréstimo recebido: Empréstimo');
+  assert.equal(opening.profileId, state.debts[0].profileId);
 
   const update = op('device-a', 2, 'debt.update', { id: 'd-pay', patch: { totalAmount: 1200 } });
   state = project([base, create, update]);
@@ -305,6 +311,14 @@ test('payable debt credits the linked wallet and adjusts on update/pay/delete', 
   state = project([base, create, update, pay]);
   assert.equal(state.wallets[0].currentBalance, 1300);
   assert.equal(state.debts.find((d) => d.id === 'd-pay')?.paidAmount, 400);
+  assert.equal(state.incomes.length, 1);
+  assert.equal(state.incomes[0].timestamp, opening.timestamp);
+  assert.equal(state.incomes[0].amount, 1100);
+  const restore = op('device-b', 4, 'snapshot.merge', { collections: state });
+  const restored = project([restore, restore]);
+  assert.equal(restored.incomes.length, 1);
+  assert.equal(restored.incomes[0].amount, 1100);
+  assert.equal(restored.wallets[0].currentBalance, 1300);
   assert.equal(state.expenses.find((e) => e.id === 'exp-pay')?.description, 'Amortização de Dívida: Empréstimo');
   assert.equal(state.expenses.find((e) => e.id === 'exp-pay')?.walletId, 'w1');
 
@@ -312,6 +326,7 @@ test('payable debt credits the linked wallet and adjusts on update/pay/delete', 
   state = project([base, create, update, pay, del]);
   assert.equal(state.wallets[0].currentBalance, 500);
   assert.equal(state.debts.find((d) => d.id === 'd-pay')?.isDeleted, true);
+  assert.equal(state.incomes.length, 0);
 });
 
 test('receivable money debt debits the wallet on create and credits on receive', () => {

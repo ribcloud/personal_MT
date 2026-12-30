@@ -534,7 +534,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
                         onSelect = { walletId = it.id; formError = null }
                     )
                     Text(
-                        "O valor em dívida é automaticamente creditado nesta carteira; ao pagar, o valor sai da carteira escolhida.",
+                        "O valor em dívida entra nesta carteira e aparece em Entradas como empréstimo recebido. Cada pagamento aparece em Saídas.",
                         color = TextMutedColor,
                         fontSize = 11.sp
                     )

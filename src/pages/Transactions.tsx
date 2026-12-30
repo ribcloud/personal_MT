@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, Trash2, Edit2, Calendar, CreditCard, Filter, ToggleLeft, ToggleRight, ArrowLeftRight } from 'lucide-react';
 import { format } from 'date-fns';
 import { Link, useLocation } from 'react-router-dom';
+import { isLoanIncome } from '../lib/ops';
 import { useSaveFeedback } from '../components/SaveFeedback';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -591,6 +592,7 @@ export default function Transactions({ type }: TransactionsProps) {
               ) : (
                 [...filteredTransactions].sort((a,b) => b.timestamp - a.timestamp).map((t) => {
                   const wName = t.walletId ? wallets.find(w => w.id === t.walletId)?.name || 'Outra' : '-';
+                  const loan = kind === 'income' && isLoanIncome(t.id);
                   const mutate = canMutate(t);
                   return (
                     <tr key={t.id} className="hover:bg-surface-variant/30 transition-colors">
@@ -628,6 +630,9 @@ export default function Transactions({ type }: TransactionsProps) {
                         {type === 'expenses' ? '-' : '+'}MT {t.amount.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                       <td className="px-6 py-4 text-right">
+                        {loan ? (
+                          <Link to="/debts" className="text-xs font-semibold text-accent hover:underline">Ver em Dívidas</Link>
+                        ) : (
                         <div className="flex items-center justify-end gap-1">
                           <button
                             onClick={() => openEditModal(t)}
@@ -646,6 +651,7 @@ export default function Transactions({ type }: TransactionsProps) {
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
+                        )}
                       </td>
                     </tr>
                   );

@@ -67,4 +67,4 @@ O operador tem de iniciar sessão há menos de cinco minutos e confirmar o nome 
 
 A conta fica bloqueada durante o pedido. Se a operação for interrompida, o operador pode repetir a eliminação. A conclusão apaga as credenciais, a associação, o índice e a visibilidade, substitui os dados do perfil por um marcador e mantém o UID técnico para impedir a reutilização. Os registos financeiros e as cópias externas permanecem. Não existe reversão da exclusão no Auth.
 
-O nome público é Finanças MT. Os identificadores internos da aplicação Android e do projeto Firebase permanecem os mesmos para preservar as instalações e as contas existentes. O ficheiro distribuído em /Financas-MT.apk é a versão 1.0.3 (4).
+O nome público é Finanças MT. Os identificadores internos da aplicação Android e do projeto Firebase permanecem os mesmos para preservar as instalações e as contas existentes. O ficheiro distribuído em /Financas-MT.apk é a versão 1.0.4 (5).

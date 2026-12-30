@@ -212,6 +212,10 @@ class OpsProjectionTest {
         assertEquals(1400.0, state.wallets.first().currentBalance, 0.001)
         assertEquals("owe", state.debts.first().direction)
         assertEquals("w1", state.debts.first().walletId)
+        val opening = state.incomes.single()
+        assertEquals(900.0, opening.amount, 0.001)
+        assertEquals("Empréstimo recebido: Empréstimo", opening.description)
+        assertEquals("w1", opening.walletId)
 
         val update = op("device-a", 2, "debt.update", jsonObjectOf("id" to "d-pay", "patch" to jsonObjectOf("totalAmount" to 1200.0)))
         state = project(listOf(base, create, update))
@@ -226,12 +230,15 @@ class OpsProjectionTest {
         state = project(listOf(base, create, update, pay))
         assertEquals(1300.0, state.wallets.first().currentBalance, 0.001)
         assertEquals(400.0, state.debts.first().paidAmount, 0.001)
+        assertEquals(1100.0, state.incomes.single().amount, 0.001)
+        assertEquals(opening.timestamp, state.incomes.single().timestamp)
         assertEquals("Amortização de Dívida: Empréstimo", state.expenses.first { it.id == "exp-pay" }.description)
 
         val del = op("device-a", 4, "debt.delete", jsonObjectOf("id" to "d-pay"))
         state = project(listOf(base, create, update, pay, del))
         assertEquals(500.0, state.wallets.first().currentBalance, 0.001)
         assertTrue(state.debts.none { it.id == "d-pay" })
+        assertTrue(state.incomes.isEmpty())
     }
 
     @Test

@@ -102,6 +102,20 @@ Regras de atribuição e edição:
   projeção e na camada de API/UI; as regras garantem o caminho do ator,
   `actorRole`, tipos permitidos, write-once e visibilidade.
 
+### Entrada de dinheiro emprestado
+
+Ao registar «Eu devo» em dinheiro com carteira, a projeção inclui em
+`incomes` uma entrada com o identificador `loan-in:<id da dívida>`.
+O valor inicial corresponde ao total menos o que já estava pago. Só a
+operação da dívida altera a carteira. Cada amortização gera a sua própria
+saída e preserva o montante e a data da entrada.
+
+As correções são feitas em Dívidas. A edição ajusta a mesma entrada pela
+diferença no crédito da carteira e a eliminação remove a entrada.
+Na importação de um backup com essa entrada, a projeção conserva o valor
+e a data guardados. Nos ficheiros antigos sem essa entrada, usa o montante
+pendente e `updatedAt` da dívida, se houver uma carteira associada.
+
 ### Regra de ouro para edições concorrentes
 
 O delta de uma edição é calculado contra a entidade **já projetada** no momento

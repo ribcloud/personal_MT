@@ -332,6 +332,9 @@ export default function Dashboard() {
       }
       else if (activeModal === 'debt') {
         await createDebt(uid, {
+          direction: 'owe',
+          kind: 'money',
+          walletId: formWalletId,
           title: formDesc || 'Dívida',
           totalAmount: parseFloat(formTotalAmt) || 0,
           paidAmount: parseFloat(formPaidAmt) || 0,
@@ -1158,7 +1161,7 @@ export default function Dashboard() {
               {activeModal === 'income' && 'Nova Entrada (Receita)'}
               {activeModal === 'recurrent' && 'Nova Recorrência Periódica'}
               {activeModal === 'budget' && 'Adicionar Limite de Orçamento'}
-              {activeModal === 'debt' && 'Novo Registo de Dívida'}
+              {activeModal === 'debt' && 'Nova dívida · Eu devo'}
               {activeModal === 'goal' && 'Criar Novo Objetivo de Poupança'}
             </h2>
 
@@ -1212,20 +1215,26 @@ export default function Dashboard() {
                 </div>
               )}
 
-              {/* Form Input 4: Wallet Selection for Expenses & Incomes */}
-              {(activeModal === 'expense' || activeModal === 'income') && (
+              {(activeModal === 'expense' || activeModal === 'income' || activeModal === 'debt') && (
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-text-muted">Carteira de Destino</label>
-                  <select 
+                  <label htmlFor="quick-wallet" className="text-sm font-medium text-text-muted">
+                    {activeModal === 'debt' ? 'Carteira que recebe o empréstimo' : 'Carteira de Destino'}
+                  </label>
+                  <select id="quick-wallet" required={activeModal === 'debt'}
                     value={formWalletId}
                     onChange={e => setFormWalletId(e.target.value)}
                     className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent transition-colors"
                   >
-                    <option value="">Nenhuma / Sem Carteira</option>
+                    <option value="">{activeModal === 'debt' ? 'Escolha uma carteira' : 'Nenhuma / Sem Carteira'}</option>
                     {wallets.map(w => (
                       <option key={w.id} value={w.id}>{w.name} (MT {w.currentBalance.toLocaleString('pt-PT', { minimumFractionDigits: 2 })})</option>
                     ))}
                   </select>
+                  {activeModal === 'debt' && (
+                    <p className="text-xs text-text-muted">{wallets.length
+                      ? 'A entrada corresponde ao total da dívida menos o valor já pago.'
+                      : 'Crie primeiro uma carteira em Giro de Caixa.'}</p>
+                  )}
                 </div>
               )}
 
@@ -1309,6 +1318,7 @@ export default function Dashboard() {
                       <label className="text-sm font-medium text-text-muted">Dívida Total (MT)</label>
                       <input 
                         type="number" 
+                        min="0.01" step="0.01"
                         value={formTotalAmt}
                         onChange={e => setFormTotalAmt(e.target.value)}
                         required
@@ -1320,6 +1330,7 @@ export default function Dashboard() {
                       <label className="text-sm font-medium text-text-muted">Já Pago (MT)</label>
                       <input 
                         type="number" 
+                        min="0" step="0.01" max={formTotalAmt || undefined}
                         value={formPaidAmt}
                         onChange={e => setFormPaidAmt(e.target.value)}
                         placeholder="0.00"

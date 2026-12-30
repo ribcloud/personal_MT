@@ -249,10 +249,40 @@ private fun debtWalletEffect(debt: JSONObject): Pair<String?, Double> {
     return walletId to delta
 }
 
+private const val LOAN_INCOME_PREFIX = "loan-in:"
+fun isLoanIncome(id: String) = id.startsWith(LOAN_INCOME_PREFIX)
+
+// O saldo já é ajustado pela dívida. Este movimento só representa a entrada no histórico.
+private fun syncLoanIncome(maps: EntityMaps, debt: JSONObject, previous: JSONObject? = null, restoring: Boolean = false) {
+    val id = LOAN_INCOME_PREFIX + debt.str("id")
+    val (wallet, delta) = debtWalletEffect(debt)
+    val entry = maps.incomes[id]
+    val amount = when {
+        restoring && entry != null -> entry.dbl("amount")
+        previous != null && entry != null -> {
+            // Amortizações já são saídas. Só uma correção da dívida altera o valor recebido.
+            entry.dbl("amount") + (delta - debtWalletEffect(previous).second.coerceAtLeast(0.0))
+        }
+        else -> delta
+    }
+    if (wallet == null || debt.bool("isDeleted") || debtDirectionOf(debt) != "owe" || amount <= 0.0) {
+        maps.incomes.remove(id)
+        return
+    }
+    maps.incomes[id] = jsonObjectOf(
+        "id" to id, "description" to "Empréstimo recebido: ${debt.str("title")}",
+        "amount" to amount, "category" to "Outros", "walletId" to wallet,
+        "timestamp" to (entry?.lng("timestamp") ?: debt.lng("updatedAt")),
+        "profileId" to debt.nstr("profileId"), "isDeleted" to false,
+        "updatedAt" to debt.lng("updatedAt"), "source" to debt.nstr("source")
+    )
+}
+
 private fun applyDebtCreate(maps: EntityMaps, raw: Any?, op: DataOp) {
     val entity = normalizeEntity(raw, op) ?: return
     normalizeDebtFields(entity)
     maps.debts[entity.str("id")] = entity
+    syncLoanIncome(maps, entity)
     val (walletId, delta) = debtWalletEffect(entity)
     adjustWallet(maps, walletId, delta)
 }
@@ -284,6 +314,7 @@ private fun applyDebtUpdate(maps: EntityMaps, payload: JSONObject, op: DataOp) {
         if (newEffect.first != null) adjustWallet(maps, newEffect.first, newEffect.second)
     }
     maps.debts[id] = next
+    syncLoanIncome(maps, next, previous = old)
 }
 
 private fun applyDebtDelete(maps: EntityMaps, origins: TxOrigins, payload: JSONObject, op: DataOp) {
@@ -291,6 +322,7 @@ private fun applyDebtDelete(maps: EntityMaps, origins: TxOrigins, payload: JSONO
     if (old != null) {
         val (walletId, delta) = debtWalletEffect(old)
         adjustWallet(maps, walletId, -delta)
+        maps.incomes.remove(LOAN_INCOME_PREFIX + old.str("id"))
     }
     softDelete(maps, origins, "debts", payload, op)
 }
@@ -313,6 +345,7 @@ private fun recordOrigin(
 }
 
 private fun canMutateTx(origins: TxOrigins, kind: String, id: String, op: DataOp): Boolean {
+    if (kind == "income" && isLoanIncome(id)) return false
     val origin = origins.map(kind)[id] ?: return false
     if (origin.isTransfer) return op.actorRole == ROLE_ADMIN
     if (op.actorProfileId.isNullOrBlank() || origin.actorProfileId != op.actorProfileId) return false
@@ -455,6 +488,7 @@ private fun applyOp(maps: EntityMaps, origins: TxOrigins, op: DataOp) {
                 for (raw in toList(collections.opt(collection))) {
                     val entity = normalizeEntity(raw, op) ?: continue
                     maps[collection][entity.str("id")] = entity
+                    if (collection == "debts") syncLoanIncome(maps, entity, restoring = true)
                     if (collection == "expenses" || collection == "incomes") {
                         val kind = if (collection == "expenses") "expense" else "income"
                         val id = entity.str("id")

@@ -531,7 +531,7 @@ export default function Debts() {
                   <p className="text-xs text-text-muted">
                     {direction === 'owed'
                       ? 'O valor acordado sai desta carteira ao registar a dívida e volta a entrar quando a devolução for recebida.'
-                      : 'O valor em dívida é automaticamente creditado nesta carteira; os pagamentos são deduzidos da carteira escolhida ao pagar.'}
+                      : 'O valor em dívida entra nesta carteira e aparece em Entradas como empréstimo recebido. Cada pagamento aparece em Saídas.'}
                   </p>
                   {wallets.length === 0 && (
                     <p className="text-xs text-warning-text">Crie primeiro uma carteira em Giro de Caixa.</p>
