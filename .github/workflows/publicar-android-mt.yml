@@ -1,0 +1,98 @@
+name: Publicar Android Finanças MT
+on:
+  push:
+    branches: [saas-multitenant]
+    paths: [android-publicacao.json]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: financas-mt-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: financas-mt-android-build
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Preparar versão
+        run: node scripts/android-request.mjs >> "$GITHUB_ENV"
+      - name: Configurar Firebase da aplicação
+        env:
+          CONFIG: ${{ secrets.MT_ANDROID_CONFIG_BASE64 }}
+        run: |
+          test -n "$CONFIG"
+          printf '%s' "$CONFIG" | base64 -d > android/.env.staging.local
+      - name: Compilar
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          gradle -p android --no-daemon --max-workers=2 :app:assembleStaging "-PversionName=$MT_VERSION" "-PversionCode=$MT_CODE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-compilado
+          retention-days: 1
+          path: android/app/build/outputs/apk/staging/app-staging.apk
+          if-no-files-found: error
+
+  publicar:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    environment: financas-mt-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-compilado
+          path: ${{ runner.temp }}/build
+      - name: Confirmar versão e preparar ferramentas
+        run: |
+          node scripts/android-request.mjs >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+      - name: Assinar no executor temporário
+        env:
+          KEY_B64: ${{ secrets.MT_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/mt-key.XXXXXXXX")
+          trap 'rm -f "$key"' EXIT
+          test -n "$KEY_B64"
+          printf '%s' "$KEY_B64" | base64 -d > "$key"
+          unset KEY_B64
+          apksigner sign --ks "$key" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$RUNNER_TEMP/signed.apk" "$RUNNER_TEMP/build/app-staging.apk"
+      - name: Confirmar assinatura, pacote e versão
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/signed.apk"
+          apksigner verify --print-certs "$apk" | grep -Fx 'Signer #1 certificate SHA-256 digest: 4a30e012a1fcc9f69e85cce4a0ecbe3b611141f341723b62214e6d8150a7fda1'
+          aapt dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep -F "package: name='mz.ribcloud.financasmt.staging' versionCode='$MT_CODE' versionName='$MT_VERSION'" "$RUNNER_TEMP/badging"
+      - name: Atualizar o APK do site
+        if: env.MT_PUBLISH == 'true'
+        run: |
+          set -euo pipefail
+          notes=$(node -p 'require("./android-publicacao.json").notes')
+          node scripts/android-update.mjs "$RUNNER_TEMP/signed.apk" "$notes"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- public/Financas-MT.apk public/android-latest.json
+          git commit -m "Publica Android $MT_VERSION ($MT_CODE)"
+          git push origin HEAD:refs/heads/saas-multitenant
+
