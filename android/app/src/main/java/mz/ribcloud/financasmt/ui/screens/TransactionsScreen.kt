@@ -26,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import mz.ribcloud.financasmt.data.ops.isLoanMovement
 import androidx.compose.runtime.getValue
@@ -111,17 +112,6 @@ private fun combineTxDateWithTime(dateText: String, referenceMillis: Long): Long
     }
 }
 
-private data class TxRow(
-    val id: String,
-    val description: String,
-    val amount: Double,
-    val category: String,
-    val timestamp: Long,
-    val walletId: String?,
-    val isTransfer: Boolean,
-    val profileId: String?
-)
-
 @Composable
 fun TransactionsScreen(viewModel: AppViewModel) {
     val projection by viewModel.projection.collectAsStateWithLifecycle()
@@ -153,8 +143,9 @@ fun TransactionsScreen(viewModel: AppViewModel) {
     val categoryOptions = remember(projection.expenses, projection.incomes, projection.budgets, projection.recurrents) {
         buildCategoryOptions(projection.expenses, projection.incomes, projection.budgets, projection.recurrents)
     }
-    val rows: List<TxRow> = remember(projection.expenses, projection.incomes, tab, profileFilter) {
-        val source = if (tab == "expenses") {
+    var categoryFilter by remember(tab) { mutableStateOf<String?>(null) }
+    val source = remember(projection.expenses, projection.incomes, tab) {
+        if (tab == "expenses") {
             projection.expenses.map {
                 TxRow(it.id, it.description, it.amount, it.category, it.timestamp, it.walletId, it.isTransfer, it.profileId)
             }
@@ -163,8 +154,12 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                 TxRow(it.id, it.description, it.amount, it.category, it.timestamp, it.walletId, it.isTransfer, it.profileId)
             }
         }
-        source.filter { profileFilter == "all" || it.profileId == profileFilter }
-            .sortedByDescending { it.timestamp }
+    }
+    val (rows, counts, total) = remember(source, profileFilter, categoryFilter) {
+        summarizeTransactions(source, profileFilter, categoryFilter)
+    }
+    val filterOptions = remember(counts, categoryFilter) {
+        listOf<String?>(null) + (counts.keys + listOfNotNull(categoryFilter)).sortedWith(String.CASE_INSENSITIVE_ORDER)
     }
 
     var showTxDialog by remember { mutableStateOf(false) }
@@ -376,10 +371,52 @@ fun TransactionsScreen(viewModel: AppViewModel) {
             }
         }
 
+        item {
+            FinancasCard(Modifier.fillMaxWidth(), padding = 12) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DropdownField<String?>(
+                        label = "Filtrar por categoria",
+                        options = filterOptions,
+                        selected = categoryFilter,
+                        placeholder = "Todas as categorias",
+                        optionLabel = { category ->
+                            if (category == null) "Todas as categorias"
+                            else "$category (${counts[category] ?: 0})"
+                        },
+                        onSelect = { categoryFilter = it }
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            val direction = if (tab == "expenses") "saídas" else "entradas"
+                            val count = if (rows.size == 1) "1 movimento" else "${rows.size} movimentos"
+                            Text("Total de $direction · $count", color = TextMutedColor, fontSize = 12.sp)
+                            Text(
+                                money(total),
+                                color = if (tab == "expenses") ExpensePink else SuccessGreen,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (categoryFilter != null) {
+                            TextButton(onClick = { categoryFilter = null }) {
+                                Text("Limpar filtro", color = InfoBlue)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (rows.isEmpty()) {
-            val kindLabel = if (tab == "expenses") "gastos" else "ganhos"
-            val actionLabel = if (tab == "expenses") "Novo Gasto" else "Novo Ganho"
-            item { EmptyState("Ainda não há $kindLabel registados. Toque em \"$actionLabel\" para adicionar o primeiro.") }
+            item {
+                if (categoryFilter != null || profileFilter != "all") {
+                    EmptyState("Nenhum movimento encontrado com estes filtros.")
+                } else {
+                    val kindLabel = if (tab == "expenses") "gastos" else "ganhos"
+                    val actionLabel = if (tab == "expenses") "Novo Gasto" else "Novo Ganho"
+                    EmptyState("Ainda não há $kindLabel registados. Toque em «$actionLabel» para adicionar o primeiro.")
+                }
+            }
         }
 
         items(rows, key = { it.id }) { row ->

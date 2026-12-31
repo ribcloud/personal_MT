@@ -4,6 +4,7 @@ import {
   filterCollectionsByProfileId,
   mergeLists,
   normalizeFirebaseList,
+  summarizeTransactions,
 } from '../src/lib/data-utils';
 
 type Item = {
@@ -104,4 +105,25 @@ test('filterCollectionsByProfileId selects records without a titular with null',
       { id: 'c' },
     ],
   });
+});
+
+test('category totals follow profile, include custom categories and keep the other options available', () => {
+  const items = [
+    { category: 'Oficina', amount: 10.1, profileId: 'a' },
+    { category: 'Oficina', amount: 0.2, profileId: 'a' },
+    { category: 'Casa', amount: 90, profileId: 'a' },
+    { category: 'Oficina', amount: 15, profileId: 'b' },
+    { category: 'all', amount: 1, profileId: null },
+  ];
+  const result = summarizeTransactions(items, 'a', 'Oficina');
+  assert.deepEqual(result.rows, items.slice(0, 2));
+  assert.equal(result.total, 10.3);
+  assert.equal(result.counts.get('Casa'), 1);
+  assert.equal(result.counts.get('Oficina'), 2);
+  assert.equal(summarizeTransactions(items, 'all', 'Oficina').total, 25.3);
+  assert.equal(summarizeTransactions(items, 'a', null).total, 100.3);
+  assert.equal(summarizeTransactions(items, '__none__', 'all').total, 1);
+  const empty = summarizeTransactions(items, 'b', 'Casa');
+  assert.deepEqual(empty.rows, []);
+  assert.equal(empty.total, 0);
 });

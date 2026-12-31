@@ -58,3 +58,21 @@ export function filterCollectionsByProfileId(
 
   return filtered;
 }
+
+// Use the same rows for the list and its total. Count categories before applying
+// the category filter so switching categories preserves the profile selection.
+export function summarizeTransactions<T extends { category: string; amount: number; profileId: string | null }>(
+  transactions: T[], profile: string, category: string | null,
+) {
+  const counts = new Map<string, number>();
+  const rows: T[] = [];
+  let cents = 0;
+  for (const item of transactions) {
+    if (profile !== 'all' && (profile === '__none__' ? !!item.profileId : item.profileId !== profile)) continue;
+    counts.set(item.category, (counts.get(item.category) ?? 0) + 1);
+    if (category !== null && item.category !== category) continue;
+    rows.push(item);
+    cents += Math.round(item.amount * 100);
+  }
+  return { rows, counts, total: cents / 100 };
+}

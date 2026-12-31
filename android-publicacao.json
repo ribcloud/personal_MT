@@ -1,5 +1,5 @@
 {
-  "versionName": "1.0.6",
-  "publish": false,
-  "notes": "Conferir a assinatura da versão atual sem substituir o APK disponível."
+  "versionName": "1.0.7",
+  "publish": true,
+  "notes": "No Giro de Caixa, filtre por categoria e perfil para ver o total em MT e a quantidade de movimentos. Consulte entradas e saídas separadamente e limpe a categoria sem perder o perfil selecionado."
 }

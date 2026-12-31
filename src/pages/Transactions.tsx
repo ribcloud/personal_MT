@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, Trash2, Edit2, Calendar, CreditCard, Filter, ToggleLeft, ToggleRight, ArrowLeftRight } from 'lucide-react';
 import { format } from 'date-fns';
 import { Link, useLocation } from 'react-router-dom';
+import { summarizeTransactions } from '../lib/data-utils';
 import { isLoanMovement } from '../lib/ops';
 import { useSaveFeedback } from '../components/SaveFeedback';
 import { useAuth } from '../contexts/AuthContext';
@@ -120,10 +121,12 @@ export default function Transactions({ type }: TransactionsProps) {
   const [transferError, setTransferError] = useState('');
 
   // Filtering states
-  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string | null>(null);
 
   const title = type === 'expenses' ? 'Despesas' : 'Receitas';
   const color = type === 'expenses' ? 'text-expense' : 'text-success-text';
+
+  useEffect(() => setSelectedCategoryFilter(null), [type]);
 
   // Subscriptions
   useEffect(() => {
@@ -382,14 +385,10 @@ export default function Transactions({ type }: TransactionsProps) {
   };
 
   // Compute filtered transactions (profile visibility is enforced by the sync runtime)
-  const profileFiltered = profileFilter === 'all'
-    ? transactions
-    : profileFilter === '__none__'
-      ? transactions.filter(t => !t.profileId)
-      : transactions.filter(t => t.profileId === profileFilter);
-  const filteredTransactions = selectedCategoryFilter === 'all'
-    ? profileFiltered
-    : profileFiltered.filter(t => t.category === selectedCategoryFilter);
+  const { rows: filteredTransactions, counts, total } = useMemo(
+    () => summarizeTransactions(transactions, profileFilter, selectedCategoryFilter),
+    [transactions, profileFilter, selectedCategoryFilter],
+  );
   const filterProfileOptions = profiles.filter(p => allowedActorProfileIds.includes(p.id));
   const unknownProfileIds = Array.from(new Set(
     transactions
@@ -543,20 +542,22 @@ export default function Transactions({ type }: TransactionsProps) {
       <div className="bg-surface/30 p-4 rounded-xl border border-border-subtle space-y-2.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-text-muted uppercase tracking-wider">
           <Filter className="w-3.5 h-3.5 text-accent" />
-          <span>Filtro Rápido por Categoria:</span>
+          <span>Filtrar por categoria</span>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
-            onClick={() => setSelectedCategoryFilter('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${selectedCategoryFilter === 'all' ? 'bg-primary/20 text-text-primary border border-accent/43' : 'bg-surface-variant/20 border border-transparent text-text-muted hover:text-text-primary hover:bg-surface-variant'}`}
+            aria-pressed={selectedCategoryFilter === null}
+            onClick={() => setSelectedCategoryFilter(null)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${selectedCategoryFilter === null ? 'bg-primary/20 text-text-primary border border-accent/43' : 'bg-surface-variant/20 border border-transparent text-text-muted hover:text-text-primary hover:bg-surface-variant'}`}
           >
             Todas
           </button>
           {allTransactionsCategories.map(opt => {
-            const count = profileFiltered.filter(t => t.category === opt).length;
+            const count = counts.get(opt) ?? 0;
             return (
               <button
                 key={opt}
+                aria-pressed={selectedCategoryFilter === opt}
                 onClick={() => setSelectedCategoryFilter(opt)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${selectedCategoryFilter === opt ? 'bg-primary/30 text-accent border border-accent/40' : 'bg-surface-variant/20 border border-border-subtle/40 text-text-muted hover:text-text-primary hover:bg-surface-variant'} ${count === 0 ? 'opacity-40' : ''}`}
               >
@@ -564,6 +565,22 @@ export default function Transactions({ type }: TransactionsProps) {
               </button>
             );
           })}
+        </div>
+        <div role="status" aria-atomic="true" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border-subtle pt-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-text-primary break-words">
+              {selectedCategoryFilter ?? 'Todas as categorias'}
+            </p>
+            <p className="text-xs text-text-muted">
+              {filteredTransactions.length} {filteredTransactions.length === 1 ? 'movimento' : 'movimentos'}
+            </p>
+          </div>
+          <div className="sm:text-right">
+            <p className="text-xs text-text-muted">Total de {type === 'expenses' ? 'saídas' : 'entradas'}</p>
+            <p className={`text-xl font-bold tabular-nums ${color}`}>
+              MT {total.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -586,7 +603,7 @@ export default function Transactions({ type }: TransactionsProps) {
               {filteredTransactions.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-6 py-12 text-center text-text-muted italic">
-                    Nenhum registo encontrado para {type === 'expenses' ? 'Gastos' : 'Ganhos'}{selectedCategoryFilter !== 'all' ? ` em ${selectedCategoryFilter}` : ''}.
+                    Nenhum registo encontrado para {type === 'expenses' ? 'Gastos' : 'Ganhos'}{selectedCategoryFilter !== null ? ` em ${selectedCategoryFilter}` : ''}.
                   </td>
                 </tr>
               ) : (
