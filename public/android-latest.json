@@ -1,10 +1,10 @@
 {
   "packageName": "mz.ribcloud.financasmt.staging",
-  "versionCode": 7,
-  "versionName": "1.0.6",
+  "versionCode": 8,
+  "versionName": "1.0.7",
   "apkUrl": "https://personal-mt.store/Financas-MT.apk",
-  "sha256": "b2203b81658225d74e430a2ff7bba667f708ed905c0e876be80972c3eac540bc",
-  "size": 9375696,
-  "notes": "Os empréstimos de «Devem-me» aparecem nas saídas, sem descontar o valor duas vezes da carteira.",
+  "sha256": "9a561a00f4fcde36a8382e7bf751c010852d5e429e36bc8887713f3b5d1a404f",
+  "size": 9389031,
+  "notes": "No Giro de Caixa, filtre por categoria e perfil para ver o total em MT e a quantidade de movimentos. Consulte entradas e saídas separadamente e limpe a categoria sem perder o perfil selecionado.",
   "mandatory": false
 }
