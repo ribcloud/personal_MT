@@ -16,7 +16,6 @@ import {
   AlertCircle, 
   CheckCircle, 
   TrendingUp, 
-  TrendingDown, 
   PieChart, 
   Receipt,
   UtensilsCrossed,
@@ -190,8 +189,6 @@ export default function Dashboard() {
   const monthStart = new Date();
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
-  const previousMonthStart = new Date(monthStart);
-  previousMonthStart.setMonth(previousMonthStart.getMonth() - 1);
 
   const isInMonth = (timestamp: number, start: Date) => {
     const next = new Date(start);
@@ -205,34 +202,15 @@ export default function Dashboard() {
   const monthExpenses = expenses.filter(
     (item) => isInMonth(item.timestamp, monthStart) && !item.isTransfer && item.category !== 'Transferência'
   );
-  const previousMonthIncomes = incomes.filter(
-    (item) => isInMonth(item.timestamp, previousMonthStart) && !item.isTransfer && item.category !== 'Transferência'
-  );
-  const previousMonthExpenses = expenses.filter(
-    (item) => isInMonth(item.timestamp, previousMonthStart) && !item.isTransfer && item.category !== 'Transferência'
-  );
-
   const calculatedIncome = monthIncomes.reduce((sum, item) => sum + item.amount, 0);
   const calculatedExpense = monthExpenses.reduce((sum, item) => sum + item.amount, 0);
-  const previousIncome = previousMonthIncomes.reduce((sum, item) => sum + item.amount, 0);
-  const previousExpense = previousMonthExpenses.reduce((sum, item) => sum + item.amount, 0);
-  const calculatedDebt = debts.filter(d => !d.isCompleted && d.direction !== 'owed').reduce((sum, d) => sum + (d.totalAmount - d.paidAmount), 0);
+  const activeDebts = debts.filter(d => !d.isCompleted && d.direction !== 'owed');
+  const totalDebt = activeDebts.reduce((sum, d) => sum + (d.totalAmount - d.paidAmount), 0);
 
   const totalIncome = calculatedIncome;
   const totalExpense = calculatedExpense;
   const balance = totalIncome - totalExpense;
-  const previousBalance = previousIncome - previousExpense;
-  const totalDebt = calculatedDebt;
 
-  const percentChange = (current: number, previous: number): number | null => {
-    if (previous === 0) return null;
-    return ((current - previous) / Math.abs(previous)) * 100;
-  };
-
-  const incomeChange = percentChange(totalIncome, previousIncome);
-  const expenseChange = percentChange(totalExpense, previousExpense);
-  const balanceChange = percentChange(balance, previousBalance);
-  const activeDebtCount = debts.filter(d => !d.isCompleted && d.direction !== 'owed').length;
 
   // Percentage positive status
   const relativeGainsPercentage = totalIncome > 0 ? ((balance / totalIncome) * 100).toFixed(1) : '0.0';
@@ -858,69 +836,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* ROW 2: Horizontal Row of Micro KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* KPI 1: Gains */}
-        <Card className="p-4 flex items-center gap-4 hover:border-accent/40 transition-colors">
-          <div className="p-3 bg-success/10 text-success-text rounded-xl">
-            <TrendingUp className="w-5 h-5" />
-          </div>
-          <div>
-            <span className="text-xs text-text-muted block">Ganhos do mês</span>
-            <span className="text-[22px] font-semibold font-mono mt-0.5 block">{formatMT(totalIncome)}</span>
-            <span className="text-[10px] text-success-text font-semibold flex items-center gap-0.5 mt-1">
-              {incomeChange === null ? '—' : `${incomeChange >= 0 ? '↗' : '↘'} ${Math.abs(incomeChange).toFixed(1)}%`}{' '}
-              <span className="text-text-muted font-normal">vs mês anterior</span>
-            </span>
-          </div>
-        </Card>
-
-        {/* KPI 2: Expenses */}
-        <Card className="p-4 flex items-center gap-4 hover:border-accent/40 transition-colors">
-          <div className="p-3 bg-expense/10 text-expense rounded-xl">
-            <TrendingDown className="w-5 h-5" />
-          </div>
-          <div>
-            <span className="text-xs text-text-muted block">Gastos do mês</span>
-            <span className="text-[22px] font-semibold font-mono mt-0.5 block">{formatMT(totalExpense)}</span>
-            <span className="text-[10px] text-expense font-semibold flex items-center gap-0.5 mt-1">
-              {expenseChange === null ? '—' : `${expenseChange >= 0 ? '↗' : '↘'} ${Math.abs(expenseChange).toFixed(1)}%`}{' '}
-              <span className="text-text-muted font-normal">vs mês anterior</span>
-            </span>
-          </div>
-        </Card>
-
-        {/* KPI 3: Net Liquid Balance */}
-        <Card className="p-4 flex items-center gap-4 hover:border-accent/40 transition-colors">
-          <div className="p-2.5 bg-info/10 text-info-text rounded-xl">
-            <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="5" width="20" height="14" rx="2" ry="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>
-          </div>
-          <div>
-            <span className="text-xs text-text-muted block">Saldo Líquido</span>
-            <span className="text-[22px] font-semibold font-mono mt-0.5 block">{formatMT(balance)}</span>
-            <span className="text-[10px] text-success-text font-semibold flex items-center gap-0.5 mt-1">
-              {balanceChange === null ? '—' : `${balanceChange >= 0 ? '↗' : '↘'} ${Math.abs(balanceChange).toFixed(1)}%`}{' '}
-              <span className="text-text-muted font-normal">vs mês anterior</span>
-            </span>
-          </div>
-        </Card>
-
-        {/* KPI 4: Active registry debt */}
-        <Card className="p-4 flex items-center gap-4 hover:border-accent/40 transition-colors">
-          <div className="p-3 bg-warning/10 text-warning-text rounded-xl">
-            <CreditCard className="w-5 h-5" />
-          </div>
-          <div>
-            <span className="text-xs text-text-muted block">Dívida Ativa</span>
-            <span className="text-[22px] font-semibold font-mono mt-0.5 block">{formatMT(totalDebt)}</span>
-            <span className="text-[10px] text-warning-text font-semibold flex items-center gap-0.5 mt-1">
-              {activeDebtCount} {activeDebtCount === 1 ? 'dívida pendente' : 'dívidas pendentes'}
-            </span>
-          </div>
-        </Card>
-      </div>
-
-      {/* ROW 3: Interactive Widget lists (Orçamentos, Recorrentes, Dívidas em aberto) */}
+      {/* ROW 2: Interactive Widget lists (Orçamentos, Recorrentes, Dívidas em aberto) */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {/* Col 1: Orçamentos por Categoria */}
         <Card className="p-5 flex flex-col justify-between h-[420px]">
@@ -1044,8 +960,14 @@ export default function Dashboard() {
               <span className="text-xs text-accent hover:underline cursor-pointer" onClick={() => navigate('/debts')}>Ver todos →</span>
             </div>
 
-            <div className="space-y-4 max-h-[260px] overflow-y-auto pr-1">
-              {debts.length === 0 ? (
+            {activeDebts.length > 0 && (
+              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-1 text-xs text-text-muted">
+                <span>{activeDebts.length} {activeDebts.length === 1 ? 'dívida pendente' : 'dívidas pendentes'}</span>
+                <strong className="text-sm tabular-nums text-text-primary">{formatMT(totalDebt)}</strong>
+              </div>
+            )}
+            <div className="space-y-4 max-h-[228px] overflow-y-auto pr-1">
+              {activeDebts.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-48 rounded-xl text-center p-4 border border-dashed border-border-subtle">
                   <p className="text-xs text-text-muted">Nenhuma dívida pendente de momento.</p>
                   <button onClick={() => setActiveModal('debt')} className="mt-2.5 text-xs bg-primary/25 hover:bg-primary/40 text-accent font-semibold px-3 py-1.5 rounded-lg transition-colors">
@@ -1053,7 +975,7 @@ export default function Dashboard() {
                   </button>
                 </div>
               ) : (
-                debts.filter(d => !d.isCompleted && d.direction !== 'owed').map((d) => {
+                activeDebts.map((d) => {
                   const pct = Math.min(100, Math.round((d.paidAmount / d.totalAmount) * 100)) || 0;
                   const leftAmount = d.totalAmount - d.paidAmount;
                   const progressColor = pct >= 80 ? 'var(--color-success-text)' : pct >= 50 ? 'var(--color-warning-text)' : 'var(--color-expense)';
