@@ -1,5 +1,5 @@
 {
-  "versionName": "1.0.8",
+  "versionName": "1.0.9",
   "publish": true,
-  "notes": "Ao registar uma dívida, um pagamento ou um recebimento, a opção inicial é Sem carteira. Pode escolher uma carteira quando quiser movimentar o saldo. Ao editar uma dívida, a carteira já associada mantém-se até decidir alterá-la ou removê-la."
+  "notes": "Atualize o Android antes de editar transferências na web. As alterações de transferências passam a atualizar as duas carteiras. Corrigir ou apagar pagamentos e recebimentos atualiza a dívida. A confirmação de recorrências evita lançamentos duplicados. Os novos backups preservam as configurações das recorrências."
 }
