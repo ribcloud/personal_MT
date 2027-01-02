@@ -44,6 +44,7 @@ export default function Debts() {
       (directionFilter === 'all' || (d.direction === 'owed' ? 'owed' : 'owe') === directionFilter)
   );
   const filterProfiles = profiles.filter((p) => allowedActorProfileIds.includes(p.id));
+  const editingDebt = editingId ? debts.find((d) => d.id === editingId) : undefined;
   const amortizeTarget = amortizeDebtId ? debts.find((d) => d.id === amortizeDebtId) : undefined;
   const amortizeReceivable = amortizeTarget?.direction === 'owed';
 
@@ -66,7 +67,7 @@ export default function Debts() {
     setIsCompleted(false);
     setDirection('owe');
     setKind('money');
-    setWalletId(wallets[0]?.id ?? '');
+    setWalletId('');
     setFormError('');
     setIsModalOpen(true);
   };
@@ -81,24 +82,20 @@ export default function Debts() {
       setFormError('Indique um valor total válido.');
       return;
     }
+    if (kind === 'money' && walletId && !walletMap[walletId]) {
+      setFormError('Carteira não encontrada. Escolha outra ou selecione Sem carteira.');
+      return;
+    }
     const dueMillis = new Date(dueDateString).getTime();
 
     if (editingId !== null) {
-      const existing = debts.find((d) => d.id === editingId);
+      const existing = editingDebt;
       const existingDirection: DebtDirection = existing?.direction === 'owed' ? 'owed' : 'owe';
       const existingKind: DebtKind = existing ? debtKindOf(existing) : 'money';
       const paidValue =
         existingDirection === 'owed' || existingKind === 'product'
           ? existing?.paidAmount ?? 0
           : parseFloat(paidAmount) || 0;
-      if (existingKind === 'money' && existing?.walletId && !walletId) {
-        setFormError(
-          existingDirection === 'owed'
-            ? 'Escolha a carteira de onde sai o valor da dívida.'
-            : 'Escolha a carteira que recebe o valor da dívida.'
-        );
-        return;
-      }
       await updateDebt(currentUser.uid, editingId, {
         title,
         totalAmount: totalValue,
@@ -114,14 +111,6 @@ export default function Debts() {
       });
     } else {
       const paidValue = direction === 'owed' || kind === 'product' ? 0 : parseFloat(paidAmount) || 0;
-      if (kind === 'money' && !walletId) {
-        setFormError(
-          direction === 'owed'
-            ? 'Escolha a carteira de onde sai o valor da dívida.'
-            : 'Escolha a carteira que recebe o valor da dívida.'
-        );
-        return;
-      }
       await createDebt(currentUser.uid, {
         title,
         totalAmount: totalValue,
@@ -131,7 +120,7 @@ export default function Debts() {
         profileId: activeProfile?.id || null,
         direction,
         kind,
-        walletId: kind === 'money' ? walletId : null,
+        walletId: kind === 'money' ? walletId || null : null,
       });
     }
     saved('Dívida guardada');
@@ -165,7 +154,7 @@ export default function Debts() {
   const openAmortizeModal = (d: Debt) => {
     setAmortizeDebtId(d.id);
     setAmortizeAmount('');
-    setAmortizeWalletId(debtKindOf(d) === 'money' ? d.walletId || '' : '');
+    setAmortizeWalletId('');
     setAmortizeError('');
     setIsAmortizeModalOpen(true);
   };
@@ -180,20 +169,12 @@ export default function Debts() {
       setAmortizeError('Indique um valor válido.');
       return;
     }
-    if (!amortizeWalletId) {
-      setAmortizeError(
-        amortizeReceivable
-          ? 'Indique a carteira onde o dinheiro vai entrar.'
-          : 'Indique a carteira de onde o dinheiro vai sair.'
-      );
-      return;
-    }
     const wallet = wallets.find((x) => x.id === amortizeWalletId);
-    if (!wallet) {
+    if (amortizeWalletId && !wallet) {
       setAmortizeError('Carteira não encontrada.');
       return;
     }
-    if (!amortizeReceivable && wallet.currentBalance < parsedAmount) {
+    if (wallet && !amortizeReceivable && wallet.currentBalance < parsedAmount) {
       alert('Aviso: A carteira não tem saldo suficiente para este pagamento. Ficará com saldo negativo.');
     }
 
@@ -201,7 +182,7 @@ export default function Debts() {
       debtId: amortizeTarget.id,
       debtTitle: amortizeTarget.title,
       amount: parsedAmount,
-      walletId: wallet.id,
+      walletId: wallet?.id ?? null,
       profileId: activeProfile?.id || null,
       timestamp: Date.now(),
     });
@@ -224,9 +205,6 @@ export default function Debts() {
     setWalletId('');
     setFormError('');
   };
-
-  const editingDebt = editingId ? debts.find((d) => d.id === editingId) : undefined;
-  const walletIsRequired = kind === 'money' && (editingId === null || Boolean(editingDebt?.walletId));
 
   const renderDirectionBadge = (d: Debt) => {
     const receivable = d.direction === 'owed';
@@ -396,6 +374,7 @@ export default function Debts() {
                         key={value}
                         type="button"
                         onClick={() => {
+                          if (value !== direction) setWalletId('');
                           setDirection(value);
                           setFormError('');
                           if (value === 'owed') setPaidAmount('');
@@ -433,7 +412,10 @@ export default function Debts() {
                         onClick={() => {
                           setKind(value);
                           setFormError('');
-                          if (value === 'product') setPaidAmount('');
+                          if (value === 'product') {
+                            setPaidAmount('');
+                            setWalletId('');
+                          }
                         }}
                         className={`px-3 py-2.5 rounded-lg text-sm font-semibold border transition-colors ${
                           kind === value
@@ -512,16 +494,16 @@ export default function Debts() {
               </div>
               {kind === 'money' ? (
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-text-secondary">
+                  <label htmlFor="debt-wallet" className="text-sm font-medium text-text-secondary">
                     {direction === 'owed' ? 'Carteira de onde sai o valor' : 'Carteira que recebe o valor'}
                   </label>
                   <select
+                    id="debt-wallet"
                     value={walletId}
                     onChange={e => setWalletId(e.target.value)}
                     className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-accent transition-colors"
-                    required={walletIsRequired}
                   >
-                    <option value="">Selecione uma carteira</option>
+                    <option value="">Nenhuma / Sem Carteira</option>
                     {wallets.map((w) => (
                       <option key={w.id} value={w.id}>
                         {w.name} (Saldo: MT {w.currentBalance.toLocaleString('pt-PT', { minimumFractionDigits: 2 })})
@@ -529,19 +511,18 @@ export default function Debts() {
                     ))}
                   </select>
                   <p className="text-xs text-text-muted">
-                    {direction === 'owed'
-                      ? 'O valor acordado sai desta carteira ao registar a dívida e volta a entrar quando a devolução for recebida.'
-                      : 'O valor em dívida entra nesta carteira e aparece em Entradas como empréstimo recebido. Cada pagamento aparece em Saídas.'}
+                    {!walletId
+                      ? editingDebt?.walletId
+                        ? 'Ao guardar, o movimento do empréstimo será removido e o saldo da carteira anterior será ajustado pelo valor em aberto.'
+                        : 'Só a dívida é atualizada. Não há movimento no Giro de Caixa.'
+                      : direction === 'owed'
+                        ? 'O valor emprestado sai desta carteira.'
+                        : 'Esta carteira recebe o total menos o valor já pago.'}
                   </p>
-                  {wallets.length === 0 && (
-                    <p className="text-xs text-warning-text">Crie primeiro uma carteira em Giro de Caixa.</p>
-                  )}
                 </div>
               ) : (
                 <p className="text-xs text-text-muted rounded-lg border border-info/20 bg-info/5 p-3">
-                  {direction === 'owed'
-                    ? 'Bem/Produto: o valor acordado não é adicionado ao saldo ao registar. Na devolução, escolhe a carteira onde o valor cai.'
-                    : 'Bem/Produto: o valor acordado não é adicionado ao saldo. Ao pagar ou amortizar, o valor sai da carteira escolhida.'}
+                  Registar um bem não altera saldos. Pode escolher uma carteira ao pagar ou receber.
                 </p>
               )}
               <div className="space-y-1.5">
@@ -570,7 +551,7 @@ export default function Debts() {
               {formError && <p className="text-sm text-error-text">{formError}</p>}
               <div className="flex justify-end gap-3 pt-4">
                 <Button type="button" variant="secondary" onClick={closeModal}>Cancelar</Button>
-                <Button type="submit" disabled={kind === 'money' && editingId === null && wallets.length === 0}>Guardar</Button>
+                <Button type="submit">Guardar</Button>
               </div>
             </form>
           </Card>
@@ -587,10 +568,11 @@ export default function Debts() {
             <p className="text-sm text-text-muted mb-5">{amortizeTarget.title}</p>
             <form onSubmit={handleAmortizeSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-text-secondary">
+                <label htmlFor="payment-amount" className="text-sm font-medium text-text-secondary">
                   {amortizeReceivable ? 'Valor a Receber (MT)' : 'Valor a Pagar (MT)'}
                 </label>
                 <input 
+                  id="payment-amount"
                   type="number" 
                   step="0.01"
                   min="0.01"
@@ -602,19 +584,19 @@ export default function Debts() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-text-secondary">
+                <label htmlFor="payment-wallet" className="text-sm font-medium text-text-secondary">
                   {amortizeReceivable ? 'Depositar na Carteira' : 'Retirar da Carteira'}
                 </label>
-                <select 
+                <select
+                  id="payment-wallet"
                   value={amortizeWalletId}
                   onChange={e => {
                     setAmortizeWalletId(e.target.value);
                     setAmortizeError('');
                   }}
                   className="w-full bg-surface-variant border border-border-subtle rounded-lg px-4 py-2.5 text-text-base focus:outline-none focus:border-accent transition-colors"
-                  required
                 >
-                  <option value="">Selecione uma carteira</option>
+                  <option value="">Nenhuma / Sem Carteira</option>
                   {wallets.map(w => (
                     <option key={w.id} value={w.id}>
                       {w.name} (Saldo: MT {w.currentBalance.toLocaleString('pt-PT', { minimumFractionDigits: 2 })})
@@ -622,18 +604,17 @@ export default function Debts() {
                   ))}
                 </select>
                 <p className="text-xs text-text-muted">
-                  {amortizeReceivable
-                    ? 'O valor recebido será automaticamente adicionado a esta carteira.'
-                    : 'O valor pago será automaticamente deduzido desta carteira.'}
+                  {!amortizeWalletId
+                    ? 'Só a dívida é atualizada. Não há movimento no Giro de Caixa.'
+                    : amortizeReceivable
+                      ? 'O valor recebido será adicionado a esta carteira.'
+                      : 'O valor pago será deduzido desta carteira.'}
                 </p>
-                {wallets.length === 0 && (
-                  <p className="text-xs text-warning-text">Crie primeiro uma carteira em Giro de Caixa.</p>
-                )}
               </div>
               {amortizeError && <p className="text-sm text-error-text">{amortizeError}</p>}
               <div className="flex justify-end gap-3 pt-4">
                 <Button type="button" variant="secondary" onClick={() => setIsAmortizeModalOpen(false)}>Cancelar</Button>
-                <Button type="submit" disabled={wallets.length === 0}>
+                <Button type="submit">
                   {amortizeReceivable ? 'Confirmar Recebimento' : 'Confirmar Pagamento'}
                 </Button>
               </div>

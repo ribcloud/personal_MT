@@ -268,6 +268,34 @@ test('debt amortization updates the debt, wallet and injects the history expense
   assert.equal(state2.wallets[0].currentBalance, 300);
 });
 
+test('money debts can be created, linked, unlinked and settled without a wallet', () => {
+  for (const direction of ['owe', 'owed']) {
+    const base = baseline({ wallets: [wallet('w1', 'Conta', 500)] });
+    const create = op('device-a', 1, 'debt.create', {
+      debt: { id: 'd1', title: 'Teste', kind: 'money', direction, totalAmount: 100, paidAmount: 0 },
+    });
+    const link = op('device-a', 2, 'debt.update', { id: 'd1', patch: { walletId: 'w1' } });
+    const rename = op('device-a', 3, 'debt.update', { id: 'd1', patch: { title: 'Novo' } });
+    const unlink = op('device-a', 4, 'debt.update', { id: 'd1', patch: { walletId: '' } });
+    const settle = op('device-a', 5, 'debt.amortize', { debtId: 'd1', amount: 100, expenseId: 'tx' });
+
+    const linked = project([base, create, link, rename]);
+    assert.equal(linked.debts[0].walletId, 'w1');
+    assert.equal(linked.wallets[0].currentBalance, direction === 'owe' ? 600 : 400);
+    for (const ops of [[base, create], [base, create, link, rename, unlink]]) {
+      const state = project([...ops, settle]);
+      assert.equal(state.debts[0].walletId, null);
+      assert.equal(state.debts[0].paidAmount, 100);
+      assert.equal(state.debts[0].isCompleted, true);
+      assert.equal(state.wallets[0].currentBalance, 500);
+      assert.equal(state.incomes.length + state.expenses.length, 0);
+    }
+    const paid = project([base, create, link, settle]);
+    assert.equal(paid.wallets[0].currentBalance, linked.wallets[0].currentBalance);
+    assert.equal(paid.debts[0].isCompleted, true);
+  }
+});
+
 test('payable debt credits the linked wallet and adjusts on update/pay/delete', () => {
   const base = baseline({ wallets: [wallet('w1', 'Conta', 500)] });
   const create = op('device-a', 1, 'debt.create', {

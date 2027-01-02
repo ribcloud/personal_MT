@@ -309,10 +309,14 @@ export default function Dashboard() {
         });
       }
       else if (activeModal === 'debt') {
+        if (formWalletId && !wallets.some(w => w.id === formWalletId)) {
+          alert('Carteira não encontrada. Escolha outra ou selecione Sem carteira.');
+          return;
+        }
         await createDebt(uid, {
           direction: 'owe',
           kind: 'money',
-          walletId: formWalletId,
+          walletId: formWalletId || null,
           title: formDesc || 'Dívida',
           totalAmount: parseFloat(formTotalAmt) || 0,
           paidAmount: parseFloat(formPaidAmt) || 0,
@@ -1142,20 +1146,20 @@ export default function Dashboard() {
                   <label htmlFor="quick-wallet" className="text-sm font-medium text-text-muted">
                     {activeModal === 'debt' ? 'Carteira que recebe o empréstimo' : 'Carteira de Destino'}
                   </label>
-                  <select id="quick-wallet" required={activeModal === 'debt'}
+                  <select id="quick-wallet"
                     value={formWalletId}
                     onChange={e => setFormWalletId(e.target.value)}
                     className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent transition-colors"
                   >
-                    <option value="">{activeModal === 'debt' ? 'Escolha uma carteira' : 'Nenhuma / Sem Carteira'}</option>
+                    <option value="">Nenhuma / Sem Carteira</option>
                     {wallets.map(w => (
                       <option key={w.id} value={w.id}>{w.name} (MT {w.currentBalance.toLocaleString('pt-PT', { minimumFractionDigits: 2 })})</option>
                     ))}
                   </select>
                   {activeModal === 'debt' && (
-                    <p className="text-xs text-text-muted">{wallets.length
+                    <p className="text-xs text-text-muted">{formWalletId
                       ? 'A entrada corresponde ao total da dívida menos o valor já pago.'
-                      : 'Crie primeiro uma carteira em Giro de Caixa.'}</p>
+                      : 'Só a dívida é atualizada. Não há movimento no Giro de Caixa.'}</p>
                   )}
                 </div>
               )}

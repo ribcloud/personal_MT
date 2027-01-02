@@ -1,5 +1,5 @@
 {
-  "versionName": "1.0.7",
+  "versionName": "1.0.8",
   "publish": true,
-  "notes": "No Giro de Caixa, filtre por categoria e perfil para ver o total em MT e a quantidade de movimentos. Consulte entradas e saídas separadamente e limpe a categoria sem perder o perfil selecionado."
+  "notes": "Ao registar uma dívida, um pagamento ou um recebimento, a opção inicial é Sem carteira. Pode escolher uma carteira quando quiser movimentar o saldo. Ao editar uma dívida, a carteira já associada mantém-se até decidir alterá-la ou removê-la."
 }

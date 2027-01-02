@@ -96,6 +96,24 @@ private fun debtDirection(debt: Debt): String = if (debt.direction == "owed") "o
 private fun debtKind(debt: Debt): String = if (debt.kind == "product") "product" else "money"
 
 @Composable
+private fun DebtWalletField(
+    label: String,
+    wallets: List<Wallet>,
+    selected: Wallet?,
+    onSelect: (Wallet?) -> Unit
+) {
+    val none = "Nenhuma / Sem carteira"
+    DropdownField(
+        label = label,
+        options = listOf<Wallet?>(null) + wallets,
+        selected = selected,
+        placeholder = none,
+        optionLabel = { if (it == null) none else "${it.name} (${money(it.currentBalance)})" },
+        onSelect = onSelect
+    )
+}
+
+@Composable
 fun DebtsScreen(viewModel: AppViewModel) {
     val projection by viewModel.projection.collectAsStateWithLifecycle()
     val session by viewModel.session.collectAsStateWithLifecycle()
@@ -123,7 +141,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
 
     var amortizeDebt by remember { mutableStateOf<Debt?>(null) }
     var amortizeAmount by remember { mutableStateOf("") }
-    var amortizeWallet by remember { mutableStateOf<Wallet?>(null) }
+    var amortizeWalletId by remember { mutableStateOf<String?>(null) }
     var amortizeError by remember { mutableStateOf<String?>(null) }
 
     var deleteDebt by remember { mutableStateOf<Debt?>(null) }
@@ -139,7 +157,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
         completed = false
         direction = "owe"
         kind = "money"
-        walletId = wallets.firstOrNull()?.id ?: ""
+        walletId = ""
         formError = null
         showDialog = true
     }
@@ -161,11 +179,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
     fun openAmortize(debt: Debt) {
         amortizeDebt = debt
         amortizeAmount = ""
-        amortizeWallet = if (debtKind(debt) == "money") {
-            wallets.find { it.id == debt.walletId }
-        } else {
-            null
-        }
+        amortizeWalletId = null
         amortizeError = null
     }
 
@@ -369,25 +383,15 @@ fun DebtsScreen(viewModel: AppViewModel) {
     if (showDialog) {
         val totalValue = total.replace(',', '.').toDoubleOrNull() ?: 0.0
         val selectedWallet = wallets.find { it.id == walletId }
-        val legacyWithoutWallet = editingId != null && editingDebt?.walletId == null
-        val walletRequiredOk = kind == "product" ||
-            (if (walletId.isBlank()) legacyWithoutWallet else selectedWallet != null)
+        val walletValid = kind == "product" || walletId.isBlank() || selectedWallet != null
         FormDialog(
             title = if (editingId == null) "Nova Dívida" else "Editar Dívida",
             onDismiss = { showDialog = false },
-            confirmEnabled = title.isNotBlank() && totalValue > 0.0 && parseDate(due) != null && walletRequiredOk,
+            confirmEnabled = title.isNotBlank() && totalValue > 0.0 && parseDate(due) != null && walletValid,
             onConfirm = {
                 val paidValue = paid.replace(',', '.').toDoubleOrNull() ?: 0.0
                 val dueMillis = parseDate(due) ?: return@FormDialog
                 if (editingId == null) {
-                    if (kind == "money" && !walletRequiredOk) {
-                        formError = if (direction == "owe") {
-                            "Escolha a carteira que recebe o valor da dívida."
-                        } else {
-                            "Escolha a carteira de onde sai o valor da dívida."
-                        }
-                        return@FormDialog
-                    }
                     val finalPaid = if (direction == "owed" || kind == "product") 0.0 else paidValue
                     val finalWallet = if (kind == "money") walletId.ifBlank { null } else null
                     scope.launch {
@@ -457,6 +461,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
                                     selected = selected,
                                     role = Role.RadioButton,
                                     onClick = {
+                                        if (direction != value) walletId = ""
                                         direction = value
                                         formError = null
                                         if (value == "owed") paid = ""
@@ -503,6 +508,7 @@ fun DebtsScreen(viewModel: AppViewModel) {
                                     selected = selected,
                                     role = Role.RadioButton,
                                     onClick = {
+                                        if (kind != value) walletId = ""
                                         kind = value
                                         formError = null
                                         if (value == "product") paid = ""
@@ -523,77 +529,37 @@ fun DebtsScreen(viewModel: AppViewModel) {
             }
             LabeledField("Título", title, { title = it })
             LabeledField("Valor Total (MT)", total, { total = it }, keyboardType = KeyboardType.Decimal)
-            when {
-                direction == "owe" && kind == "money" -> {
-                    LabeledField("Já Pago (MT)", paid, { paid = it }, keyboardType = KeyboardType.Decimal)
-                    DropdownField(
-                        label = "Carteira que recebe o valor",
-                        options = wallets,
-                        selected = selectedWallet,
-                        optionLabel = { "${it.name} (${money(it.currentBalance)})" },
-                        onSelect = { walletId = it.id; formError = null }
-                    )
-                    Text(
-                        "O valor em dívida entra nesta carteira e aparece em Entradas como empréstimo recebido. Cada pagamento aparece em Saídas.",
-                        color = TextMutedColor,
-                        fontSize = 11.sp
-                    )
-                    if (wallets.isEmpty()) {
-                        Text("Crie primeiro uma carteira em Caixa.", color = WarningYellow, fontSize = 11.sp)
-                    }
-                }
-                direction == "owed" && kind == "money" -> {
-                    if (editingDebt != null) {
-                        Text(
-                            "Já recebido: ${money(editingDebt.paidAmount)}",
-                            color = TextMutedColor,
-                            fontSize = 12.sp
-                        )
-                    }
-                    DropdownField(
-                        label = "Carteira de onde sai o valor",
-                        options = wallets,
-                        selected = selectedWallet,
-                        optionLabel = { "${it.name} (${money(it.currentBalance)})" },
-                        onSelect = { walletId = it.id; formError = null }
-                    )
-                    Text(
-                        "O valor acordado sai desta carteira ao registar a dívida e volta a entrar quando a devolução for recebida.",
-                        color = TextMutedColor,
-                        fontSize = 11.sp
-                    )
-                    if (wallets.isEmpty()) {
-                        Text("Crie primeiro uma carteira em Caixa.", color = WarningYellow, fontSize = 11.sp)
-                    }
-                }
-                direction == "owe" && kind == "product" -> {
-                    if (editingDebt != null) {
-                        Text(
-                            "Pago: ${money(editingDebt.paidAmount)}",
-                            color = TextMutedColor,
-                            fontSize = 12.sp
-                        )
-                    }
-                    Text(
-                        "O valor acordado não é adicionado ao saldo. Ao pagar ou amortizar, o valor sai da carteira escolhida.",
-                        color = TextMutedColor,
-                        fontSize = 11.sp
-                    )
-                }
-                else -> {
-                    if (editingDebt != null) {
-                        Text(
-                            "Já recebido: ${money(editingDebt.paidAmount)}",
-                            color = TextMutedColor,
-                            fontSize = 12.sp
-                        )
-                    }
-                    Text(
-                        "O valor acordado não é adicionado ao saldo ao registar. Na devolução, escolhe a carteira onde o valor cai.",
-                        color = TextMutedColor,
-                        fontSize = 11.sp
-                    )
-                }
+            if (direction == "owe" && kind == "money") {
+                LabeledField("Já Pago (MT)", paid, { paid = it }, keyboardType = KeyboardType.Decimal)
+            } else if (editingDebt != null) {
+                val label = if (direction == "owe") "Pago" else "Já recebido"
+                Text("$label: ${money(editingDebt.paidAmount)}", color = TextMutedColor, fontSize = 12.sp)
+            }
+            if (kind == "money") {
+                DebtWalletField(
+                    label = if (direction == "owe") "Carteira que recebe o valor" else "Carteira de onde sai o valor",
+                    wallets = wallets,
+                    selected = selectedWallet,
+                    onSelect = { walletId = it?.id.orEmpty(); formError = null }
+                )
+                Text(
+                    when {
+                        !walletValid -> "Carteira não encontrada. Escolha outra ou selecione Sem carteira."
+                        selectedWallet == null && editingDebt?.walletId != null ->
+                            "Ao guardar, o movimento do empréstimo será removido e o saldo da carteira anterior será ajustado pelo valor em aberto."
+                        selectedWallet == null -> "Só a dívida é atualizada. Não há movimento no Giro de Caixa."
+                        direction == "owed" -> "O valor emprestado sai desta carteira."
+                        else -> "Esta carteira recebe o total menos o valor já pago."
+                    },
+                    color = TextMutedColor,
+                    fontSize = 11.sp
+                )
+            } else {
+                Text(
+                    "Registar um bem não altera saldos. Pode escolher uma carteira ao pagar ou receber.",
+                    color = TextMutedColor,
+                    fontSize = 11.sp
+                )
             }
             DateField("Data Limite", due, { due = it })
             if (editingId != null && direction == "owe" && kind == "money") {
@@ -619,18 +585,18 @@ fun DebtsScreen(viewModel: AppViewModel) {
 
     amortizeDebt?.let { debt ->
         val receivable = debtDirection(debt) == "owed"
+        val amortizeWallet = wallets.find { it.id == amortizeWalletId }
         val amountValue = amortizeAmount.replace(',', '.').toDoubleOrNull() ?: 0.0
         FormDialog(
             title = if (receivable) "Receber Pagamento" else "Pagar Dívida",
             onDismiss = { amortizeDebt = null },
             confirmLabel = if (receivable) "Confirmar Recebimento" else "Confirmar Pagamento",
-            confirmEnabled = amountValue > 0.0 && amortizeWallet != null,
+            confirmEnabled = amountValue > 0.0 && (amortizeWalletId == null || amortizeWallet != null),
             onConfirm = {
                 val amount = amortizeAmount.replace(',', '.').toDoubleOrNull() ?: 0.0
-                val wallet = amortizeWallet ?: return@FormDialog
                 scope.launch {
                     try {
-                        Commands.amortizeDebt(debt.id, debt.title, amount, wallet.id, uid)
+                        Commands.amortizeDebt(debt.id, debt.title, amount, amortizeWallet?.id, uid)
                         amortizeDebt = null
                     } catch (e: Exception) {
                         amortizeError = e.message ?: "Não foi possível concluir."
@@ -645,21 +611,22 @@ fun DebtsScreen(viewModel: AppViewModel) {
                 { amortizeAmount = it; amortizeError = null },
                 keyboardType = KeyboardType.Decimal
             )
-            DropdownField(
+            DebtWalletField(
                 label = if (receivable) "Depositar na Carteira" else "Retirar da Carteira",
-                options = wallets,
+                wallets = wallets,
                 selected = amortizeWallet,
-                optionLabel = { "${it.name} (${money(it.currentBalance)})" },
-                onSelect = { amortizeWallet = it; amortizeError = null }
+                onSelect = { amortizeWalletId = it?.id; amortizeError = null }
             )
-            if (wallets.isEmpty()) {
-                Text("Crie primeiro uma carteira em Caixa.", color = WarningYellow, fontSize = 11.sp)
-            }
-            if (!receivable && amortizeWallet != null && amountValue > amortizeWallet!!.currentBalance) {
+            if (!receivable && amortizeWallet != null && amountValue > amortizeWallet.currentBalance) {
                 Text("Aviso: saldo insuficiente. A carteira ficará negativa.", color = WarningYellow, fontSize = 12.sp)
             }
             Text(
-                if (receivable) "O valor recebido é automaticamente adicionado a esta carteira." else "O valor pago é automaticamente deduzido desta carteira.",
+                when {
+                    amortizeWalletId == null -> "Só a dívida é atualizada. Não há movimento no Giro de Caixa."
+                    amortizeWallet == null -> "Carteira não encontrada. Escolha outra ou selecione Sem carteira."
+                    receivable -> "O valor recebido será adicionado a esta carteira."
+                    else -> "O valor pago será deduzido desta carteira."
+                },
                 color = TextMutedColor,
                 fontSize = 11.sp
             )

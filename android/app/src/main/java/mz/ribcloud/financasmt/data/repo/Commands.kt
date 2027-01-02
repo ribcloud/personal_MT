@@ -271,7 +271,8 @@ object Commands {
             "paidAmount" to paidAmount,
             "dueDateMillis" to dueDateMillis,
             "isCompleted" to isCompleted,
-            "walletId" to walletId
+            // O RTDB omite campos nulos. A string vazia remove a carteira na projeção.
+            "walletId" to walletId.orEmpty()
         )
         SyncManager.appendOp("debt.update", jsonObjectOf("id" to id, "patch" to patch))
     }

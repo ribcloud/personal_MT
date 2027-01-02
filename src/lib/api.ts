@@ -244,13 +244,6 @@ export async function createDebt(uid: string, input: DebtInput): Promise<DataOp>
   const kind: DebtKind = input.kind === 'product' ? 'product' : 'money';
   const paid = direction === 'owed' || kind === 'product' ? 0 : Number(input.paidAmount) || 0;
   const walletId = kind === 'money' ? input.walletId || null : null;
-  if (kind === 'money' && !walletId) {
-    throw new Error(
-      direction === 'owed'
-        ? 'Escolha a carteira de onde sai o valor da dívida.'
-        : 'Escolha a carteira que recebe o valor da dívida.'
-    );
-  }
   const total = Number(input.totalAmount) || 0;
   const debt: Debt = {
     id: input.id ?? generateUUID(),
@@ -271,7 +264,10 @@ export async function createDebt(uid: string, input: DebtInput): Promise<DataOp>
 }
 
 export async function updateDebt(uid: string, id: string, patch: DebtPatch): Promise<DataOp> {
-  return appendOp(uid, 'debt.update', { id, patch: withoutProfileId(patch) });
+  const changes = withoutProfileId(patch);
+  // O RTDB omite campos nulos. A string vazia distingue remover de manter a carteira.
+  if (changes.walletId === null) changes.walletId = '';
+  return appendOp(uid, 'debt.update', { id, patch: changes });
 }
 
 export async function deleteDebt(uid: string, id: string): Promise<DataOp> {

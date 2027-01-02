@@ -197,6 +197,42 @@ class OpsProjectionTest {
     }
 
     @Test
+    fun moneyDebtsCanBeCreatedLinkedUnlinkedAndSettledWithoutAWallet() {
+        for (direction in listOf("owe", "owed")) {
+            val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Conta", 500.0))))
+            val create = op("device-a", 1, "debt.create", jsonObjectOf(
+                "debt" to jsonObjectOf(
+                    "id" to "d1", "title" to "Teste", "kind" to "money", "direction" to direction,
+                    "totalAmount" to 100.0, "paidAmount" to 0.0
+                )
+            ))
+            fun update(ts: Long, patch: JSONObject) = op("device-a", ts, "debt.update",
+                jsonObjectOf("id" to "d1", "patch" to patch))
+            val link = update(2, jsonObjectOf("walletId" to "w1"))
+            val rename = update(3, jsonObjectOf("title" to "Novo"))
+            val unlink = update(4, jsonObjectOf("walletId" to ""))
+            val settle = op("device-a", 5, "debt.amortize", jsonObjectOf(
+                "debtId" to "d1", "amount" to 100.0, "expenseId" to "tx"
+            ))
+
+            val linked = project(listOf(base, create, link, rename))
+            assertEquals("w1", linked.debts.single().walletId)
+            assertEquals(if (direction == "owe") 600.0 else 400.0, linked.wallets.single().currentBalance, 0.001)
+            for (ops in listOf(listOf(base, create), listOf(base, create, link, rename, unlink))) {
+                val state = project(ops + settle)
+                assertEquals(null, state.debts.single().walletId)
+                assertEquals(100.0, state.debts.single().paidAmount, 0.001)
+                assertTrue(state.debts.single().isCompleted)
+                assertEquals(500.0, state.wallets.single().currentBalance, 0.001)
+                assertTrue(state.incomes.isEmpty() && state.expenses.isEmpty())
+            }
+            val paid = project(listOf(base, create, link, settle))
+            assertEquals(linked.wallets.single().currentBalance, paid.wallets.single().currentBalance, 0.001)
+            assertTrue(paid.debts.single().isCompleted)
+        }
+    }
+
+    @Test
     fun payableDebtCreditsWalletAndAdjustsOnUpdatePayDelete() {
         val base = baseline(mapOf("wallets" to listOf(wallet("w1", "Conta", 500.0))))
         val create = op(
