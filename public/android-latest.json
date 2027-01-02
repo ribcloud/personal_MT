@@ -1,10 +1,10 @@
 {
   "packageName": "mz.ribcloud.financasmt.staging",
-  "versionCode": 8,
-  "versionName": "1.0.7",
+  "versionCode": 9,
+  "versionName": "1.0.8",
   "apkUrl": "https://personal-mt.store/Financas-MT.apk",
-  "sha256": "9a561a00f4fcde36a8382e7bf751c010852d5e429e36bc8887713f3b5d1a404f",
+  "sha256": "fd3b5582913ef460ab664df5197e473b925491d4e7b6c4e9ac31036234f6eb00",
   "size": 9389031,
-  "notes": "No Giro de Caixa, filtre por categoria e perfil para ver o total em MT e a quantidade de movimentos. Consulte entradas e saídas separadamente e limpe a categoria sem perder o perfil selecionado.",
+  "notes": "Ao registar uma dívida, um pagamento ou um recebimento, a opção inicial é Sem carteira. Pode escolher uma carteira quando quiser movimentar o saldo. Ao editar uma dívida, a carteira já associada mantém-se até decidir alterá-la ou removê-la.",
   "mandatory": false
 }
