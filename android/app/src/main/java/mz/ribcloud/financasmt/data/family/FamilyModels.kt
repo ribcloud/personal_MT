@@ -49,7 +49,8 @@ data class FamilyVisibility(
 data class TransactionOriginInfo(
     val type: String,
     val actorProfileId: String?,
-    val clientTs: Long
+    val clientTs: Long,
+    val mirrorId: String? = null
 )
 
 data class TransactionMutability(

@@ -6,6 +6,7 @@ import mz.ribcloud.financasmt.data.family.checkTransactionMutable
 import mz.ribcloud.financasmt.data.model.RecurringTransaction
 import mz.ribcloud.financasmt.data.ops.DATA_COLLECTIONS
 import mz.ribcloud.financasmt.data.ops.DataOp
+import mz.ribcloud.financasmt.data.ops.ProjectionState
 import mz.ribcloud.financasmt.data.ops.SOURCE_ANDROID
 import mz.ribcloud.financasmt.data.ops.copyJson
 import mz.ribcloud.financasmt.data.ops.jsonObjectOf
@@ -46,6 +47,14 @@ object Commands {
         val check = checkTransactionMutable(profileId, origin, System.currentTimeMillis(), role)
         if (!check.allowed) {
             throw Exception(check.reason ?: "Não é possível alterar esta transação.")
+        }
+        if (origin?.type == "transfer") {
+            val state = SyncManager.projection.value
+            val from = state.expenses.find { it.id == (if (kind == "expense") id else origin.mirrorId) }
+            val to = state.incomes.find { it.id == (if (kind == "income") id else origin.mirrorId) }
+            if (state.wallets.none { it.id == from?.walletId } || state.wallets.none { it.id == to?.walletId }) {
+                throw Exception("Transferência incompleta. Verifique os dois movimentos e as carteiras.")
+            }
         }
     }
 
@@ -127,7 +136,7 @@ object Commands {
         "amount" to amount,
         "category" to category,
         "timestamp" to timestamp,
-        "walletId" to walletId
+        "walletId" to walletId.orEmpty()
     )
 
     suspend fun updateExpense(
@@ -573,8 +582,7 @@ object Commands {
 
     // --- Backup / reset (admin) ---
 
-    fun buildExportJson(): String {
-        val state = SyncManager.projection.value
+    fun buildExportJson(state: ProjectionState = SyncManager.projection.value): String {
         val collections = JSONObject()
         fun putList(key: String, items: List<JSONObject>) {
             val array = JSONArray()
@@ -586,7 +594,8 @@ object Commands {
                 "id" to it.id, "description" to it.description, "amount" to it.amount,
                 "category" to it.category, "timestamp" to it.timestamp, "profileId" to it.profileId,
                 "walletId" to it.walletId, "isDeleted" to it.isDeleted,
-                "updatedAt" to it.updatedAt, "source" to it.source, "isTransfer" to it.isTransfer
+                "updatedAt" to it.updatedAt, "source" to it.source, "isTransfer" to it.isTransfer,
+                "recurringId" to it.recurringId, "periodKey" to it.periodKey
             )
         })
         putList("incomes", state.incomes.map {
@@ -594,7 +603,8 @@ object Commands {
                 "id" to it.id, "description" to it.description, "amount" to it.amount,
                 "category" to it.category, "timestamp" to it.timestamp, "profileId" to it.profileId,
                 "walletId" to it.walletId, "isDeleted" to it.isDeleted,
-                "updatedAt" to it.updatedAt, "source" to it.source, "isTransfer" to it.isTransfer
+                "updatedAt" to it.updatedAt, "source" to it.source, "isTransfer" to it.isTransfer,
+                "recurringId" to it.recurringId, "periodKey" to it.periodKey
             )
         })
         putList("wallets", state.wallets.map {
@@ -626,6 +636,8 @@ object Commands {
                 "id" to it.id, "description" to it.description, "amount" to it.amount,
                 "category" to it.category, "isExpense" to it.isExpense,
                 "recurrenceType" to it.recurrenceType, "profileId" to it.profileId,
+                "walletId" to it.walletId, "startDate" to it.startDate, "autoLaunch" to it.autoLaunch,
+                "skippedPeriods" to it.skippedPeriods, "rescheduledDates" to it.rescheduledDates,
                 "isDeleted" to it.isDeleted, "updatedAt" to it.updatedAt, "source" to it.source
             )
         })
@@ -645,14 +657,13 @@ object Commands {
             .toString(2)
     }
 
-    suspend fun importBackup(raw: String): Int {
+    internal fun parseBackup(raw: String, owner: String): Pair<JSONObject, Int> {
         val root = try {
             JSONObject(raw)
         } catch (_: Exception) {
             throw Exception("Ficheiro de importação inválido.")
         }
         val source = root.optJSONObject("collections") ?: root
-        val owner = sessionProfileId()
         val collections = JSONObject()
         var imported = 0
         for (collection in DATA_COLLECTIONS) {
@@ -670,6 +681,11 @@ object Commands {
             }
             if (mapped.length() > 0) collections.put(collection, mapped)
         }
+        return collections to imported
+    }
+
+    suspend fun importBackup(raw: String): Int {
+        val (collections, imported) = parseBackup(raw, sessionProfileId())
         if (imported == 0) return 0
         SyncManager.appendOp("snapshot.merge", jsonObjectOf("collections" to collections))
         return imported

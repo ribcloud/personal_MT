@@ -64,6 +64,16 @@ async function assertCanMutateTransaction(
   if (!check.allowed) {
     throw new Error(check.reason ?? 'Não é possível alterar esta transação.');
   }
+  if (origin?.type === 'transfer') {
+    const state = await getProjectionState(uid);
+    const expenses = kind === 'expense';
+    const from = state.expenses.find(t => t.id === (expenses ? id : origin.mirrorId) && !t.isDeleted);
+    const to = state.incomes.find(t => t.id === (expenses ? origin.mirrorId : id) && !t.isDeleted);
+    const active = (walletId?: string | null) => state.wallets.some(w => w.id === walletId && !w.isDeleted);
+    if (!from || !to || !active(from.walletId) || !active(to.walletId)) {
+      throw new Error('Transferência incompleta. Verifique os dois movimentos e as carteiras.');
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -142,13 +152,20 @@ export async function recordIncome(uid: string, input: TransactionInput): Promis
   return appendOp(uid, 'income.create', { entity });
 }
 
+function transactionPatch(patch: TransactionPatch) {
+  const changes = withoutProfileId(patch);
+  // Igual a debt.update, para a remoção da carteira sobreviver à sincronização.
+  if (changes.walletId === null) changes.walletId = '';
+  return changes;
+}
+
 export async function updateExpense(
   uid: string,
   id: string,
   patch: TransactionPatch
 ): Promise<DataOp> {
   await assertCanMutateTransaction(uid, 'expense', id);
-  return appendOp(uid, 'expense.update', { id, patch: withoutProfileId(patch) });
+  return appendOp(uid, 'expense.update', { id, patch: transactionPatch(patch) });
 }
 
 export async function updateIncome(
@@ -157,7 +174,7 @@ export async function updateIncome(
   patch: TransactionPatch
 ): Promise<DataOp> {
   await assertCanMutateTransaction(uid, 'income', id);
-  return appendOp(uid, 'income.update', { id, patch: withoutProfileId(patch) });
+  return appendOp(uid, 'income.update', { id, patch: transactionPatch(patch) });
 }
 
 export async function deleteExpense(uid: string, id: string): Promise<DataOp> {

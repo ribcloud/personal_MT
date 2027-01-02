@@ -14,7 +14,7 @@ import type {
 } from '../types/index';
 import { TRANSACTION_EDIT_WINDOW_MS, type FamilyRole } from './family-utils';
 
-export const OPS_SCHEMA_VERSION = 2;
+export const OPS_SCHEMA_VERSION = 3;
 
 export const DATA_COLLECTIONS = [
   'expenses',
@@ -92,8 +92,7 @@ type Maps = Record<DataCollection, Map<string, Entity>>;
 type TxKind = 'expense' | 'income';
 
 interface TxOrigin {
-  actorProfileId: string | null;
-  createdTs: number;
+  op: DataOp;
   isTransfer: boolean;
 }
 type TxOrigins = Map<string, TxOrigin>;
@@ -167,23 +166,16 @@ function txDelta(entity: Entity, kind: TxKind): number {
   return kind === 'expense' ? -amount : amount;
 }
 
-function recordOrigin(origins: TxOrigins, id: string, op: DataOp, isTransfer: boolean): void {
-  if (!id) return;
-  origins.set(id, {
-    actorProfileId: op.actorProfileId ?? null,
-    createdTs: op.clientTs,
-    isTransfer,
-  });
+function txKey(kind: TxKind, id: string): string {
+  return kind + ':' + id;
 }
 
-function canMutateTx(origins: TxOrigins, id: string, op: DataOp): boolean {
-  const origin = origins.get(id);
+function canMutateTx(origin: TxOrigin | undefined, op: DataOp): boolean {
   if (!origin) return false;
-  // Transfers are locked for members forever; only an admin op may edit/delete them.
   if (origin.isTransfer) return op.actorRole === 'admin';
-  if (!op.actorProfileId || origin.actorProfileId !== op.actorProfileId) return false;
-  if (!Number.isFinite(op.clientTs) || !Number.isFinite(origin.createdTs)) return false;
-  return op.clientTs - origin.createdTs <= TRANSACTION_EDIT_WINDOW_MS;
+  if (!op.actorProfileId || origin.op.actorProfileId !== op.actorProfileId) return false;
+  if (!Number.isFinite(op.clientTs) || !Number.isFinite(origin.op.clientTs)) return false;
+  return op.clientTs - origin.op.clientTs <= TRANSACTION_EDIT_WINDOW_MS;
 }
 
 function withActorProfile(raw: unknown, op: DataOp): unknown {
@@ -293,8 +285,60 @@ function createTx(
   const previous = maps[collection].get(entity.id);
   if (previous) adjustWallet(maps, previous.walletId, -txDelta(previous, kind));
   maps[collection].set(entity.id, entity);
-  recordOrigin(origins, entity.id, op, entity.isTransfer === true);
+  origins.set(txKey(kind, entity.id), { op, isTransfer: entity.isTransfer === true || op.type === 'transfer' });
   adjustWallet(maps, entity.walletId, txDelta(entity, kind));
+}
+
+// Use the original operation, never the editable description or category, to
+// locate the other side. V1/V2 corrections retain their historical meaning.
+function applyLinkedChange(
+  maps: Maps, origins: TxOrigins, kind: TxKind, old: Entity, next: Entity, op: DataOp
+): boolean {
+  const origin = origins.get(txKey(kind, old.id));
+  if (!origin || !canMutateTx(origin, op)) return false;
+  if (op.schemaVersion < 3) return true;
+  if (old.isDeleted || (!next.isDeleted && !(Number(next.amount) > 0))) return false;
+  const { type, payload } = origin.op;
+  if (origin.isTransfer) {
+    const otherKind = kind === 'expense' ? 'income' : 'expense';
+    const history = otherKind === 'income' ? maps.incomes : maps.expenses;
+    const otherId = payload[otherKind]?.id;
+    const other = history.get(otherId);
+    if (type !== 'transfer' || !other || other.isDeleted ||
+        origins.get(txKey(otherKind, otherId))?.op !== origin.op) return false;
+    const active = (walletId: string) => {
+      const wallet = maps.wallets.get(walletId);
+      return wallet && !wallet.isDeleted;
+    };
+    if (!active(old.walletId) || !active(other.walletId)) return false;
+    // Changing endpoints would require selecting both wallets again.
+    next.walletId = old.walletId;
+    next.category = old.category;
+    const mirror = {
+      ...other, amount: next.amount, timestamp: next.timestamp, isDeleted: next.isDeleted,
+      updatedAt: next.updatedAt, source: next.source,
+    };
+    adjustWallet(maps, other.walletId, txDelta(mirror, otherKind) - txDelta(other, otherKind));
+    history.set(otherId, mirror);
+  } else if (type === 'debt.amortize' || type === 'goal.deposit') {
+    const delta = (next.isDeleted ? 0 : Number(next.amount)) - Number(old.amount);
+    if (!delta) return true;
+    const stamp = { updatedAt: next.updatedAt, source: next.source };
+    if (type === 'debt.amortize') {
+      const debt = maps.debts.get(payload.debtId);
+      if (debt && !debt.isDeleted) {
+        // The payment itself moves the money. Do not replay the initial loan.
+        const paidAmount = Math.max(0, Number(debt.paidAmount) + delta);
+        maps.debts.set(debt.id, { ...debt, ...stamp, paidAmount, isCompleted: paidAmount >= debt.totalAmount });
+      }
+    } else {
+      const goal = maps.goals.get(payload.goalId);
+      if (goal && !goal.isDeleted) {
+        maps.goals.set(goal.id, { ...goal, ...stamp, currentAmount: Math.max(0, Number(goal.currentAmount) + delta) });
+      }
+    }
+  }
+  return true;
 }
 
 function updateTx(
@@ -310,7 +354,6 @@ function updateTx(
   const old = maps[collection].get(id);
   if (!old) return;
   if (isLoanMovement(id)) return;
-  if (!canMutateTx(origins, id, op)) return;
   const rawPatch = isRecord(payload.patch) ? payload.patch : {};
   const patch: Record<string, any> = {};
   for (const key of ['description', 'amount', 'category', 'timestamp', 'walletId']) {
@@ -328,7 +371,8 @@ function updateTx(
     },
     op
   );
-  if (!next) return;
+  if (!next || !applyLinkedChange(maps, origins, kind, old, next, op)) return;
+  if (next.walletId === '') next.walletId = null;
   // Delta is computed against the currently projected entity, not against stale
   // values captured by the editing device: concurrent edits still converge to a
   // balance that matches the winning entity.
@@ -386,14 +430,12 @@ function softDelete(
   const old = maps[collection].get(id);
   if (!old) return;
   if (isLoanMovement(id)) return;
-  if (kind && !canMutateTx(origins, id, op)) return;
-  if (kind && !old.isDeleted) adjustWallet(maps, old.walletId, -txDelta(old, kind));
-  maps[collection].set(id, {
-    ...old,
-    isDeleted: true,
-    updatedAt: op.clientTs,
-    source: op.source ?? 'web',
-  });
+  const next = { ...old, isDeleted: true, updatedAt: op.clientTs, source: op.source ?? 'web' };
+  if (kind) {
+    if (!applyLinkedChange(maps, origins, kind, old, next, op)) return;
+    if (!old.isDeleted) adjustWallet(maps, old.walletId, -txDelta(old, kind));
+  }
+  maps[collection].set(id, next);
 }
 
 function applyOp(maps: Maps, origins: TxOrigins, op: DataOp): void {
@@ -409,9 +451,10 @@ function applyOp(maps: Maps, origins: TxOrigins, op: DataOp): void {
           maps[collection].set(entity.id, entity);
           if (collection === 'debts') syncLoanMovement(maps, entity, undefined, true);
           if (TX_COLLECTIONS.includes(collection)) {
-            origins.delete(entity.id);
+            const key = txKey(collection === 'expenses' ? 'expense' : 'income', entity.id);
+            origins.delete(key);
             if (op.actorProfileId) {
-              recordOrigin(origins, entity.id, op, entity.isTransfer === true);
+              origins.set(key, { op, isTransfer: entity.isTransfer === true });
             }
           }
         }
@@ -470,7 +513,7 @@ function applyOp(maps: Maps, origins: TxOrigins, op: DataOp): void {
       return;
     case 'debt.delete': {
       const old = typeof payload.id === 'string' ? maps.debts.get(payload.id) : undefined;
-      if (!old) return;
+      if (!old || (op.schemaVersion >= 3 && old.isDeleted)) return;
       const effect = debtWalletEffect(old);
       if (effect.walletId) adjustWallet(maps, effect.walletId, -effect.delta);
       maps.incomes.delete(LOAN_INCOME_PREFIX + old.id);
@@ -483,6 +526,7 @@ function applyOp(maps: Maps, origins: TxOrigins, op: DataOp): void {
       const debtId = typeof payload.debtId === 'string' ? payload.debtId : '';
       if (amount <= 0 || !debtId) return;
       const debt = maps.debts.get(debtId);
+      if (op.schemaVersion >= 3 && debt?.isDeleted) return;
       const isReceivable = debt ? debtDirectionOf(debt) === 'owed' : payload.direction === 'owed';
       if (debt && !debt.isDeleted) {
         const paid = (Number(debt.paidAmount) || 0) + amount;

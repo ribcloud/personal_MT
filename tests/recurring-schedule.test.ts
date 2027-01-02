@@ -6,6 +6,8 @@ import {
   nextOccurrenceForDisplay,
   pendingOccurrencesForRecurring,
   pendingRecurringRows,
+  quickConfirmations,
+  buildSettledTransactionIds,
   postponedRows,
   recurringOccurrenceId,
   type RecurringScheduleInput,
@@ -98,4 +100,24 @@ test('adiamento atravessa o mês, volta na data certa e não esconde o venciment
   paid.add('rec-r-2026-12');
   assert.equal(pendingRecurringRows([item],paid,'2027-02-04').length,0);
   assert.equal(postponedRows([item],paid,'2027-02-02').length,0);
+});
+
+test('o painel e a agenda confirmam uma só ocorrência, apenas para o titular e com carteira ativa', () => {
+  const rec = { id: 'net', profileId: 'p', description: 'Internet', category: 'Casa', amount: 500,
+    isExpense: true, updatedAt: 1, isDeleted: false, recurrenceType: 'Mensal', startDate: '2026-01-05',
+    walletId: 'a', skippedPeriods: ['2026-02'], rescheduledDates: { '2026-01': '2026-03-10' } };
+  const wallet = { id: 'a', name: 'Caixa', currentBalance: 1500, profileId: 'p', updatedAt: 1, isDeleted: false };
+  const today = '2026-03-11';
+  const scheduled = [rec, { ...rec, id: 'other', profileId: 'q' }, { ...rec, id: 'old', walletId: 'b' }];
+  const due = quickConfirmations(scheduled, new Set(), today, 'p', [wallet]);
+  assert.deepEqual([...due.keys()], ['net']);
+  assert.equal(due.get('net')?.wallet.id, 'a');
+  assert.equal(due.get('net')?.occurrence.periodKey, '2026-03');
+  const settled = buildSettledTransactionIds([{ id: recurringOccurrenceId('net', '2026-03') }], []);
+  const next = quickConfirmations(scheduled, settled, today, 'p', [wallet]).get('net')!;
+  assert.equal(next.occurrence.periodKey, '2026-01');
+  assert.deepEqual(next.occurrence, pendingRecurringRows([rec], settled, today)[0].occurrence);
+  settled.add(recurringOccurrenceId('net', next.occurrence.periodKey));
+  assert.equal(quickConfirmations(scheduled, settled, today, 'p', [wallet]).size, 0);
+  assert.equal(quickConfirmations(scheduled, new Set(), today, 'p', [{ ...wallet, isDeleted: true }]).size, 0);
 });

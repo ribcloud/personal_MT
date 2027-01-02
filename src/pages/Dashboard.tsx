@@ -46,6 +46,7 @@ import {
   recordExpense,
   recordIncome,
   createRecurring,
+  confirmRecurringOccurrence,
   createBudget,
   createDebt,
   createGoal,
@@ -54,7 +55,7 @@ import { Card, Button } from '../components/ui';
 import { CategorySelect } from '../components/CategorySelect';
 import type { Expense, Income, Goal, Debt, RecurringTransaction, CategoryBudget, Wallet } from '../types';
 import { currentMonthBudgetSpent } from '../lib/budget-utils';
-import { parseDateOnly } from '../lib/recurring-schedule';
+import { buildSettledTransactionIds, formatDateOnly, parseDateOnly, quickConfirmations } from '../lib/recurring-schedule';
 
 export default function Dashboard() {
   const { currentUser, activeProfile, profile, profiles, allowedActorProfileIds } = useAuth();
@@ -356,33 +357,30 @@ export default function Dashboard() {
     setFormDeadline('');
   };
 
-  // Triggers one recurring transaction directly into active user inputs/outputs
-  const handleLaunchRecurringNow = async (title: string, amt: number, category: string, isExpense: boolean) => {
-    if (!currentUser) return;
-    const uid = currentUser.uid;
-    const pId = profile?.id || activeProfile?.id || null;
+  const today = formatDateOnly(new Date());
+  const currentProfileId = profile?.id ?? activeProfile?.id ?? null;
+  const dueByRecurring = React.useMemo(() => quickConfirmations(
+    recurrents, buildSettledTransactionIds(allExpenses, allIncomes), today, currentProfileId, wallets
+  ), [recurrents, allExpenses, allIncomes, today, currentProfileId, wallets]);
 
+  const handleRecurring = async (item: RecurringTransaction) => {
+    const pending = dueByRecurring.get(item.id);
+    if (!currentUser || !pending) {
+      navigate('/recurrents');
+      return;
+    }
+    const { occurrence: due, wallet } = pending;
+    const date = due.effectiveDate.split('-').reverse().join('/');
+    const action = item.isExpense ? 'pagamento' : 'recebimento';
+    if (!window.confirm(`Confirmar ${action} de ${formatMT(item.amount)} na carteira ${wallet.name} para ${item.description} (vencimento de ${date})?`)) return;
     try {
-      const common = {
-        description: title,
-        amount: amt,
-        category,
-        timestamp: Date.now(),
-        profileId: pId,
-      };
-      if (isExpense) {
-        await recordExpense(uid, common);
-        alert(`Sucesso! Despesa de MT ${amt.toLocaleString()} lançada para ${title}.`);
-      } else {
-        await recordIncome(uid, common);
-        alert(`Sucesso! Receita de MT ${amt.toLocaleString()} lançada para ${title}.`);
-      }
-    } catch (err) {
-      console.error("Failed launching recurring item:", err);
+      await confirmRecurringOccurrence(currentUser.uid, item, due.periodKey, item.amount, wallet.id, Date.now());
+      saved(item.isExpense ? 'Pagamento confirmado' : 'Recebimento confirmado');
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Não foi possível confirmar o vencimento.');
     }
   };
 
-  // Bar chart rendering data matching visual mock layout
   const barChartData = [
     { name: 'Entradas', valor: totalIncome, fill: 'var(--color-success-text)' },
     { name: 'Saídas', valor: totalExpense, fill: 'var(--color-expense)' }
@@ -930,11 +928,11 @@ export default function Dashboard() {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-bold text-text-primary font-mono">{formatMT(r.amount)}</span>
-                      <button 
-                        onClick={() => handleLaunchRecurringNow(r.description, r.amount, r.category, r.isExpense)}
+                      <button
+                        onClick={() => handleRecurring(r)}
                         className="px-2.5 py-1 text-[10px] bg-success/10 text-success-text border border-success/35 rounded hover:bg-success hover:text-on-success transition-colors cursor-pointer font-semibold"
                       >
-                        Lançar agora
+                        {dueByRecurring.has(r.id) ? (r.isExpense ? 'Confirmar pagamento' : 'Confirmar recebimento') : 'Ver agenda'}
                       </button>
                     </div>
                   </div>

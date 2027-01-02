@@ -49,7 +49,7 @@ de referência está em `src/lib/ops.ts`, `src/lib/sync.ts` e
   "deviceId": "uuid-persistido-no-dispositivo",
   "lamport": 12,
   "clientTs": 1760000000000,
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "type": "expense.create",
   "payload": {},
   "source": "web",
@@ -61,6 +61,32 @@ de referência está em `src/lib/ops.ts`, `src/lib/sync.ts` e
 Ordenação total: `lamport`, depois `deviceId`, depois `opId`. Ops duplicadas
 (retry com o mesmo `opId`) são aplicadas uma única vez. `actorRole` é validado
 pelas regras contra o papel real em `members/{auth.uid}/role`.
+
+### Correções financeiras da versão 3
+
+A versão da operação de edição ou anulação determina o comportamento. As
+operações antigas continuam a ser interpretadas como antes. É possível
+corrigir uma transferência ou prestação criada na versão 2 com uma operação
+da versão 3. A aplicação não corrige diferenças históricas automaticamente.
+
+- Ao editar ou anular qualquer lado de uma transferência, o administrador
+  atualiza o par inteiro numa só operação. A ligação vem dos dois identificadores
+  da operação original. O valor e a data são comuns. A descrição pertence ao
+  lado selecionado. As carteiras e a categoria mantêm-se. Se faltar um movimento
+  ou uma carteira, a correção fica bloqueada.
+- Ao corrigir um pagamento ou recebimento, a diferença de montante ajusta
+  `paidAmount` e `isCompleted`. O empréstimo inicial não é movimentado de novo.
+  A mesma regra ajusta `currentAmount` nos depósitos para objetivos. A anulação
+  subtrai uma única vez o último montante registado. Mantêm-se as regras de
+  autoria e prazo de edição.
+- Ao confirmar uma recorrência, o painel e a agenda usam o mesmo identificador
+  `rec-<id>-<período original>` do lançamento automático. O adiamento altera a
+  data de vencimento e mantém o período. Um lançamento extra exige confirmação
+  própria e não liquida o vencimento.
+
+Os clientes antigos não interpretam as correções em conjunto. Distribuir a
+web e o Android compatíveis na mesma atualização e atualizar os dispositivos
+antes de editar movimentos associados. O formato do backup continua na versão 2.
 
 ### Lamport
 
@@ -163,8 +189,11 @@ Fluxo:
 ## 5. Exportar / importar / reset
 
 - **Exportar (qualquer membro):** projeção atual visível sem tombstones,
-  `version: 2`.
-- **Importar (só admin):** uma op `snapshot.merge` em `configOps`; ids iguais
+  `version: 2`. A agenda inclui `walletId`, `startDate`, `autoLaunch`,
+  `skippedPeriods` e `rescheduledDates`. As entradas e saídas conservam
+  `recurringId` e `periodKey`. Uma cópia antiga sem agenda não permite reconstruir
+  automaticamente os campos em falta.
+- **Importar (só admin):** uma op `snapshot.merge` em `ops/{adminProfileId}`. IDs iguais
   ficam com os dados importados e `profileId` é reescrito para o perfil do admin.
 - **Reset (só admin):** op `system.reset` em `configOps` + limpeza local das
   ops anteriores; perfis e credenciais mantêm-se.

@@ -22,7 +22,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 // Port fiel de src/lib/ops.ts (web). O contrato está em docs/SYNC.md.
-const val OPS_SCHEMA_VERSION = 2
+const val OPS_SCHEMA_VERSION = 3
 const val SOURCE_ANDROID = "android"
 
 val DATA_COLLECTIONS: List<String> = listOf(
@@ -99,7 +99,7 @@ data class DataOp(
                 val deviceId = value["deviceId"] as? String ?: return null
                 val lamport = (value["lamport"] as? Number)?.toLong() ?: return null
                 val clientTs = (value["clientTs"] as? Number)?.toLong() ?: 0L
-                val schemaVersion = (value["schemaVersion"] as? Number)?.toInt() ?: OPS_SCHEMA_VERSION
+                val schemaVersion = (value["schemaVersion"] as? Number)?.toInt() ?: 2
                 val source = value["source"] as? String ?: SOURCE_ANDROID
                 val actorProfileId = value["actorProfileId"] as? String
                 val actorRole = value["actorRole"] as? String
@@ -119,7 +119,7 @@ data class DataOp(
             val deviceId = obj.nstr("deviceId") ?: return null
             val lamport = obj.lng("lamport", 0L)
             val clientTs = obj.lng("clientTs", 0L)
-            val schemaVersion = obj.lng("schemaVersion", OPS_SCHEMA_VERSION.toLong()).toInt()
+            val schemaVersion = obj.lng("schemaVersion", 2L).toInt()
             val source = obj.nstr("source") ?: SOURCE_ANDROID
             val payload = obj.optJSONObject("payload") ?: JSONObject()
             return DataOp(
@@ -173,8 +173,7 @@ private class EntityMaps {
 }
 
 private data class TxOrigin(
-    val actorProfileId: String?,
-    val createdTs: Long,
+    val op: DataOp,
     val isTransfer: Boolean
 )
 
@@ -325,6 +324,7 @@ private fun applyDebtUpdate(maps: EntityMaps, payload: JSONObject, op: DataOp) {
 
 private fun applyDebtDelete(maps: EntityMaps, origins: TxOrigins, payload: JSONObject, op: DataOp) {
     val old = payload.nstr("id")?.let { maps.debts[it] }
+    if (op.schemaVersion >= 3 && old?.bool("isDeleted") == true) return
     if (old != null) {
         val (walletId, delta) = debtWalletEffect(old)
         adjustWallet(maps, walletId, -delta)
@@ -348,15 +348,15 @@ private fun recordOrigin(
     isTransfer: Boolean
 ) {
     if (id.isEmpty()) return
-    origins.map(kind)[id] = TxOrigin(op.actorProfileId, op.clientTs, isTransfer)
+    origins.map(kind)[id] = TxOrigin(op, isTransfer || op.type == "transfer")
 }
 
 private fun canMutateTx(origins: TxOrigins, kind: String, id: String, op: DataOp): Boolean {
     if (isLoanMovement(id)) return false
     val origin = origins.map(kind)[id] ?: return false
     if (origin.isTransfer) return op.actorRole == ROLE_ADMIN
-    if (op.actorProfileId.isNullOrBlank() || origin.actorProfileId != op.actorProfileId) return false
-    return op.clientTs - origin.createdTs <= TRANSACTION_EDIT_WINDOW_MS
+    if (op.actorProfileId.isNullOrBlank() || origin.op.actorProfileId != op.actorProfileId) return false
+    return op.clientTs - origin.op.clientTs <= TRANSACTION_EDIT_WINDOW_MS
 }
 
 private fun createTx(
@@ -376,6 +376,58 @@ private fun createTx(
     adjustWallet(maps, entity.nstr("walletId"), txDelta(entity, kind))
 }
 
+// Apenas as novas correções alteram também o movimento associado. A origem
+// identifica o par ou o pagamento, mesmo que se edite a descrição.
+private fun applyLinkedChange(
+    maps: EntityMaps, origins: TxOrigins, kind: String, old: JSONObject, next: JSONObject, op: DataOp
+): Boolean {
+    val id = old.str("id")
+    if (!canMutateTx(origins, kind, id, op)) return false
+    if (op.schemaVersion < 3) return true
+    if (old.bool("isDeleted") || (!next.bool("isDeleted") && next.dbl("amount") <= 0.0)) return false
+    val origin = origins.map(kind)[id] ?: return false
+    val source = origin.op
+    if (origin.isTransfer) {
+        if (source.type != "transfer") return false
+        val otherKind = if (kind == "expense") "income" else "expense"
+        val history = if (otherKind == "income") maps.incomes else maps.expenses
+        val otherId = source.payload.optJSONObject(otherKind)?.nstr("id") ?: return false
+        val other = history[otherId] ?: return false
+        if (other.bool("isDeleted") || origins.map(otherKind)[otherId]?.op !== source) return false
+        fun active(row: JSONObject) = maps.wallets[row.str("walletId")]?.bool("isDeleted") == false
+        if (!active(old) || !active(other)) return false
+        next.put("walletId", old.opt("walletId"))
+        next.put("category", old.opt("category"))
+        val mirror = other.copyJson()
+        mirror.put("amount", next.dbl("amount"))
+        mirror.put("timestamp", next.opt("timestamp"))
+        mirror.put("isDeleted", next.bool("isDeleted"))
+        mirror.put("updatedAt", op.clientTs)
+        mirror.put("source", op.source)
+        adjustWallet(maps, other.nstr("walletId"), txDelta(mirror, otherKind) - txDelta(other, otherKind))
+        history[otherId] = mirror
+    } else if (source.type == "debt.amortize" || source.type == "goal.deposit") {
+        val delta = (if (next.bool("isDeleted")) 0.0 else next.dbl("amount")) - old.dbl("amount")
+        if (delta == 0.0) return true
+        val isDebt = source.type == "debt.amortize"
+        val parents = if (isDebt) maps.debts else maps.goals
+        val parentId = source.payload.str(if (isDebt) "debtId" else "goalId")
+        val parent = parents[parentId]
+        if (parent != null && !parent.bool("isDeleted")) {
+            // A carteira é ajustada pelo pagamento, sem repetir o empréstimo inicial.
+            val field = if (isDebt) "paidAmount" else "currentAmount"
+            val amount = maxOf(0.0, parent.dbl(field) + delta)
+            val updated = parent.copyJson()
+            updated.put(field, amount)
+            if (isDebt) updated.put("isCompleted", amount >= parent.dbl("totalAmount"))
+            updated.put("updatedAt", op.clientTs)
+            updated.put("source", op.source)
+            parents[parentId] = updated
+        }
+    }
+    return true
+}
+
 private fun updateTx(
     maps: EntityMaps,
     origins: TxOrigins,
@@ -386,7 +438,6 @@ private fun updateTx(
     val collection = if (kind == "expense") "expenses" else "incomes"
     val id = payload.nstr("id") ?: return
     val old = maps[collection][id] ?: return
-    if (!canMutateTx(origins, kind, id, op)) return
     val patch = payload.optJSONObject("patch") ?: JSONObject()
     val allowedKeys = listOf("description", "amount", "category", "timestamp", "walletId")
     val merged = old.copyJson()
@@ -399,6 +450,8 @@ private fun updateTx(
     merged.put("updatedAt", op.clientTs)
     merged.put("source", op.source)
     val next = normalizeEntity(merged, op) ?: return
+    if (!applyLinkedChange(maps, origins, kind, old, next, op)) return
+    if (next.nstr("walletId") == "") next.put("walletId", JSONObject.NULL)
     adjustWallet(maps, old.nstr("walletId"), -txDelta(old, kind))
     maps[collection][id] = next
     adjustWallet(maps, next.nstr("walletId"), txDelta(next, kind))
@@ -439,16 +492,16 @@ private fun softDelete(
 ) {
     val id = payload.nstr("id") ?: return
     val old = maps[collection][id] ?: return
-    if (kind != null) {
-        if (!canMutateTx(origins, kind, id, op)) return
-        if (!old.bool("isDeleted")) {
-            adjustWallet(maps, old.nstr("walletId"), -txDelta(old, kind))
-        }
-    }
     val updated = old.copyJson()
     updated.put("isDeleted", true)
     updated.put("updatedAt", op.clientTs)
     updated.put("source", op.source)
+    if (kind != null) {
+        if (!applyLinkedChange(maps, origins, kind, old, updated, op)) return
+        if (!old.bool("isDeleted")) {
+            adjustWallet(maps, old.nstr("walletId"), -txDelta(old, kind))
+        }
+    }
     maps[collection][id] = updated
 }
 
@@ -482,7 +535,10 @@ fun transactionOriginFromOps(
     return TransactionOriginInfo(
         type = first.type,
         actorProfileId = first.actorProfileId,
-        clientTs = first.clientTs
+        clientTs = first.clientTs,
+        mirrorId = if (first.type == "transfer") {
+            first.payload.optJSONObject(if (kind == "expense") "income" else "expense")?.nstr("id")
+        } else null
     )
 }
 
@@ -546,6 +602,7 @@ private fun applyAmortize(maps: EntityMaps, origins: TxOrigins, payload: JSONObj
     val debtId = payload.nstr("debtId") ?: ""
     if (amount <= 0.0 || debtId.isEmpty()) return
     val debt = maps.debts[debtId]
+    if (op.schemaVersion >= 3 && debt?.bool("isDeleted") == true) return
     val isReceivable = if (debt != null) debtDirectionOf(debt) == "owed" else payload.str("direction") == "owed"
     if (debt != null && !debt.bool("isDeleted")) {
         val paid = debt.dbl("paidAmount") + amount

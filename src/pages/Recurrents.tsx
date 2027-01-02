@@ -224,6 +224,7 @@ export default function Recurrents() {
 
   const handleLaunchManual = async (t: RecurringTransaction) => {
     if (!currentUser) return;
+    if (!window.confirm(`Registar um movimento extra para "${t.description}"? Os vencimentos da agenda continuam inalterados.`)) return;
     try {
       const pId = activeProfile?.id || null;
       const common = {

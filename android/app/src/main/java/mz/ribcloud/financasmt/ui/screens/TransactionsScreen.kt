@@ -481,9 +481,14 @@ fun TransactionsScreen(viewModel: AppViewModel) {
     }
 
     if (showTxDialog) {
+        val originType = editingId?.let {
+            SyncManager.getTransactionOrigin(if (tab == "expenses") "expense" else "income", it)?.type
+        }
         FormDialog(
             title = if (editingId == null) {
                 if (tab == "expenses") "Novo Gasto" else "Novo Ganho"
+            } else if (originType == "transfer") {
+                "Editar transferência"
             } else {
                 if (tab == "expenses") "Editar Gasto" else "Editar Ganho"
             },
@@ -512,20 +517,29 @@ fun TransactionsScreen(viewModel: AppViewModel) {
                 }
             }
         ) {
+            val notice = when (originType) {
+                "transfer" -> "A alteração do valor ou da data afeta as duas carteiras. Para trocar de carteira, anule a transferência e crie outra."
+                "debt.amortize" -> "A alteração do valor também atualiza a dívida."
+                "goal.deposit" -> "A alteração do valor também atualiza o objetivo."
+                else -> null
+            }
+            if (notice != null) Text(notice, color = TextMutedColor, fontSize = 12.sp)
             LabeledField("Descrição", txDesc, { txDesc = it })
             LabeledField("Valor (MT)", txAmount, { txAmount = it }, keyboardType = KeyboardType.Decimal)
             DateField("Data", txDate, { txDate = it })
-            CategoryField(value = txCategory, onValueChange = { txCategory = it }, categories = categoryOptions)
-            val walletOptions: List<Wallet?> = listOf<Wallet?>(null) + wallets
-            val selectedWallet = wallets.find { it.id == txWalletId }
-            DropdownField(
-                label = "Carteira",
-                options = walletOptions,
-                selected = selectedWallet,
-                optionLabel = { it?.name ?: "Nenhuma / Sem carteira" },
-                onSelect = { txWalletId = it?.id ?: "" },
-                placeholder = "Nenhuma / Sem carteira"
-            )
+            if (originType != "transfer") {
+                CategoryField(value = txCategory, onValueChange = { txCategory = it }, categories = categoryOptions)
+                val walletOptions: List<Wallet?> = listOf<Wallet?>(null) + wallets
+                val selectedWallet = wallets.find { it.id == txWalletId }
+                DropdownField(
+                    label = "Carteira",
+                    options = walletOptions,
+                    selected = selectedWallet,
+                    optionLabel = { it?.name ?: "Nenhuma / Sem carteira" },
+                    onSelect = { txWalletId = it?.id ?: "" },
+                    placeholder = "Nenhuma / Sem carteira"
+                )
+            }
         }
     }
 
@@ -613,9 +627,15 @@ fun TransactionsScreen(viewModel: AppViewModel) {
     }
 
     deleteTx?.let { row ->
+        val origin = SyncManager.getTransactionOrigin(if (tab == "expenses") "expense" else "income", row.id)
         ConfirmDialog(
             title = "Confirmar Remoção",
-            text = "Remover \"${row.description}\"? O saldo associado da carteira será recalculado automaticamente.",
+            text = when (origin?.type) {
+                "transfer" -> "Anular a transferência? A entrada e a saída serão removidas e os dois saldos serão repostos."
+                "debt.amortize" -> "Anular este movimento? O saldo da carteira e o valor em aberto da dívida serão recalculados."
+                "goal.deposit" -> "Anular este depósito? A carteira e o valor poupado serão atualizados."
+                else -> "Remover \"${row.description}\"? O saldo associado da carteira será recalculado automaticamente."
+            },
             confirmLabel = "Remover",
             onConfirm = {
                 runCommand(onSuccess = { deleteTx = null }) {

@@ -42,6 +42,7 @@ export interface SyncStatus {
 
 export interface TransactionOrigin extends TransactionOriginInfo {
   opId: string;
+  mirrorId?: string;
 }
 
 interface Runtime {
@@ -643,6 +644,7 @@ function findOrigin(rt: Runtime, kind: 'expense' | 'income', entityId: string): 
   const op = sortOps(matches)[0];
   return {
     opId: op.opId,
+    mirrorId: op.type === 'transfer' ? op.payload[kind === 'expense' ? 'income' : 'expense']?.id : undefined,
     type: op.type,
     actorProfileId: op.actorProfileId ?? null,
     clientTs: op.clientTs,

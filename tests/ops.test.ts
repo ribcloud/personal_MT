@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  OPS_SCHEMA_VERSION,
   buildSnapshotMergeOp,
   project,
   sortOps,
@@ -25,7 +26,7 @@ function op(
     deviceId,
     lamport,
     clientTs: 1_700_000_000_000 + counter,
-    schemaVersion: 2,
+    schemaVersion: OPS_SCHEMA_VERSION,
     type,
     payload,
     source: 'web',
@@ -839,11 +840,90 @@ test('only admin ops can edit or delete transfers, regardless of author or age',
   assert.equal(memberState.expenses.find((e) => e.id === 't-out')?.amount, 120);
   assert.equal(memberState.incomes.find((i) => i.id === 't-in')?.isDeleted, false);
 
+  const edited = project([base, transfer, adminEdit]);
+  assert.equal(edited.expenses[0].amount, 200);
+  assert.equal(edited.incomes[0].amount, 200);
+  assert.deepEqual(edited.wallets.map(w => w.currentBalance), [300, 300]);
   const adminState = project([base, transfer, adminEdit, adminDelete]);
-  assert.equal(adminState.expenses.find((e) => e.id === 't-out')?.amount, 200);
-  assert.equal(adminState.incomes.find((i) => i.id === 't-in')?.isDeleted, true);
-  assert.equal(adminState.wallets.find((w) => w.id === 'w1')?.currentBalance, 300);
-  assert.equal(adminState.wallets.find((w) => w.id === 'w2')?.currentBalance, 100);
+  assert.equal(adminState.expenses[0].isDeleted, true);
+  assert.equal(adminState.incomes[0].isDeleted, true);
+  assert.deepEqual(adminState.wallets.map(w => w.currentBalance), [500, 100]);
+
+  const legacy = project([base, transfer, adminEdit, adminDelete].map(o => ({ ...o, schemaVersion: 2 })));
+  assert.deepEqual(legacy.wallets.map(w => w.currentBalance), [300, 100]);
+});
+
+test('transfer edits through income preserve wallets, date and pair on retries', () => {
+  const base = baseline({ wallets: [wallet('a', 'A', 1000), wallet('b', 'B', 500)] });
+  const transfer = op('m', 1, 'transfer', {
+    expense: expense('out', 200, 'a', { isTransfer: true }),
+    income: income('in', 200, 'b', { isTransfer: true }),
+  });
+  transfer.schemaVersion = 2;
+  const edit = op('a', 2, 'income.update', {
+    id: 'in', patch: { amount: 250, walletId: 'a', timestamp: 123 },
+  }, undefined, 'admin', 'admin');
+  const remove = op('a', 3, 'expense.delete', { id: 'out' }, undefined, 'admin', 'admin');
+  const state = project([edit, base, transfer, edit]);
+  assert.deepEqual(state.wallets.map(w => w.currentBalance), [750, 750]);
+  assert.equal(state.incomes[0].walletId, 'b');
+  assert.equal(state.expenses[0].timestamp, 123);
+  const retry = project([base, transfer, edit, remove, { ...edit, lamport: 4, opId: 'stale' }]);
+  assert.deepEqual(retry.wallets.map(w => w.currentBalance), [1000, 500]);
+  assert.ok(retry.incomes[0].isDeleted && retry.expenses[0].isDeleted);
+});
+
+test('correcting repayments and receipts reopens debt and preserves loan and unrelated instalments', () => {
+  for (const direction of ['owed', 'owe']) {
+    const base = baseline({ wallets: [wallet('a', 'A', 1000), wallet('b', 'B', 500)] });
+    const create = op('m', 1, 'debt.create', {
+      debt: { id: 'd', totalAmount: 200, paidAmount: 0, direction, walletId: 'a' },
+    });
+    const first = op('m', 2, 'debt.amortize', { debtId: 'd', amount: 120 });
+    const final = op('m', 3, 'debt.amortize', { debtId: 'd', amount: 80, walletId: 'b', expenseId: 'p' });
+    const history = [base, create, first, final].map(o => ({ ...o, schemaVersion: 2 }));
+    assert.equal(project(history).debts[0].isCompleted, true);
+    const received = direction === 'owed';
+    const edit = op('m', 4, received ? 'income.update' : 'expense.update', { id: 'p', patch: { amount: 50 } });
+    const remove = op('m', 5, received ? 'income.delete' : 'expense.delete', { id: 'p' });
+    const edited = project([...history, edit]);
+    assert.equal(edited.debts[0].paidAmount, 170);
+    assert.equal(edited.debts[0].isCompleted, false);
+    assert.deepEqual(edited.wallets.map(w => w.currentBalance), received ? [800, 550] : [1200, 450]);
+    assert.equal((received ? edited.expenses : edited.incomes)[0].amount, 200);
+    const reversed = project([...history, edit, remove, { ...remove, opId: 'again' }]);
+    assert.equal(reversed.debts[0].paidAmount, 120);
+    assert.equal(reversed.wallets[1].currentBalance, 500);
+    const forbidden = project([...history, { ...remove, actorProfileId: 'other' }]);
+    assert.equal(forbidden.debts[0].paidAmount, 200);
+    const expired = project([...history, { ...remove, clientTs: final.clientTs + 3600001 }]);
+    assert.equal(expired.debts[0].paidAmount, 200);
+  }
+});
+
+test('a second deletion and late repayment cannot debit a deleted debt again', () => {
+  const base = baseline({ wallets: [wallet('a', 'A', 1000)] });
+  const state = project([base,
+    op('m', 1, 'debt.create', { debt: { id: 'd', totalAmount: 200, walletId: 'a' } }),
+    op('m', 2, 'debt.delete', { id: 'd' }),
+    op('pc', 3, 'debt.delete', { id: 'd' }),
+    op('pc', 4, 'debt.amortize', { debtId: 'd', walletId: 'a', amount: 50, expenseId: 'late' }),
+  ]);
+  assert.equal(state.expenses.length, 0);
+  assert.equal(state.wallets[0].currentBalance, 1000);
+});
+
+test('goal deposit edits and reversals also update saved amount', () => {
+  const history = [
+    baseline({ wallets: [wallet('a', 'A', 1000)] }),
+    op('m', 1, 'goal.create', { goal: { id: 'g', currentAmount: 20 } }),
+    op('m', 2, 'goal.deposit', { goalId: 'g', walletId: 'a', amount: 100, expenseId: 'p' }),
+    op('m', 3, 'expense.update', { id: 'p', patch: { amount: 25 } }),
+  ];
+  assert.equal(project(history).goals[0].currentAmount, 45);
+  const removed = project([...history, op('m', 4, 'expense.delete', { id: 'p' })]);
+  assert.equal(removed.goals[0].currentAmount, 20);
+  assert.equal(removed.wallets[0].currentBalance, 1000);
 });
 
 test('an admin op does not bypass ownership or the 1h window for normal transactions', () => {

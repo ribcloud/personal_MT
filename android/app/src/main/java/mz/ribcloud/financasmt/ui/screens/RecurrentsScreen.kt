@@ -176,6 +176,7 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
     var rescheduleError by remember { mutableStateOf<String?>(null) }
 
     var ignoring by remember { mutableStateOf<PendingRecurringUi?>(null) }
+    var extraRecurring by remember { mutableStateOf<RecurringTransaction?>(null) }
     var deleteRecurring by remember { mutableStateOf<RecurringTransaction?>(null) }
 
     var today by remember { mutableStateOf(todayDate()) }
@@ -420,20 +421,7 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
                             fontSize = 13.sp
                         )
                     }
-                    IconButton(onClick = {
-                        scope.launch {
-                            try {
-                                if (item.isExpense) {
-                                    Commands.recordExpense(item.description, item.amount, item.category, uid, item.walletId)
-                                } else {
-                                    Commands.recordIncome(item.description, item.amount, item.category, uid, item.walletId)
-                                }
-                                Toast.makeText(context, "Transação extra lançada: ${item.description}", Toast.LENGTH_SHORT).show()
-                            } catch (e: Exception) {
-                                Toast.makeText(context, e.message ?: "Não foi possível lançar.", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    }) {
+                    IconButton(onClick = { extraRecurring = item }) {
                         Icon(Icons.Default.PlayArrow, contentDescription = "Lançar extra", tint = PrimaryPurple)
                     }
                     IconButton(onClick = { openEdit(item) }) {
@@ -670,6 +658,30 @@ fun RecurrentsScreen(viewModel: AppViewModel) {
                 }
             },
             onDismiss = { ignoring = null }
+        )
+    }
+
+    extraRecurring?.let { item ->
+        ConfirmDialog(
+            title = "Lançar extra",
+            text = "Registar um movimento extra para ${item.description}? Os vencimentos da agenda continuam inalterados.",
+            confirmLabel = "Lançar extra",
+            onConfirm = {
+                extraRecurring = null
+                scope.launch {
+                    try {
+                        if (item.isExpense) {
+                            Commands.recordExpense(item.description, item.amount, item.category, uid, item.walletId)
+                        } else {
+                            Commands.recordIncome(item.description, item.amount, item.category, uid, item.walletId)
+                        }
+                        Toast.makeText(context, "Transação extra lançada: ${item.description}", Toast.LENGTH_SHORT).show()
+                    } catch (e: Exception) {
+                        Toast.makeText(context, e.message ?: "Não foi possível lançar.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
+            onDismiss = { extraRecurring = null }
         )
     }
 

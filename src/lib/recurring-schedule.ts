@@ -1,4 +1,4 @@
-import type { Expense, Income, RecurringTransaction } from '../types/index';
+import type { Expense, Income, RecurringTransaction, Wallet } from '../types/index';
 
 export interface RecurringOccurrence {
   periodKey: string;
@@ -162,6 +162,23 @@ export function pendingRecurringRows(
       .map(occurrence => ({ recurring, occurrence }));
   }).sort((a, b) => a.occurrence.effectiveDate.localeCompare(b.occurrence.effectiveDate)
     || a.recurring.description.localeCompare(b.recurring.description));
+}
+
+// One shortcut per template. Use the oldest effective due date, but keep the
+// original period key so the agenda and automatic launch share the same ID.
+export function quickConfirmations(
+  visible: RecurringTransaction[], settled: Set<string>, today: string,
+  profileId: string | null, wallets: Wallet[]
+) {
+  const result = new Map<string, { occurrence: RecurringOccurrence; wallet: Wallet }>();
+  if (!profileId) return result;
+  const active = new Map(wallets.filter(w => !w.isDeleted).map(w => [w.id, w]));
+  const own = visible.filter(r => r.profileId === profileId && r.walletId && active.has(r.walletId));
+  for (const { recurring, occurrence } of pendingRecurringRows(own, settled, today)) {
+    const wallet = active.get(recurring.walletId!);
+    if (wallet && !result.has(recurring.id)) result.set(recurring.id, { occurrence, wallet });
+  }
+  return result;
 }
 
 export function postponedRows(visible: RecurringTransaction[], settled: Set<string>, today: string) {

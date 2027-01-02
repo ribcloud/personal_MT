@@ -532,11 +532,100 @@ class OpsProjectionTest {
 
         val adminEdit = op("device-admin", 3, "expense.update", jsonObjectOf("id" to "t-out", "patch" to jsonObjectOf("amount" to 200.0)), null, "admin-profile", "admin").copy(clientTs = lateTs)
         val adminDelete = op("device-admin", 4, "income.delete", jsonObjectOf("id" to "t-in"), null, "admin-profile", "admin").copy(clientTs = lateTs + 1)
-        val adminState = project(listOf(base, transfer, adminEdit, adminDelete))
-        assertEquals(200.0, adminState.expenses.first { it.id == "t-out" }.amount, 0.001)
-        assertTrue(adminState.incomes.none { it.id == "t-in" })
-        assertEquals(300.0, adminState.wallets.first { it.id == "w1" }.currentBalance, 0.001)
-        assertEquals(100.0, adminState.wallets.first { it.id == "w2" }.currentBalance, 0.001)
+        val edited = project(listOf(base, transfer, adminEdit))
+        assertEquals(listOf(300.0, 300.0), edited.wallets.map { it.currentBalance })
+        assertEquals(200.0, edited.incomes.single().amount, 0.001)
+        val history = listOf(base, transfer, adminEdit, adminDelete)
+        val adminState = project(history)
+        assertTrue(adminState.incomes.isEmpty() && adminState.expenses.isEmpty())
+        assertEquals(listOf(500.0, 100.0), adminState.wallets.map { it.currentBalance })
+        val legacy = project(history.map { it.copy(schemaVersion = 2) })
+        assertEquals(listOf(300.0, 100.0), legacy.wallets.map { it.currentBalance })
+    }
+
+    @Test
+    fun editsFromIncomingSideKeepBothWalletsAndDateInSync() {
+        val base = baseline(mapOf("wallets" to listOf(wallet("a", "A", 1000.0), wallet("b", "B", 500.0))))
+        val transfer = op("m", 1, "transfer", jsonObjectOf(
+            "expense" to expense("out", 200.0, "a", jsonObjectOf("isTransfer" to true)),
+            "income" to income("in", 200.0, "b", jsonObjectOf("isTransfer" to true))
+        )).copy(schemaVersion = 2)
+        val edit = op("admin", 2, "income.update", jsonObjectOf(
+            "id" to "in", "patch" to jsonObjectOf("amount" to 250.0, "walletId" to "a", "timestamp" to 123L)
+        ), actorRole = "admin")
+        val edited = project(listOf(edit, base, transfer, edit))
+        assertEquals(listOf(750.0, 750.0), edited.wallets.map { it.currentBalance })
+        assertEquals("b", edited.incomes.single().walletId)
+        assertEquals(123L, edited.expenses.single().timestamp)
+        val remove = op("admin", 3, "expense.delete", jsonObjectOf("id" to "out"), actorRole = "admin")
+        val reverted = project(listOf(base, transfer, edit, remove, edit.copy(lamport = 4, opId = "stale")))
+        assertEquals(listOf(1000.0, 500.0), reverted.wallets.map { it.currentBalance })
+        assertTrue(reverted.expenses.isEmpty() && reverted.incomes.isEmpty())
+    }
+
+    @Test
+    fun correctingPaymentOrReceiptReopensDebtWithoutChangingInitialLoan() {
+        for (direction in listOf("owe", "owed")) {
+            val payment = op("m", 3, "debt.amortize", jsonObjectOf(
+                "debtId" to "d", "amount" to 80.0, "walletId" to "b", "expenseId" to "p"
+            ))
+            val history = listOf(
+                baseline(mapOf("wallets" to listOf(wallet("a", "A", 1000.0), wallet("b", "B", 500.0)))),
+                op("m", 1, "debt.create", jsonObjectOf("debt" to jsonObjectOf(
+                    "id" to "d", "totalAmount" to 200.0, "direction" to direction, "walletId" to "a"
+                ))),
+                op("m", 2, "debt.amortize", jsonObjectOf("debtId" to "d", "amount" to 120.0)),
+                payment
+            ).map { it.copy(schemaVersion = 2) }
+            assertTrue(project(history).debts.single().isCompleted)
+            val received = direction == "owed"
+            val kind = if (received) "income" else "expense"
+            val edit = op("m", 4, "$kind.update", jsonObjectOf("id" to "p", "patch" to jsonObjectOf("amount" to 50.0)))
+            val remove = op("m", 5, "$kind.delete", jsonObjectOf("id" to "p"))
+            val edited = project(history + edit)
+            assertEquals(170.0, edited.debts.single().paidAmount, 0.001)
+            assertFalse(edited.debts.single().isCompleted)
+            assertEquals(if (received) listOf(800.0, 550.0) else listOf(1200.0, 450.0), edited.wallets.map { it.currentBalance })
+            assertEquals(200.0, if (received) edited.expenses.single().amount else edited.incomes.single().amount, 0.001)
+            val reverted = project(history + edit + remove + remove.copy(opId = "again"))
+            assertEquals(120.0, reverted.debts.single().paidAmount, 0.001)
+            assertEquals(500.0, reverted.wallets.last().currentBalance, 0.001)
+            assertTrue(project(history + remove.copy(actorProfileId = "other")).debts.single().isCompleted)
+            assertTrue(project(history + remove.copy(clientTs = payment.clientTs + 3600001)).debts.single().isCompleted)
+        }
+    }
+
+    @Test
+    fun latePaymentAndRepeatedDeletionDoNotDebitDeletedDebt() {
+        val state = project(listOf(
+            baseline(mapOf("wallets" to listOf(wallet("a", "A", 1000.0)))),
+            op("m", 1, "debt.create", jsonObjectOf("debt" to jsonObjectOf(
+                "id" to "d", "totalAmount" to 200.0, "walletId" to "a"
+            ))),
+            op("m", 2, "debt.delete", jsonObjectOf("id" to "d")),
+            op("pc", 3, "debt.delete", jsonObjectOf("id" to "d")),
+            op("pc", 4, "debt.amortize", jsonObjectOf(
+                "debtId" to "d", "walletId" to "a", "amount" to 50.0, "expenseId" to "p"
+            ))
+        ))
+        assertTrue(state.expenses.isEmpty())
+        assertEquals(1000.0, state.wallets.single().currentBalance, 0.001)
+    }
+
+    @Test
+    fun goalDepositCorrectionsPreserveEarlierSavings() {
+        val history = listOf(
+            baseline(mapOf("wallets" to listOf(wallet("a", "A", 1000.0)))),
+            op("m", 1, "goal.create", jsonObjectOf("goal" to jsonObjectOf("id" to "g", "currentAmount" to 20.0))),
+            op("m", 2, "goal.deposit", jsonObjectOf(
+                "goalId" to "g", "amount" to 100.0, "walletId" to "a", "expenseId" to "p"
+            )),
+            op("m", 3, "expense.update", jsonObjectOf("id" to "p", "patch" to jsonObjectOf("amount" to 25.0)))
+        )
+        assertEquals(45.0, project(history).goals.single().currentAmount, 0.001)
+        val reverted = project(history + op("m", 4, "expense.delete", jsonObjectOf("id" to "p")))
+        assertEquals(20.0, reverted.goals.single().currentAmount, 0.001)
+        assertEquals(1000.0, reverted.wallets.single().currentBalance, 0.001)
     }
 
     @Test

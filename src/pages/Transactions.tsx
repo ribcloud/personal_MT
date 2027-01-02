@@ -149,6 +149,19 @@ export default function Transactions({ type }: TransactionsProps) {
   const profileMap = useMemo(() => profilesById(profiles), [profiles]);
   const kind = type === 'expenses' ? 'expense' : 'income';
 
+  const selectedId = deleteConfirmId ?? editingId;
+  const originType = currentUser && selectedId
+    ? getTransactionOriginSync(currentUser.uid, kind, selectedId)?.type
+    : undefined;
+  const transfer = originType === 'transfer';
+  const changeNotice = transfer
+    ? 'A alteração do valor ou da data afeta as duas carteiras. Para trocar de carteira, anule a transferência e crie outra.'
+    : originType === 'debt.amortize'
+      ? 'A alteração do valor também atualiza a dívida.'
+      : originType === 'goal.deposit'
+        ? 'A alteração do valor também atualiza o objetivo.'
+        : null;
+
   // Transaction Save/Submit
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -684,10 +697,11 @@ export default function Transactions({ type }: TransactionsProps) {
         <div className="dialog-layer fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <Card className="w-full max-w-md p-6 border border-border-subtle bg-surface shadow-2xl">
             <h2 className="text-xl font-display font-semibold mb-6">
-              {editingId !== null ? `Editar ${title.slice(0, -1)}` : `Nova ${title.slice(0, -1)}`}
+              {transfer ? 'Editar transferência' : editingId !== null ? `Editar ${title.slice(0, -1)}` : `Nova ${title.slice(0, -1)}`}
             </h2>
             {actionError && <p className="mb-4 text-sm text-error-text">{actionError}</p>}
             <form onSubmit={handleSubmit} className="space-y-4">
+              {changeNotice && <p className="text-sm text-text-muted">{changeNotice}</p>}
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-text-muted">Descrição</label>
                 <input 
@@ -726,33 +740,38 @@ export default function Transactions({ type }: TransactionsProps) {
                 <p className="text-xs text-text-muted">Podes indicar uma data anterior para lançamentos retroativos.</p>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium text-text-muted">Categoria</label>
-                <CategorySelect 
-                  value={category}
-                  onChange={setCategory}
-                  expenses={type === 'expenses' ? transactions as Expense[] : []}
-                  incomes={type === 'incomes' ? transactions as Income[] : []}
-                  budgets={[]}
-                  recurrents={[]}
-                />
-              </div>
+              {!transfer && (
+                <>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium text-text-muted">Categoria</label>
+                    <CategorySelect
+                      value={category}
+                      onChange={setCategory}
+                      expenses={type === 'expenses' ? transactions as Expense[] : []}
+                      incomes={type === 'incomes' ? transactions as Income[] : []}
+                      budgets={[]}
+                      recurrents={[]}
+                    />
+                  </div>
 
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium text-text-muted">Carteira de Destino</label>
-                <select 
-                  value={walletId}
-                  onChange={e => setWalletId(e.target.value)}
-                  className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent transition-colors"
-                >
-                  <option value="">Nenhuma / Sem Carteira</option>
-                  {wallets.map(w => (
-                    <option key={w.id} value={w.id}>
-                      {w.name} (Saldo: MT {w.currentBalance.toLocaleString('pt-PT', { minimumFractionDigits: 2 })})
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium text-text-muted">Carteira de Destino</label>
+                    <select
+                      value={walletId}
+                      onChange={e => setWalletId(e.target.value)}
+                      className="w-full bg-surface-variant border border-border-subtle rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-accent transition-colors"
+                    >
+                      <option value="">Nenhuma / Sem Carteira</option>
+                      {wallets.map(w => (
+                        <option key={w.id} value={w.id}>
+                          {w.name} (Saldo: MT {w.currentBalance.toLocaleString('pt-PT', { minimumFractionDigits: 2 })})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                </>
+              )}
 
               <div className="flex justify-end gap-3 pt-4">
                 <Button type="button" variant="secondary" onClick={closeModal}>Cancelar</Button>
@@ -919,7 +938,13 @@ export default function Transactions({ type }: TransactionsProps) {
           <Card className="w-full max-w-sm p-5 border border-error/20 bg-surface shadow-2xl">
             <h3 className="text-xl font-bold text-text-primary mb-2 font-display">Confirmar Remoção</h3>
             <p className="text-sm text-text-muted mb-5 leading-relaxed">
-              Tem certeza que deseja remover este registo? O saldo associado da carteira será recalculado automaticamente.
+              {transfer
+                ? 'Anular a transferência? A entrada e a saída serão removidas e os dois saldos serão repostos.'
+                : originType === 'debt.amortize'
+                  ? 'Anular este movimento? O saldo da carteira e o valor em aberto da dívida serão recalculados.'
+                  : originType === 'goal.deposit'
+                    ? 'Anular este depósito? A carteira e o valor poupado serão atualizados.'
+                    : 'Remover este registo? O saldo da carteira será recalculado automaticamente.'}
             </p>
             <div className="flex justify-end gap-3">
               <Button type="button" variant="secondary" onClick={() => setDeleteConfirmId(null)}>Cancelar</Button>
