@@ -1,10 +1,10 @@
 {
   "packageName": "mz.ribcloud.financasmt.staging",
-  "versionCode": 9,
-  "versionName": "1.0.8",
+  "versionCode": 10,
+  "versionName": "1.0.9",
   "apkUrl": "https://personal-mt.store/Financas-MT.apk",
-  "sha256": "fd3b5582913ef460ab664df5197e473b925491d4e7b6c4e9ac31036234f6eb00",
+  "sha256": "09998b4f03ce694cb6556cd6c73c47215acc4ec2ace579ae1188ea6172204cf3",
   "size": 9389031,
-  "notes": "Ao registar uma dívida, um pagamento ou um recebimento, a opção inicial é Sem carteira. Pode escolher uma carteira quando quiser movimentar o saldo. Ao editar uma dívida, a carteira já associada mantém-se até decidir alterá-la ou removê-la.",
+  "notes": "Atualize o Android antes de editar transferências na web. As alterações de transferências passam a atualizar as duas carteiras. Corrigir ou apagar pagamentos e recebimentos atualiza a dívida. A confirmação de recorrências evita lançamentos duplicados. Os novos backups preservam as configurações das recorrências.",
   "mandatory": false
 }
